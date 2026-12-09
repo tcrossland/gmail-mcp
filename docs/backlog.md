@@ -16,7 +16,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- (none)
+- [ ] Search each mailbox on or after 2026-12-17, from the mail folder — chore — value: M, effort: L — why now: confirms Personal-mode tokens outlive Google's 7-day expiry for Testing apps; deferred from Stage 1
 
 ## Later / maybe
 - (none)

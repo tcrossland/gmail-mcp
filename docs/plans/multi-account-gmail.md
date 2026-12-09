@@ -1,6 +1,6 @@
 # Plan: multi-account Gmail access for Claude   (drafted 2026-12-09)
 
-**Status:** in progress, Stage 1
+**Status:** Stage 1 done (2026-12-09); Stage 2 not started, only if the owner asks
 
 ## Goal
 
@@ -205,7 +205,7 @@ Both candidates were read at a fixed commit; nothing from either was installed o
   confirms it.
 - Other organisations: none; the owner administers the Workspace organisation.
 
-## Stage 1 — build and set up locally   [current]
+## Stage 1 — build and set up locally   [done]
 - [x] Check which Python is the newest in bugfix support, and read the licence of each
       dependency from its own metadata before adding it: the MCP Python SDK, Google's auth and
       API client libraries, and whatever reaches the Keychain.
@@ -233,7 +233,8 @@ Both candidates were read at a fixed commit; nothing from either was installed o
       desktop app, which loads servers the CLI doesn't.
 - [x] Write the README.
       2026-12-09: what it does, its tools, the safety model, setup and development.
-- [ ] Verify against the acceptance criteria below.
+- [x] Verify against the acceptance criteria below. The 8-day search is deferred; see
+      Deviations.
       2026-12-09: with each mailbox's stored token, `messages.modify`, `batchModify`,
       `trash`, `delete` and `batchDelete` on a made-up id all returned 403
       `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, while a GET on the same id returned 404 and
@@ -323,6 +324,11 @@ Stop for the owner's review.
   `uv run ruff format --check .` ok.
 - 2026-12-09, Stage 1 — docs-only commits since: no code changed, so the record above
   stands; the third review cited it.
+- 2026-12-09, Stage 1 — closed before the acceptance check "a search still succeeds in each
+  mailbox 8 days after it was linked", at the owner's request. It only confirms that
+  Personal-mode tokens don't expire after 7 days, and nothing else depends on it. Moved to the
+  backlog for a search in each mailbox on or after 2026-12-17; a failure there is a fix to the
+  Google Cloud setup or sign-in, not a reopened stage.
 
 ## Decisions
 - 2026-12-09 — OAuth and Gmail calls written against Google's REST endpoints with `httpx2`
