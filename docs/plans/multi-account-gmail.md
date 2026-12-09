@@ -231,7 +231,8 @@ Both candidates were read at a fixed commit; nothing from either was installed o
       exactly the 16 `mcp__gmail-<alias>__…` tools the rules name. The rules take effect once
       the owner accepts the folder's trust dialog. Still to check: the tool list in the
       desktop app, which loads servers the CLI doesn't.
-- [ ] Write the README.
+- [x] Write the README.
+      2026-12-09: what it does, its tools, the safety model, setup and development.
 - [ ] Verify against the acceptance criteria below.
 - Acceptance:
   - Each mailbox in the table is reachable through its own server, and its `list_accounts`

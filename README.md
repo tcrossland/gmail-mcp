@@ -1,3 +1,85 @@
 # gmail-mcp
 
-A local MCP server that gives Claude read and draft access to one Gmail mailbox per instance. It cannot send mail.
+A local [MCP](https://modelcontextprotocol.io) server that lets Claude Code read and draft
+mail in your own Gmail and Google Workspace mailboxes. Each mailbox gets its own server
+instance under a short alias, such as `work` or `home`, and every result names the mailbox it
+came from. It never sends mail, and no hosted service sits between Claude and Google: the
+server runs on your Mac and talks to the Gmail API directly.
+
+It is for one person who wants Claude to search, read and draft across several of their own
+mailboxes without granting a third party access to them. It runs on macOS, and is not yet
+released.
+
+## What it can do
+
+Each instance has eight tools, which Claude Code shows as `mcp__gmail-<alias>__<tool>`:
+
+| Tool | What it does |
+|---|---|
+| `list_accounts` | Names the mailbox and its address. |
+| `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`. |
+| `get_thread` | Reads every message in a thread as plain text, with attachment names. |
+| `get_message` | Reads one message. |
+| `list_labels` | Lists the mailbox's labels. |
+| `create_draft` | Creates a draft, or a reply in an existing thread. It isn't sent. |
+| `list_drafts` | Lists drafts, newest first. |
+| `get_draft` | Reads one draft. |
+
+There is no tool that sends, deletes, archives or labels mail. The OAuth grant holds two
+scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope that allows
+drafts without also allowing sending, so the guard against sending is that no code here sends.
+
+## How it keeps mail and tokens safe
+
+- **One Google Cloud project and OAuth client per mailbox**, in Google's Personal mode, which
+  accepts sign-in only from the account that created it.
+- **Tokens in the macOS Keychain**, never in the repository or a synced folder. Sign-in runs
+  only from the command line, and it refuses a grant with the wrong scopes or the wrong
+  account.
+- **Mail tools in one sandboxed folder.** The servers are registered only in a dedicated
+  folder. Claude Code sessions there run shell commands in a sandbox with no network access,
+  and every tool that could send data elsewhere is denied. A message that tries to steer
+  Claude into misusing a token has nothing to send it with.
+- **A prompt before each draft.** Reads run without asking; each draft waits for your
+  approval.
+
+The reasoning is in the design decisions:
+[one server instance per mailbox](docs/design/0001-own-server-one-instance-per-mailbox.md)
+and [reading mail in a sandboxed folder](docs/design/0002-read-mail-in-a-sandboxed-folder.md).
+
+## Setting up
+
+You need a Mac, [uv](https://docs.astral.sh/uv/), [Claude Code](https://code.claude.com), and
+a Google account for each mailbox. uv installs Python 3.15 for the project.
+
+[docs/setup.md](docs/setup.md) walks through each mailbox: creating the OAuth client, storing
+it in the Keychain, signing in, making the mail folder and registering the server. The
+command line it uses:
+
+| Command | What it does |
+|---|---|
+| `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
+| `gmail-mcp login` | Signs in to the mailbox in your browser. `--relink` replaces a linked token. |
+| `gmail-mcp status` | Checks the stored token reaches the expected address. |
+| `gmail-mcp logout` | Revokes the token and removes it; `--forget-client` removes the client too. |
+| `gmail-mcp serve` | Runs the MCP server for one mailbox over stdio. Claude Code starts it. |
+
+Each command takes `--alias`, and all but `import-client` and `logout` take `--email`. Run
+`uv run gmail-mcp <command> --help` for the rest.
+
+## Development
+
+```bash
+uv sync --locked
+```
+
+```bash
+uv run pytest
+```
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+```
+
+The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
+touch the Keychain. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
