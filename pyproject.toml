@@ -8,6 +8,8 @@ dependencies = [
     "mcp==2.3.0",
     "httpx2==2.18.1",
     "keyring==25.7.0",
+    "starlette==1.10.0",
+    "uvicorn==0.56.0",
 ]
 
 [project.scripts]

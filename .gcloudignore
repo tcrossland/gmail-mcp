@@ -1,0 +1,9 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build: only what the image needs.
+/*
+!/Dockerfile
+!/.dockerignore
+!/pyproject.toml
+!/uv.lock
+!/README.md
+!/src/
+__pycache__/

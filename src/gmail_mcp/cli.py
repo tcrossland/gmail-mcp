@@ -1,10 +1,11 @@
-"""Command line: import a client, sign in, check, sign out, and serve one mailbox over stdio.
+"""Command line: import a client, sign in, check, sign out, and serve one mailbox.
 
 Sign-in is only ever started here, by the owner; the MCP server has no sign-in tool.
 """
 
 import argparse
 import http.server
+import os
 import pathlib
 import re
 import sys
@@ -31,8 +32,8 @@ def _same_address(a: str, b: str) -> bool:
     return a.strip().casefold() == b.strip().casefold()
 
 
-def _load_client(alias: str) -> oauth.Client:
-    text = store.load_client(alias)
+def _load_client(alias: str, backend=store.keyring) -> oauth.Client:
+    text = store.load_client(alias, backend)
     if text is None:
         raise SystemExit(f"no OAuth client for '{alias}': run `gmail-mcp import-client` first")
     return oauth.client_from_json(text)
@@ -188,11 +189,12 @@ def check_stored_address(alias: str, email: str, backend=store.keyring) -> None:
         raise SystemExit(f"'{alias}' is linked to {stored}, not {email}")
 
 
-def _session(args, http: httpx2.Client) -> gmail.Session:
-    refresh = store.load_refresh_token(args.alias)
+def _session(args, http: httpx2.Client, backend=store.keyring) -> gmail.Session:
+    refresh = store.load_refresh_token(args.alias, backend)
     if refresh is None:
         raise SystemExit(f"'{args.alias}' isn't linked: run `gmail-mcp login` first")
-    return gmail.Session(args.alias, args.email, _load_client(args.alias), refresh, http)
+    client = _load_client(args.alias, backend)
+    return gmail.Session(args.alias, args.email, client, refresh, http)
 
 
 def cmd_status(args) -> None:
@@ -232,6 +234,46 @@ def cmd_serve(args) -> None:
     build_server(session).run("stdio")
 
 
+def bearer_sha256(secrets_dir: str | None, environ) -> str:
+    """The bearer token's SHA-256: from the environment, else from the secrets directory."""
+    value = environ.get("GMAIL_MCP_TOKEN_SHA256", "")
+    if not value.strip() and secrets_dir:
+        path = pathlib.Path(secrets_dir) / "bearer-sha256" / "value"
+        value = path.read_text() if path.is_file() else ""
+    return value.strip().lower()
+
+
+def cmd_serve_http(args) -> None:
+    import uvicorn
+
+    from .remote import build_http_app
+
+    backend = store.SecretFileBackend(args.secrets_dir) if args.secrets_dir else store.keyring
+    expected = bearer_sha256(args.secrets_dir, os.environ)
+    if not expected:
+        raise SystemExit(
+            "no bearer token hash: set GMAIL_MCP_TOKEN_SHA256, or mount it at "
+            "<secrets-dir>/bearer-sha256/value"
+        )
+    check_stored_address(args.alias, args.email, backend)
+    session = _session(args, httpx2.Client(timeout=30), backend)
+    try:
+        app = build_http_app(session, public_host=args.public_host, expected_sha256=expected)
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+
+
+def cmd_new_bearer(args) -> None:
+    from .remote import new_bearer_token
+
+    token, digest = new_bearer_token()
+    print(f"Bearer token for '{args.alias}', for the claude.ai connector (shown once):")
+    print(token)
+    print("Its SHA-256, for the server's GMAIL_MCP_TOKEN_SHA256:")
+    print(digest)
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="gmail-mcp", description=__doc__)
     commands = root.add_subparsers(required=True)
@@ -255,6 +297,31 @@ def parser() -> argparse.ArgumentParser:
         "logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False
     ).add_argument("--forget-client", action="store_true", help="also remove the OAuth client")
     command("serve", cmd_serve, "run the MCP server over stdio")
+    env = os.environ.get
+    http_serve = commands.add_parser(
+        "serve-http",
+        help="run the MCP server over HTTP",
+        description="Each option can come from its GMAIL_MCP_* environment variable instead.",
+    )
+    http_serve.set_defaults(fn=cmd_serve_http)
+    for flag, variable, help_text, kind in (
+        ("--alias", "GMAIL_MCP_ALIAS", "the mailbox's alias", _alias),
+        ("--email", "GMAIL_MCP_EMAIL", "the mailbox's address", str),
+        ("--public-host", "GMAIL_MCP_PUBLIC_HOST", "the host name clients use", str),
+    ):
+        http_serve.add_argument(
+            flag, type=kind, default=env(variable), required=env(variable) is None, help=help_text
+        )
+    http_serve.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    http_serve.add_argument(
+        "--port", type=int, default=os.environ.get("PORT", "8080"), help="port to listen on"
+    )
+    http_serve.add_argument(
+        "--secrets-dir",
+        default=os.environ.get("GMAIL_MCP_SECRETS_DIR"),
+        help="read secrets from <dir>/<name>/value instead of the Keychain",
+    )
+    command("new-bearer", cmd_new_bearer, "make a bearer token for serve-http", email=False)
     return root
 
 

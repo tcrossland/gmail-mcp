@@ -1,0 +1,6 @@
+# Send the build only what the image needs.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src/

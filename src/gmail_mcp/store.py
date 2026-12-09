@@ -5,6 +5,7 @@ Each mailbox alias gets three entries under the service name `gmail-mcp`:
 verified.
 """
 
+import pathlib
 from types import ModuleType
 from typing import Protocol
 
@@ -17,6 +18,33 @@ class Backend(Protocol):
     def get_password(self, service_name: str, username: str) -> str | None: ...
     def set_password(self, service_name: str, username: str, password: str) -> None: ...
     def delete_password(self, service_name: str, username: str) -> None: ...
+
+
+class SecretFileBackend:
+    """Read-only secrets from files, as Cloud Run mounts them from Secret Manager.
+
+    Each entry is the file `<directory>/<name>/value`, where name is `client`,
+    `refresh-token` or `address`; one directory per secret keeps each mount separate. The
+    alias isn't in the path: a deployment serves one mailbox. Writes are refused, since
+    the deployment never signs in.
+    """
+
+    def __init__(self, directory: str | pathlib.Path):
+        self.directory = pathlib.Path(directory)
+
+    def get_password(self, service_name: str, username: str) -> str | None:
+        _, _, name = username.partition("/")
+        path = self.directory / name / "value"
+        try:
+            return path.read_text().strip() or None
+        except FileNotFoundError:
+            return None
+
+    def set_password(self, service_name: str, username: str, password: str) -> None:
+        raise PermissionError("secret files are read-only here")
+
+    def delete_password(self, service_name: str, username: str) -> None:
+        raise PermissionError("secret files are read-only here")
 
 
 def _client_key(alias: str) -> str:
