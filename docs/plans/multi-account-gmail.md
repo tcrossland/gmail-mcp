@@ -206,19 +206,30 @@ Both candidates were read at a fixed commit; nothing from either was installed o
 - Other organisations: none; the owner administers the Workspace organisation.
 
 ## Stage 1 — build and set up locally   [current]
-- [ ] Check which Python is the newest in bugfix support, and read the licence of each
+- [x] Check which Python is the newest in bugfix support, and read the licence of each
       dependency from its own metadata before adding it: the MCP Python SDK, Google's auth and
       API client libraries, and whatever reaches the Keychain.
-- [ ] Write the Google Cloud steps for the owner: one project per mailbox, Gmail API enabled,
-      Personal user type, a desktop OAuth client, the scopes above.
-- [ ] Build the server: the fixed read and draft tools, one instance per mailbox configured with
+      2026-12-09: Python 3.15 (bugfix; 3.14 also bugfix, 3.13 security-only, per
+      devguide.python.org). Runtime: `mcp` 2.3.0 (MIT, repo LICENSE), `httpx2` 2.18.1
+      (BSD-3-Clause, repo LICENSE), `keyring` 25.7.0 (MIT, pyproject). Dev: `pytest` 9.2.0 and
+      `ruff` 0.17.6 (both MIT, PyPI metadata). Google's client libraries are not used.
+- [x] Write the Google Cloud steps for the owner: one project per mailbox, Gmail API enabled,
+      Personal user type, a desktop OAuth client, the scopes above. In `docs/setup.md`.
+- [x] Build the server: the fixed read and draft tools, one instance per mailbox configured with
       its alias and expected address, a CLI sign-in that refuses an account other than the
       expected one, refresh tokens in the macOS Keychain, tests. Dependencies pinned in a
       lockfile with hashes.
-- [ ] Register one instance per mailbox in Claude Code, each under its own server name.
-- [ ] Link each mailbox in the table. The owner does the sign-ins.
+- [x] Register one instance per mailbox in Claude Code, each under its own server name.
+      2026-12-09: as `gmail-<alias>`, running the repo's `.venv` script; moved from user scope
+      to local scope in the sandboxed mail folder (ADR 0002).
+- [x] Link each mailbox in the table. The owner does the sign-ins.
+      2026-12-09: both linked; `status` reaches each mailbox. The Workspace sign-in needed
+      no Admin console change.
 - [ ] Permissions per instance: allow reads, ask on drafts. Check each rule against the exact
       tool name of every server.
+      2026-12-09: rules in the mail folder's settings. A headless session there listed
+      exactly the 16 `mcp__gmail-<alias>__…` tools the rules name. The rules take effect once
+      the owner accepts the folder's trust dialog.
 - [ ] Write the README.
 - [ ] Verify against the acceptance criteria below.
 - Acceptance:
@@ -282,8 +293,23 @@ Stop for the owner's review.
 ---
 
 ## Deviations
+- 2026-12-09, Stage 1 — Definition of Done commands, on `9eb1df0` plus the uncommitted Stage 1
+  tree after the review fixes: `uv sync --locked` ok; `uv run pytest` 68 passed;
+  `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
+- 2026-12-09 — OAuth and Gmail calls written against Google's REST endpoints with `httpx2`
+  rather than Google's client libraries — because `httpx2` already comes with `mcp`, and
+  `google-auth-oauthlib` would add `requests`, `requests-oauthlib` and `oauthlib` for one
+  loopback flow and a token refresh.
+- 2026-12-09 — Read mail only in a dedicated folder: servers at local scope there, Bash
+  sandboxed without network, Google's hosts refused, outward tools denied, default permission
+  mode — because the Keychain entries are readable by any script on the same Python. Recorded
+  as ADR 0002 (`docs/design/0002-read-mail-in-a-sandboxed-folder.md`).
+- 2026-12-09 — Build backend pinned to `uv_build==0.13.13` (MIT OR Apache-2.0); build
+  requirements sit outside `uv.lock`.
+- 2026-12-09 — `login` revokes a stored token before signing in again, and only with
+  `--relink`; the verified address is stored beside the token and `serve` refuses any other.
 - 2026-12-09 — Build our own server rather than adopt `multi-gmail-mcp` or surfski — because
   the first needs most of its code replaced and the second is remote only, with tools that
   can't be switched off; see "Stage 0 findings".

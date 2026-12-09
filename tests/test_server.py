@@ -1,0 +1,150 @@
+import json
+
+import anyio
+import pytest
+from conftest import API_PATH
+
+from gmail_mcp import server
+
+FORBIDDEN = (
+    "send",
+    "delete",
+    "trash",
+    "label_message",
+    "modify",
+    "archive",
+    "mark",
+    "forward",
+    "unsubscribe",
+    "link",
+    "auth",
+    "login",
+)
+
+
+def tool_names(mcp_server) -> list[str]:
+    return [t.name for t in anyio.run(mcp_server.list_tools)]
+
+
+def call(mcp_server, name, arguments):
+    result = anyio.run(mcp_server.call_tool, name, arguments)
+    if result.structured_content is not None:
+        return result.structured_content
+    return json.loads(result.content[0].text)
+
+
+def test_registers_exactly_the_read_and_draft_tools(make_session):
+    session, _ = make_session({})
+    names = tool_names(server.build_server(session))
+
+    assert sorted(names) == sorted(server.TOOL_NAMES)
+    assert not [n for n in names if any(word in n for word in FORBIDDEN)]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "routes"),
+    [
+        ("list_accounts", {}, {}),
+        ("list_labels", {}, {("GET", f"{API_PATH}/labels"): {"labels": []}}),
+        ("search_threads", {"query": "x"}, {("GET", f"{API_PATH}/threads"): {}}),
+        (
+            "get_message",
+            {"message_id": "m1"},
+            {("GET", f"{API_PATH}/messages/m1"): {"id": "m1", "payload": {}}},
+        ),
+        (
+            "get_thread",
+            {"thread_id": "t1"},
+            {("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": []}},
+        ),
+        ("list_drafts", {}, {("GET", f"{API_PATH}/drafts"): {}}),
+        (
+            "get_draft",
+            {"draft_id": "d1"},
+            {("GET", f"{API_PATH}/drafts/d1"): {"id": "d1", "message": {"payload": {}}}},
+        ),
+        (
+            "create_draft",
+            {"to": ["a@example.org"], "body": "hi"},
+            {("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {}}},
+        ),
+    ],
+)
+def test_every_result_names_its_mailbox(make_session, tool, arguments, routes):
+    session, _ = make_session(routes, alias="work", address="me@example.com")
+
+    result = call(server.build_server(session), tool, arguments)
+
+    assert result["mailbox"] == "work"
+    assert result["address"] == "me@example.com"
+
+
+def test_api_failure_becomes_a_tool_error_naming_the_mailbox(make_session):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    session, _ = make_session({}, alias="work")
+    with pytest.raises(ToolError, match=r"\[work\]"):
+        anyio.run(server.build_server(session).call_tool, "get_message", {"message_id": "zz"})
+
+
+READ_ONLY = {
+    "list_accounts": True,
+    "search_threads": True,
+    "get_thread": True,
+    "get_message": True,
+    "list_labels": True,
+    "list_drafts": True,
+    "get_draft": True,
+    "create_draft": False,
+}
+
+
+def test_read_only_hints_mark_every_tool_but_create_draft(make_session):
+    session, _ = make_session({})
+    tools = anyio.run(server.build_server(session).list_tools)
+
+    assert {t.name: t.annotations.read_only_hint for t in tools} == READ_ONLY
+
+
+def test_every_tool_only_reads_or_creates_a_draft(make_session):
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/labels"): {"labels": []},
+            ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
+            ("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": []},
+            ("GET", f"{API_PATH}/messages/m1"): {"id": "m1", "threadId": "t1", "payload": {}},
+            ("GET", f"{API_PATH}/drafts"): {"drafts": [{"id": "d1"}]},
+            ("GET", f"{API_PATH}/drafts/d1"): {"id": "d1", "message": {"payload": {}}},
+            ("POST", f"{API_PATH}/drafts"): {"id": "d2", "message": {}},
+        }
+    )
+    mcp_server = server.build_server(session)
+    calls = {
+        "list_accounts": {},
+        "search_threads": {"query": "x"},
+        "get_thread": {"thread_id": "t1"},
+        "get_message": {"message_id": "m1"},
+        "list_labels": {},
+        "list_drafts": {},
+        "get_draft": {"draft_id": "d1"},
+        "create_draft": {"to": ["a@example.org"], "body": "hi", "reply_to_message_id": "m1"},
+    }
+    assert sorted(calls) == sorted(server.TOOL_NAMES)
+    for name, arguments in calls.items():
+        call(mcp_server, name, arguments)
+
+    api_calls = [p for p in fake.paths() if API_PATH in p]
+    assert api_calls
+    assert all(p.startswith("GET ") or p == f"POST {API_PATH}/drafts" for p in api_calls)
+
+
+def test_network_failure_becomes_a_tool_error_naming_the_mailbox(make_session):
+    import httpx2
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    def down(request):
+        raise httpx2.ConnectError("down", request=request)
+
+    session, _ = make_session({("GET", f"{API_PATH}/labels"): down}, alias="work")
+    with pytest.raises(ToolError, match=r"\[work\] network error: ConnectError"):
+        anyio.run(server.build_server(session).call_tool, "list_labels", {})

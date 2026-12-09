@@ -52,8 +52,8 @@ Build our own MCP server:
 - The servers work only where a local stdio server can run: Claude Code on the owner's Mac.
   claude.ai cloud chats, scheduled tasks and the mobile app can't reach them.
 - Keychain storage ties the setup to macOS.
-- A stolen refresh token could still send mail, since `gmail.compose` allows it; the Keychain
-  is the guard.
+- A stolen refresh token could still send mail, since `gmail.compose` allows it. The Keychain
+  doesn't guard it against scripts on the same Python; ADR 0002 sets out what does.
 
 ## Alternatives considered
 

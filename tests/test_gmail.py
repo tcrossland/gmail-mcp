@@ -1,0 +1,202 @@
+import base64
+import email
+import email.policy
+
+import pytest
+from conftest import API_PATH
+
+from gmail_mcp import gmail
+
+
+def headers(**values):
+    return [{"name": k.replace("_", "-"), "value": v} for k, v in values.items()]
+
+
+def test_access_token_is_refreshed_once_then_cached(make_session):
+    session, fake = make_session({("GET", f"{API_PATH}/labels"): {"labels": []}})
+
+    gmail.list_labels(session)
+    gmail.list_labels(session)
+
+    assert fake.paths().count("POST /token") == 1
+    assert fake.form(0)["grant_type"] == "refresh_token"
+    assert fake.requests[1].headers["Authorization"] == "Bearer at-1"
+
+
+def test_expired_access_token_is_refreshed_again(make_session):
+    now = [1000.0]
+    session, fake = make_session(
+        {("GET", f"{API_PATH}/labels"): {"labels": []}}, clock=lambda: now[0]
+    )
+    gmail.list_labels(session)
+    now[0] += 3600
+    gmail.list_labels(session)
+
+    assert fake.paths().count("POST /token") == 2
+
+
+def test_api_error_carries_googles_reason(make_session):
+    import httpx2
+
+    session, _ = make_session(
+        {
+            ("GET", f"{API_PATH}/labels"): httpx2.Response(
+                403, json={"error": {"message": "Request had insufficient authentication scopes."}}
+            )
+        }
+    )
+
+    with pytest.raises(gmail.GmailError, match="insufficient authentication scopes"):
+        gmail.list_labels(session)
+
+
+def test_search_returns_latest_message_headers_per_thread(make_session):
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
+            ("GET", f"{API_PATH}/threads/t1"): {
+                "id": "t1",
+                "messages": [
+                    {"id": "m1", "threadId": "t1", "payload": {"headers": headers(Subject="Old")}},
+                    {
+                        "id": "m2",
+                        "threadId": "t1",
+                        "snippet": "hi",
+                        "payload": {"headers": headers(From="a@example.org", Subject="New")},
+                    },
+                ],
+            },
+        }
+    )
+
+    results = gmail.search_threads(session, "from:a", 500)
+
+    assert results == [
+        {
+            "thread_id": "t1",
+            "message_count": 2,
+            "latest": {
+                "message_id": "m2",
+                "thread_id": "t1",
+                "labels": [],
+                "snippet": "hi",
+                "from": "a@example.org",
+                "to": "",
+                "cc": "",
+                "subject": "New",
+                "date": "",
+            },
+        }
+    ]
+    listing = fake.requests[1].url.params
+    assert listing["q"] == "from:a"
+    assert listing["maxResults"] == str(gmail.MAX_RESULTS_CAP)
+    assert fake.requests[2].url.params.get_list("metadataHeaders") == list(gmail.SUMMARY_HEADERS)
+
+
+def test_reply_draft_threads_under_the_original_and_sends_from_this_mailbox(make_session):
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/messages/m1"): {
+                "id": "m1",
+                "threadId": "t1",
+                "payload": {
+                    "headers": headers(Message_ID="<m1@x>", References="<m0@x>", Subject="Plans")
+                },
+            },
+            ("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {"id": "m9", "threadId": "t1"}},
+        },
+        address="me@example.com",
+    )
+
+    result = gmail.create_draft(
+        session, ["a@example.org"], "", "Sounds good", reply_to_message_id="m1"
+    )
+
+    body = fake.json_body(len(fake.requests) - 1)
+    assert body["message"]["threadId"] == "t1"
+    raw = body["message"]["raw"]
+    message = email.message_from_bytes(
+        base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), policy=email.policy.default
+    )
+    assert message["From"] == "me@example.com"
+    assert message["Subject"] == "Re: Plans"
+    assert message["In-Reply-To"] == "<m1@x>"
+    assert message["References"] == "<m0@x> <m1@x>"
+    assert result["draft_id"] == "d1"
+    assert result["from"] == "me@example.com"
+
+
+def test_only_reads_and_draft_creation_reach_the_api(make_session):
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/drafts"): {"drafts": [{"id": "d1"}]},
+            ("GET", f"{API_PATH}/drafts/d1"): {"id": "d1", "message": {"id": "m1", "payload": {}}},
+            ("POST", f"{API_PATH}/drafts"): {"id": "d2", "message": {}},
+        }
+    )
+    gmail.list_drafts(session, 5)
+    gmail.get_draft(session, "d1")
+    gmail.create_draft(session, ["a@example.org"], "Hi", "Body")
+
+    api_calls = [p for p in fake.paths() if API_PATH in p]
+    assert all(p.startswith("GET ") or p == f"POST {API_PATH}/drafts" for p in api_calls)
+
+
+@pytest.mark.parametrize(
+    "bad_id", ["../../../../v1/users/other@example.com/messages/abc", "a/b", "a?b", "", "x" * 200]
+)
+def test_ids_that_could_leave_the_endpoint_are_refused_before_any_request(make_session, bad_id):
+    session, fake = make_session({})
+
+    for call in (gmail.get_thread, gmail.get_message, gmail.get_draft):
+        with pytest.raises(gmail.GmailError, match="not a Gmail id"):
+            call(session, bad_id)
+    assert fake.requests == []
+
+
+def test_folded_reply_headers_are_unfolded_into_the_draft(make_session):
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/messages/m1"): {
+                "id": "m1",
+                "threadId": "t1",
+                "payload": {
+                    "headers": headers(
+                        Message_ID="<m1@x>", References="<a@x>\r\n <b@x>", Subject="Long\r\n plans"
+                    )
+                },
+            },
+            ("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {}},
+        }
+    )
+
+    result = gmail.create_draft(session, ["a@example.org"], "", "ok", reply_to_message_id="m1")
+
+    assert result["subject"] == "Re: Long plans"
+    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
+    message = email.message_from_bytes(
+        base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), policy=email.policy.default
+    )
+    assert message["References"] == "<a@x> <b@x> <m1@x>"
+
+
+def test_concurrent_calls_share_one_token_refresh(make_session):
+    import threading
+
+    session, fake = make_session({("GET", f"{API_PATH}/labels"): {"labels": []}})
+    threads = [threading.Thread(target=gmail.list_labels, args=(session,)) for _ in range(16)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert fake.paths().count("POST /token") == 1
+
+
+def test_session_repr_hides_tokens(make_session):
+    session, _ = make_session({("GET", f"{API_PATH}/labels"): {"labels": []}})
+    gmail.list_labels(session)
+
+    assert "rt-1" not in repr(session)
+    assert "at-1" not in repr(session)

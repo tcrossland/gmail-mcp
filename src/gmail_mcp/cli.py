@@ -1,0 +1,263 @@
+"""Command line: import a client, sign in, check, sign out, and serve one mailbox over stdio.
+
+Sign-in is only ever started here, by the owner; the MCP server has no sign-in tool.
+"""
+
+import argparse
+import http.server
+import pathlib
+import re
+import sys
+import threading
+import urllib.parse
+import webbrowser
+from collections.abc import Callable
+
+import httpx2
+
+from . import gmail, oauth, store
+
+ALIAS = re.compile(r"[a-z][a-z0-9-]{0,30}")
+SIGN_IN_TIMEOUT = 300
+
+
+def _alias(value: str) -> str:
+    if not ALIAS.fullmatch(value):
+        raise argparse.ArgumentTypeError("alias: lower-case letters, digits and hyphens")
+    return value
+
+
+def _same_address(a: str, b: str) -> bool:
+    return a.strip().casefold() == b.strip().casefold()
+
+
+def _load_client(alias: str) -> oauth.Client:
+    text = store.load_client(alias)
+    if text is None:
+        raise SystemExit(f"no OAuth client for '{alias}': run `gmail-mcp import-client` first")
+    return oauth.client_from_json(text)
+
+
+def _wait_for_redirect(
+    request_for: Callable[[str], oauth.AuthRequest],
+) -> tuple[oauth.AuthRequest, str]:
+    """Listen on a loopback port, open the browser, return the redirect's query string.
+
+    Only a request carrying this sign-in's state ends the wait; anything else is ignored.
+    """
+    received: dict[str, str] = {}
+    expected: dict[str, str] = {}
+    done = threading.Event()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 - the stdlib's name
+            query = urllib.parse.urlsplit(self.path).query
+            state = urllib.parse.parse_qs(query).get("state", [""])[0]
+            if not done.is_set() and state == expected.get("state"):
+                received["query"] = query
+                done.set()
+                message = b"Sign-in received. You can close this tab."
+            else:
+                message = b"Waiting for Google's redirect."
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(message)
+
+        def log_message(self, *args):
+            pass
+
+    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as listener:
+        request = request_for(f"http://127.0.0.1:{listener.server_address[1]}/")
+        expected["state"] = request.state
+        thread = threading.Thread(target=listener.serve_forever, daemon=True)
+        thread.start()
+        print(
+            "Opening Google's sign-in page. If no browser opens, visit:\n" + request.url,
+            file=sys.stderr,
+        )
+        webbrowser.open(request.url)
+        finished = done.wait(SIGN_IN_TIMEOUT)
+        listener.shutdown()
+    if not finished:
+        raise SystemExit("sign-in timed out")
+    return request, received["query"]
+
+
+def cmd_import_client(args) -> None:
+    client = oauth.parse_client_json(pathlib.Path(args.file).read_text())
+    store.save_client(args.alias, oauth.client_to_json(client))
+    print(f"Stored the OAuth client for '{args.alias}' in the Keychain. Delete {args.file} now.")
+
+
+def complete_sign_in(
+    http: httpx2.Client,
+    client: oauth.Client,
+    request: oauth.AuthRequest,
+    query: str,
+    expected_email: str,
+    now: float,
+) -> tuple[str, str]:
+    """Check the redirect, exchange the code, and confirm which account signed in.
+
+    Returns (refresh token, signed-in address). Whenever Google issued a token that won't be
+    kept (wrong scopes, wrong account, or the account couldn't be checked), it is revoked and
+    an AuthError raised, so it is never stored.
+    """
+    code = oauth.code_from_callback(query, request.state)
+    grant = oauth.exchange_code(http, client, request, code, now)
+
+    def refuse(reason: str) -> oauth.AuthError:
+        if oauth.revoke(http, grant.refresh_token):
+            outcome = "the token was revoked and not stored"
+        else:
+            outcome = "the token was not stored, and Google didn't confirm revoking it: check "
+            outcome += "myaccount.google.com/connections"
+        return oauth.AuthError(f"{reason}: {outcome}")
+
+    try:
+        oauth.check_granted_scopes(grant.scope)
+    except oauth.AuthError as error:
+        raise refuse(str(error)) from None
+    try:
+        response = http.get(
+            f"{gmail.API}/profile", headers={"Authorization": f"Bearer {grant.access.token}"}
+        )
+        signed_in = response.json().get("emailAddress", "") if response.status_code == 200 else ""
+    except httpx2.HTTPError, ValueError, AttributeError:
+        raise refuse("couldn't check which account signed in") from None
+    if not _same_address(signed_in, expected_email):
+        raise refuse(f"signed in as {signed_in or 'an unknown account'}, expected {expected_email}")
+    return grant.refresh_token, signed_in
+
+
+def retire_stored_token(http: httpx2.Client, alias: str, backend=store.keyring) -> str | None:
+    """Revoke and forget the alias's stored refresh token, if it has one.
+
+    Runs before a new sign-in, not after: revoking a token can end the client's whole grant
+    for the account, which would take a newly issued token with it.
+    """
+    old = store.load_refresh_token(alias, backend)
+    if old is None:
+        return None
+    revoked = oauth.revoke(http, old)
+    store.delete_refresh_token(alias, backend)
+    if revoked:
+        return "Revoked the previous token at Google."
+    return (
+        "Google didn't confirm revoking the previous token (it may have expired already); "
+        "check myaccount.google.com/connections."
+    )
+
+
+def cmd_login(args) -> None:
+    client = _load_client(args.alias)
+    if store.load_refresh_token(args.alias) is not None and not args.relink:
+        raise SystemExit(
+            f"'{args.alias}' is already linked. To sign in again, pass --relink: it revokes the "
+            "current token first, and running servers need reconnecting afterwards."
+        )
+    with httpx2.Client(timeout=30) as http:
+        message = retire_stored_token(http, args.alias)
+    if message:
+        print(message, file=sys.stderr)
+    request, query = _wait_for_redirect(
+        lambda redirect: oauth.new_auth_request(client, redirect, args.email)
+    )
+    with httpx2.Client(timeout=30) as http:
+        try:
+            refresh, signed_in = complete_sign_in(
+                http, client, request, query, args.email, oauth.wall_clock()
+            )
+        except oauth.AuthError as error:
+            raise SystemExit(str(error)) from None
+    store.save_refresh_token(args.alias, refresh)
+    store.save_address(args.alias, signed_in)
+    print(f"Linked '{args.alias}' ({signed_in}).")
+
+
+def check_stored_address(alias: str, email: str, backend=store.keyring) -> None:
+    """Refuse to serve an alias under an address other than the one its sign-in verified."""
+    stored = store.load_address(alias, backend)
+    if stored is None:
+        raise SystemExit(
+            f"no verified address for '{alias}': run `gmail-mcp status --alias {alias} "
+            "--email <address>` in a terminal once"
+        )
+    if not _same_address(stored, email):
+        raise SystemExit(f"'{alias}' is linked to {stored}, not {email}")
+
+
+def _session(args, http: httpx2.Client) -> gmail.Session:
+    refresh = store.load_refresh_token(args.alias)
+    if refresh is None:
+        raise SystemExit(f"'{args.alias}' isn't linked: run `gmail-mcp login` first")
+    return gmail.Session(args.alias, args.email, _load_client(args.alias), refresh, http)
+
+
+def cmd_status(args) -> None:
+    with httpx2.Client(timeout=30) as http:
+        profile = gmail.get_profile(_session(args, http))
+    signed_in = profile.get("emailAddress", "")
+    if not _same_address(signed_in, args.email):
+        raise SystemExit(f"'{args.alias}' holds a token for {signed_in}, not {args.email}")
+    store.save_address(args.alias, signed_in)
+    print(f"'{args.alias}' OK: {signed_in}, {profile.get('messagesTotal')} messages.")
+
+
+def cmd_logout(args) -> None:
+    refresh = store.load_refresh_token(args.alias)
+    if refresh is not None:
+        with httpx2.Client(timeout=30) as http:
+            revoked = oauth.revoke(http, refresh)
+        print(
+            "Revoked the token at Google."
+            if revoked
+            else "Google didn't confirm the revocation; check myaccount.google.com/connections."
+        )
+    deleted = (
+        store.delete_all(args.alias)
+        if args.forget_client
+        else store.delete_refresh_token(args.alias)
+    )
+    print(f"Removed from the Keychain: {', '.join(deleted) or 'nothing'}.")
+
+
+def cmd_serve(args) -> None:
+    from .server import build_server
+
+    check_stored_address(args.alias, args.email)
+    http = httpx2.Client(timeout=30)
+    session = _session(args, http)
+    build_server(session).run("stdio")
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="gmail-mcp", description=__doc__)
+    commands = root.add_subparsers(required=True)
+
+    def command(name, fn, help_text, email=True):
+        sub = commands.add_parser(name, help=help_text)
+        sub.add_argument("--alias", required=True, type=_alias)
+        if email:
+            sub.add_argument("--email", required=True, help="the mailbox's address")
+        sub.set_defaults(fn=fn)
+        return sub
+
+    command(
+        "import-client", cmd_import_client, "store a Desktop app client JSON", email=False
+    ).add_argument("--file", required=True)
+    command("login", cmd_login, "sign in to the mailbox in the browser").add_argument(
+        "--relink", action="store_true", help="revoke the current token and sign in again"
+    )
+    command("status", cmd_status, "check the stored token works for the expected address")
+    command(
+        "logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False
+    ).add_argument("--forget-client", action="store_true", help="also remove the OAuth client")
+    command("serve", cmd_serve, "run the MCP server over stdio")
+    return root
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parser().parse_args(argv)
+    args.fn(args)

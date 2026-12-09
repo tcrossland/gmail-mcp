@@ -1,0 +1,168 @@
+# Setting up a mailbox
+
+Each mailbox gets its own Google Cloud project, its own OAuth client and its own server
+instance. Repeat these steps once per mailbox. In the commands, replace `<alias>` with a short
+name for the mailbox (lower-case letters, digits and hyphens) and `<address>` with its email
+address.
+
+You need a Mac with [uv](https://docs.astral.sh/uv/) installed, and this repository cloned.
+
+## 1. Create the OAuth client in Google Cloud
+
+Do this signed in to Google as the mailbox's own account. A Personal-mode app accepts sign-in
+only from the account that created it, so the wrong account here means the sign-in in step 3
+fails with `client_user_mismatch`. Check the account picker at the top right of the console
+before each step.
+
+1. Open the Personal mode onboarding page:
+   <https://console.cloud.google.com/auth/overview/personal>.
+2. Under **Personal mode project**, choose **Create a new project**. Don't reuse a project that
+   holds anything else. For a Google Workspace account, create it under your organisation.
+3. For **Application type**, choose **Desktop app**.
+4. Tick the Terms of Service box and click **Continue**.
+5. In the **OAuth client created** dialog, click **Download JSON**. Google shows the client
+   secret only in this dialog. Save the file somewhere that isn't synced (not iCloud Drive,
+   Desktop or Documents if iCloud syncs them); `~/Downloads` is fine for the minute before
+   step 2.
+6. Enable the Gmail API for the same project:
+   <https://console.cloud.google.com/apis/library/gmail.googleapis.com>, check the project
+   picker shows the new project, then click **Enable**.
+
+Personal mode needs no consent-screen publishing, verification or test users, and its refresh
+tokens don't expire after 7 days.
+
+### Google Workspace only: allow the app
+
+`gmail.readonly` and `gmail.compose` are restricted scopes. If your organisation restricts
+Gmail access for third-party apps, an administrator has to trust this client before step 3
+works. In the [Admin console](https://admin.google.com), go to **Security** > **Access and
+data control** > **API controls** > **Manage App Access**, configure a new app by its client
+ID (it's in the JSON file, ending `.apps.googleusercontent.com`), and set its access to
+**Trusted**. Check the labels against the console: Google moves them.
+
+## 2. Store the client in the Keychain
+
+```bash
+cd /path/to/gmail-mcp && uv sync --locked && uv run gmail-mcp import-client --alias <alias> --file ~/Downloads/<client-file>.json && rm ~/Downloads/<client-file>.json
+```
+
+The client ID and secret now sit in your login keychain, under the service `gmail-mcp` and the
+account `<alias>/client`. Signing in adds two more entries beside it: `<alias>/refresh-token`
+and `<alias>/address`, the address the sign-in verified.
+
+## 3. Sign in
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address>
+```
+
+Your browser opens Google's consent screen. Sign in as `<address>` and tick both boxes: read
+your email, and manage drafts and send email. The second is the only Gmail permission that
+allows drafts, and it also covers sending; this server has no code that sends. The command
+refuses a grant with a box unticked, and revokes and discards a token for any account other
+than `<address>`.
+
+To sign in again to a linked mailbox, add `--relink`. It revokes the stored token at Google
+before the browser opens, so a server already running for that mailbox fails until Claude Code
+reconnects it (start a new session).
+
+Then check the stored token. `status` also records the address it verified; `serve` refuses to
+start for an address other than that one.
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp status --alias <alias> --email <address>
+```
+
+## 4. Make a mail folder
+
+Read mail only in Claude Code sessions started in one dedicated folder, here `~/mail`. The
+Keychain entries can be read without a prompt by any script that runs on the same Python, so
+a session that reads email, and is steered by a message to run commands, could read a token.
+The folder's settings stop such a session from using or sending it: its Bash commands run in
+Claude Code's sandbox with no network access, Google's hosts are refused outright, and every
+tool that could send data elsewhere is denied.
+
+Create `~/mail/.claude/settings.json`:
+
+```json
+{
+  "disableClaudeAiConnectors": true,
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "network": {
+      "allowedDomains": [],
+      "deniedDomains": [
+        "gmail.googleapis.com",
+        "oauth2.googleapis.com",
+        "www.googleapis.com",
+        "accounts.google.com",
+        "*.googleapis.com"
+      ]
+    }
+  },
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [],
+    "ask": [],
+    "deny": ["WebFetch", "WebSearch"]
+  }
+}
+```
+
+Then add to `deny` a `mcp__<server>__*` rule for every other MCP server that can send data out
+of the session: connectors the desktop app supplies (they appear under their own server names,
+not as `claude_ai_…`), browser, terminal and computer-use tools, artifact publishing, and
+anything that starts another session. A session in the folder lists what it can see; check
+that only the `mcp__gmail-<alias>__…` tools remain.
+
+`defaultMode: default` keeps auto mode's classifier from approving network access: a Bash
+command that tries any host asks you first, and Google's hosts are refused without asking.
+Open the folder in Claude Code once and accept the trust dialog, or its allow rules are
+ignored.
+
+## 5. Register the server in the mail folder
+
+```bash
+cd ~/mail && claude mcp add --scope local gmail-<alias> -- /path/to/gmail-mcp/.venv/bin/gmail-mcp serve --alias <alias> --email <address>
+```
+
+Local scope keeps the server out of every other folder. Its tools appear as
+`mcp__gmail-<alias>__<tool>`. In `~/mail/.claude/settings.json`, allow the reads and ask
+before each draft:
+
+```json
+"allow": [
+  "mcp__gmail-<alias>__list_accounts",
+  "mcp__gmail-<alias>__search_threads",
+  "mcp__gmail-<alias>__get_thread",
+  "mcp__gmail-<alias>__get_message",
+  "mcp__gmail-<alias>__list_labels",
+  "mcp__gmail-<alias>__list_drafts",
+  "mcp__gmail-<alias>__get_draft"
+],
+"ask": [
+  "mcp__gmail-<alias>__create_draft"
+]
+```
+
+Read each draft before approving it. Email is text other people wrote, and a message can try
+to steer Claude into copying one mailbox's content into a draft in another.
+
+## Removing a mailbox
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias> --forget-client && cd ~/mail && claude mcp remove --scope local gmail-<alias>
+```
+
+`logout` revokes the token at Google and deletes the alias's Keychain entries; without
+`--forget-client` it keeps the OAuth client for a later `login`. Then delete the alias's rules
+from `~/mail/.claude/settings.json`. To cut access from Google's side as well, remove the app at
+<https://myaccount.google.com/connections>, or delete its Google Cloud project.
+
+## After upgrading Python
+
+The Keychain entries record which program created them. If `serve` stops connecting after a
+Python upgrade, run `status` for each mailbox in a terminal: macOS may ask whether the new
+Python may read them.

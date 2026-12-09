@@ -1,0 +1,237 @@
+import base64
+import hashlib
+import json
+import urllib.parse
+
+import httpx2
+import pytest
+from conftest import CLIENT, FakeGoogle, MemoryBackend
+
+from gmail_mcp import cli, oauth
+
+
+def fixed_tokens():
+    values = iter(["state-xyz", "verifier-abc"])
+    return lambda _n: next(values)
+
+
+def make_request():
+    return oauth.new_auth_request(
+        CLIENT, "http://127.0.0.1:5555/", "me@example.com", token=fixed_tokens()
+    )
+
+
+def test_auth_url_requests_exactly_readonly_and_compose_with_pkce_s256():
+    request = make_request()
+    params = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request.url).query))
+
+    assert params["scope"].split() == list(oauth.SCOPES)
+    assert params["state"] == "state-xyz"
+    assert params["code_challenge_method"] == "S256"
+    expected = base64.urlsafe_b64encode(hashlib.sha256(b"verifier-abc").digest()).rstrip(b"=")
+    assert params["code_challenge"] == expected.decode()
+    assert params["redirect_uri"] == "http://127.0.0.1:5555/"
+    assert params["login_hint"] == "me@example.com"
+
+
+def test_scopes_never_include_send_modify_or_full_access():
+    assert set(oauth.SCOPES) == {
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.compose",
+    }
+
+
+def test_callback_returns_code_when_state_matches():
+    assert oauth.code_from_callback("state=s1&code=abc", "s1") == "abc"
+
+
+@pytest.mark.parametrize(
+    ("query", "message"),
+    [
+        ("state=other&code=abc", "state mismatch"),
+        ("code=abc", "state mismatch"),
+        ("state=s1", "no authorisation code"),
+        ("error=access_denied&state=s1", "access_denied"),
+    ],
+)
+def test_callback_rejects_bad_redirects(query, message):
+    with pytest.raises(oauth.AuthError, match=message):
+        oauth.code_from_callback(query, "s1")
+
+
+def test_grant_missing_compose_is_refused():
+    with pytest.raises(oauth.AuthError, match="gmail.compose"):
+        oauth.check_granted_scopes("https://www.googleapis.com/auth/gmail.readonly")
+
+
+def test_parse_client_json_reads_desktop_client_and_rejects_web_client():
+    desktop = {"installed": {"client_id": "a", "client_secret": "b", "redirect_uris": []}}
+    assert oauth.parse_client_json(json.dumps(desktop)) == oauth.Client("a", "b")
+    with pytest.raises(oauth.AuthError, match="Desktop app"):
+        oauth.parse_client_json(json.dumps({"web": {"client_id": "a"}}))
+
+
+def sign_in_fake(email: str, scope: str = " ".join(oauth.SCOPES)) -> FakeGoogle:
+    return FakeGoogle(
+        {
+            ("POST", "/token"): {
+                "access_token": "at",
+                "refresh_token": "rt",
+                "expires_in": 3600,
+                "scope": scope,
+            },
+            ("GET", "/gmail/v1/users/me/profile"): {"emailAddress": email},
+            ("POST", "/revoke"): {},
+        }
+    )
+
+
+def test_sign_in_sends_pkce_verifier_and_returns_refresh_token():
+    fake = sign_in_fake("Me@Example.com")
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    request = make_request()
+
+    refresh, signed_in = cli.complete_sign_in(
+        http, CLIENT, request, "state=state-xyz&code=c0de", "me@example.com", 0.0
+    )
+
+    assert (refresh, signed_in) == ("rt", "Me@Example.com")
+    form = fake.form(0)
+    assert form["code_verifier"] == "verifier-abc"
+    assert form["code"] == "c0de"
+    assert form["grant_type"] == "authorization_code"
+    assert "POST /revoke" not in fake.paths()
+
+
+def test_sign_in_as_another_account_revokes_and_refuses():
+    fake = sign_in_fake("someone.else@example.com")
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+
+    with pytest.raises(oauth.AuthError, match="revoked and not stored"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+
+    assert fake.paths()[-1] == "POST /revoke"
+    assert fake.form(len(fake.requests) - 1)["token"] == "rt"
+
+
+def test_sign_in_with_a_box_unticked_is_revoked_before_any_profile_call():
+    fake = sign_in_fake("me@example.com", scope=oauth.SCOPES[0])
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+
+    with pytest.raises(oauth.AuthError, match="didn't grant"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+    assert fake.paths() == ["POST /token", "POST /revoke"]
+
+
+def test_relinking_revokes_and_forgets_the_previous_token_first():
+    fake = FakeGoogle({("POST", "/revoke"): {}})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    backend = MemoryBackend(
+        {("gmail-mcp", "work/refresh-token"): "old-rt", ("gmail-mcp", "work/client"): "{}"}
+    )
+
+    message = cli.retire_stored_token(http, "work", backend)
+
+    assert message == "Revoked the previous token at Google."
+    assert fake.paths() == ["POST /revoke"]
+    assert fake.form(0)["token"] == "old-rt"
+    assert backend.items == {("gmail-mcp", "work/client"): "{}"}
+
+
+def test_first_link_has_nothing_to_revoke():
+    fake = FakeGoogle({})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+
+    assert cli.retire_stored_token(http, "work", MemoryBackend()) is None
+    assert fake.requests == []
+
+
+def test_login_retires_the_old_token_before_the_browser_opens(monkeypatch):
+    events = []
+    monkeypatch.setattr(cli, "_load_client", lambda alias: CLIENT)
+    monkeypatch.setattr(cli.store, "load_refresh_token", lambda alias: "old-rt")
+    monkeypatch.setattr(cli, "retire_stored_token", lambda http, alias: events.append("retire"))
+
+    def stop_at_browser(_request_for):
+        events.append("browser")
+        raise SystemExit("stop")
+
+    monkeypatch.setattr(cli, "_wait_for_redirect", stop_at_browser)
+    with pytest.raises(SystemExit):
+        cli.main(["login", "--alias", "work", "--email", "me@example.com", "--relink"])
+
+    assert events == ["retire", "browser"]
+
+
+def test_login_refuses_to_replace_a_linked_token_without_relink(monkeypatch):
+    monkeypatch.setattr(cli, "_load_client", lambda alias: CLIENT)
+    monkeypatch.setattr(cli.store, "load_refresh_token", lambda alias: "old-rt")
+    monkeypatch.setattr(cli, "retire_stored_token", lambda *a: pytest.fail("revoked"))
+
+    with pytest.raises(SystemExit, match="--relink"):
+        cli.main(["login", "--alias", "work", "--email", "me@example.com"])
+
+
+def test_grant_with_an_extra_scope_is_refused():
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        oauth.check_granted_scopes(" ".join(oauth.SCOPES) + " https://mail.google.com/")
+
+
+def test_unconfirmed_revocation_is_reported_as_such():
+    fake = sign_in_fake("someone.else@example.com")
+    fake.routes[("POST", "/revoke")] = httpx2.Response(400, json={"error": "invalid_token"})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+
+    with pytest.raises(oauth.AuthError, match="didn't confirm revoking"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+
+
+def test_profile_check_failure_revokes_the_new_token():
+    def broken_profile(request):
+        raise httpx2.ConnectError("down", request=request)
+
+    fake = sign_in_fake("me@example.com")
+    fake.routes[("GET", "/gmail/v1/users/me/profile")] = broken_profile
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+
+    with pytest.raises(oauth.AuthError, match="couldn't check which account"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+    assert fake.paths()[-1] == "POST /revoke"
+
+
+def test_non_ascii_state_is_a_mismatch_not_a_crash():
+    with pytest.raises(oauth.AuthError, match="state mismatch"):
+        oauth.code_from_callback("state=%C3%A9&code=abc", "s1")
+
+
+def test_alias_with_trailing_newline_is_refused():
+    with pytest.raises(SystemExit):
+        cli.parser().parse_args(["status", "--alias", "work\n", "--email", "me@example.com"])
+
+
+def test_serve_refuses_an_address_other_than_the_verified_one():
+    backend = MemoryBackend({("gmail-mcp", "work/address"): "me@example.com"})
+
+    cli.check_stored_address("work", "ME@example.com", backend)
+    with pytest.raises(SystemExit, match="linked to me@example.com"):
+        cli.check_stored_address("work", "other@example.com", backend)
+    with pytest.raises(SystemExit, match="no verified address"):
+        cli.check_stored_address("home", "me@example.com", backend)
+
+
+def test_secrets_stay_out_of_reprs():
+    request = make_request()
+    grant = oauth.Grant("rt-secret", oauth.AccessToken("at-secret", 1.0), "scope")
+    for value in (CLIENT, request, grant):
+        text = repr(value)
+        assert "csecret" not in text
+        assert "verifier-abc" not in text
+        assert "secret" not in text.replace("client_secret", "")

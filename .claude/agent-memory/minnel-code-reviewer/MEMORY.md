@@ -1,0 +1,2 @@
+- [Review hotspots](review-hotspots.md) — gmail-mcp weak spots: id traversal, Keychain ACL, serve --email, revoke paths, DoD record
+- [MCP SDK and stdlib behaviour](mcp-sdk-behaviour.md) — verified mcp 2.3.0 / httpx2 / Python 3.15 facts behind the invariants

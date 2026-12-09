@@ -32,17 +32,17 @@ the whole document into every turn).
 
 ## Commands
 
-<The exact commands Claude should use to verify its work — your verification loop.>
-- Build: `<command>`
-- Test: `<command>`
-- Lint / format: `<command>`
-- Run: `<command>`
+- Build: `uv sync --locked`
+- Test: `uv run pytest`
+- Lint / format: `uv run ruff check . && uv run ruff format --check .`
+- Run: `uv run gmail-mcp serve --alias <alias> --email <address>` (needs a linked mailbox;
+  see `docs/setup.md`)
 
 ## Conventions
 
 - British English, direct and terse, in docs, user-facing strings and comments. Dates as ISO
   `YYYY-MM-DD`.
-- <Code style: point at the formatter rather than restating its rules.>
+- Code style: `ruff format` and the rules in `pyproject.toml`. Python 3.15.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
 - <Anything non-obvious about how the project is laid out.>
