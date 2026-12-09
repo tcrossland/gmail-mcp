@@ -1,6 +1,7 @@
 # Plan: multi-account Gmail access for Claude   (drafted 2026-12-09)
 
-**Status:** Stage 1 done (2026-12-09); Stage 2 in progress, at 2b
+**Status:** Stage 1 done (2026-12-09); Stage 2 in progress: code and docs done, deployment waits
+on the owner
 
 ## Goal
 
@@ -280,15 +281,26 @@ scheduled tasks, which cannot see a local stdio server.
       2026-12-09: Cloud Run, one service per mailbox in its own Personal-mode project, a
       bearer token per mailbox; about $0.12 a month, budget alert at $2. ADR 0003
       (`docs/design/0003-remote-access-on-cloud-run.md`).
-- [ ] 2b. Code: `remote.py` with an HTTP app and the bearer check, a read-only
+- [x] 2b. Code: `remote.py` with an HTTP app and the bearer check, a read-only
       `SecretFileBackend` in `store.py`, `serve-http` and `new-bearer` CLI commands, uvicorn
       and starlette pinned, a Dockerfile with base images pinned by digest, tests.
-- [ ] 2c. The owner's steps in `docs/remote.md`: link billing and enable the APIs in each
+      2026-12-10: done. `serve-http` takes its settings from `GMAIL_MCP_*` variables as well
+      as flags, so Cloud Run needs no container args, and reads the bearer hash from the
+      environment or `<secrets-dir>/bearer-sha256/value`. Run locally against the Gmail
+      mailbox: no token 401, wrong token 401, wrong Host 421, right token answered naming the
+      mailbox. The image build is untested here (no container runtime running); Cloud Build
+      builds it at the first deploy.
+- [x] 2c. The owner's steps in `docs/remote.md`: link billing and enable the APIs in each
       mailbox's project (this confirms Personal-mode projects can run them, or switches to the
       fallback hosting project), the budget alert, secrets piped from the Keychain, deploy,
       the claude.ai connector and its tool permissions, rotation and removal.
-- [ ] 2d. Docs: a Remote access section in the README, a CHANGELOG line, the `serve-http`
+      2026-12-10: written; `gcloud` flags checked against Google's reference pages, not run.
+      The owner's first deploy is the test.
+- [x] 2d. Docs: a Remote access section in the README, a CHANGELOG line, the `serve-http`
       command in `CLAUDE.md`, ADR 0002 scoped to local use.
+      2026-12-10: done; the sign-in invariant in `CLAUDE.md` now names `gcloud` steps too.
+- [ ] 2e. The owner deploys each mailbox following `docs/remote.md`, then the acceptance
+      check below from a claude.ai cloud chat, and one read from a cloud scheduled task.
 - Acceptance: the Stage 1 criteria hold from a claude.ai cloud chat.
 
 ---
@@ -343,6 +355,12 @@ scheduled tasks, which cannot see a local stdio server.
   Personal-mode tokens don't expire after 7 days, and nothing else depends on it. Moved to the
   backlog for a search in each mailbox on or after 2026-12-17; a failure there is a fix to the
   Google Cloud setup or sign-in, not a reopened stage.
+- 2026-12-10, Stage 2 — Definition of Done commands on the uncommitted Stage 2 tree on
+  `3e4942e`, after the review fixes: `uv sync --locked` ok; `uv run pytest` 86 passed;
+  `uv run ruff check .` ok; `uv run ruff format --check .` ok. Review (Sonnet) found no
+  Critical; its four Warnings and four of its Suggestions are fixed. Not fixed: an empty
+  `GMAIL_MCP_EMAIL` counting as set, a raw traceback for an unreadable secret file, tests for
+  a lower-case scheme and a mismatched `Origin`.
 
 ## Decisions
 - 2026-12-09 — Remote access on Google Cloud Run, one service per mailbox in that mailbox's

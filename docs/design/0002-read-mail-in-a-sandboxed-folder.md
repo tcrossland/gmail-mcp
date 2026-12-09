@@ -2,6 +2,8 @@
 
 **Status:** accepted   **Date:** 2026-12-09
 
+This ADR governs local use in Claude Code. Remote use from claude.ai is in ADR 0003.
+
 ## Context
 
 ADR 0001 keeps each mailbox's refresh token and OAuth client in the macOS Keychain, through

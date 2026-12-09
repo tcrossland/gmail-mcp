@@ -12,7 +12,8 @@
 
 # gmail-mcp
 
-Multi-account Gmail access for Claude through a local MCP server: read and draft in several
+Multi-account Gmail access for Claude through an MCP server, local for Claude Code or on the
+owner's own Cloud Run for claude.ai: read and draft in several
 Gmail and Google Workspace mailboxes, each under an alias, with no hosted third party holding
 access to the mail. It never sends mail.
 
@@ -22,8 +23,8 @@ access to the mail. It never sends mail.
 - OAuth scopes are `gmail.readonly` and `gmail.compose` only.
 - Tokens and client secrets never go in the repo or in a synced folder.
 - Third-party code and dependencies are pinned to a reviewed version or commit.
-- Claude never performs a Google sign-in, consent screen or Cloud console step: it writes the
-  steps and stops.
+- Claude never performs a Google sign-in, consent screen, Cloud console or `gcloud` step: it
+  writes the steps and stops.
 - Every tool result names the mailbox alias it came from.
 
 Architecture (components, diagrams, rationale): see `docs/architecture.md`.
@@ -37,6 +38,8 @@ the whole document into every turn).
 - Lint / format: `uv run ruff check . && uv run ruff format --check .`
 - Run: `uv run gmail-mcp serve --alias <alias> --email <address>` (needs a linked mailbox;
   see `docs/setup.md`)
+- Run over HTTP: `GMAIL_MCP_TOKEN_SHA256=<sha256> uv run gmail-mcp serve-http --alias <alias>
+  --email <address> --public-host 127.0.0.1:8080` (deployment: `docs/remote.md`)
 
 ## Conventions
 

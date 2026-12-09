@@ -1,14 +1,15 @@
 # gmail-mcp
 
-A local [MCP](https://modelcontextprotocol.io) server that lets Claude Code read and draft
-mail in your own Gmail and Google Workspace mailboxes. Each mailbox gets its own server
-instance under a short alias, such as `work` or `home`, and every result names the mailbox it
-came from. It never sends mail, and no hosted service sits between Claude and Google: the
-server runs on your Mac and talks to the Gmail API directly.
+An [MCP](https://modelcontextprotocol.io) server that lets Claude read and draft mail in your
+own Gmail and Google Workspace mailboxes. Each mailbox gets its own server instance under a
+short alias, such as `work` or `home`, and every result names the mailbox it came from. It
+never sends mail, and no hosted service sits between Claude and Google: the server runs on
+your Mac for Claude Code, or in your own Google Cloud project for claude.ai, and talks to the
+Gmail API directly.
 
 It is for one person who wants Claude to search, read and draft across several of their own
-mailboxes without granting a third party access to them. It runs on macOS, and is not yet
-released.
+mailboxes without granting a third party access to them. It runs on macOS, optionally with
+Google Cloud Run, and is not yet released.
 
 ## What it can do
 
@@ -45,8 +46,9 @@ drafts without also allowing sending, so the guard against sending is that no co
   approval.
 
 The reasoning is in the design decisions:
-[one server instance per mailbox](docs/design/0001-own-server-one-instance-per-mailbox.md)
-and [reading mail in a sandboxed folder](docs/design/0002-read-mail-in-a-sandboxed-folder.md).
+[one server instance per mailbox](docs/design/0001-own-server-one-instance-per-mailbox.md),
+[reading mail in a sandboxed folder](docs/design/0002-read-mail-in-a-sandboxed-folder.md) and
+[remote access on Cloud Run](docs/design/0003-remote-access-on-cloud-run.md).
 
 ## Setting up
 
@@ -64,8 +66,11 @@ command line it uses:
 | `gmail-mcp status` | Checks the stored token reaches the expected address. |
 | `gmail-mcp logout` | Revokes the token and removes it; `--forget-client` removes the client too. |
 | `gmail-mcp serve` | Runs the MCP server for one mailbox over stdio. Claude Code starts it. |
+| `gmail-mcp serve-http` | Runs it over HTTP behind a bearer token, for claude.ai. |
+| `gmail-mcp new-bearer` | Makes a bearer token for `serve-http` and prints its SHA-256. |
 
-Each command takes `--alias`, and all but `import-client` and `logout` take `--email`. Run
+Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
+`--email`. Run
 `uv run gmail-mcp <command> --help` for the rest.
 
 ### Where tokens live
@@ -86,6 +91,22 @@ cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias>
 Google's side as well, remove the app at <https://myaccount.google.com/connections>, or delete
 the mailbox's Google Cloud project. [Removing a mailbox](docs/setup.md#removing-a-mailbox)
 covers the rest: the client, the server registration and its permission rules.
+
+## Remote access
+
+Claude.ai chats, the mobile app and cloud scheduled tasks can't start a local server. For
+those, each mailbox's server can run on Google Cloud Run in that mailbox's own project, with
+its tokens in Secret Manager, and be added to claude.ai as a custom connector. A bearer token
+guards the public endpoint. [docs/remote.md](docs/remote.md) has the steps, and
+[ADR 0003](docs/design/0003-remote-access-on-cloud-run.md) the threat model and costs: well
+under $1 a month for two mailboxes.
+
+Anthropic holds each bearer token as part of the connector's settings. That makes it the one
+hosted service with access to the mail in remote use, and it can call the read and draft tools
+only, not the Gmail API.
+
+claude.ai has none of the local folder's sandbox or deny rules. Its per-tool permissions are
+the controls there: approve each draft, and block the send tools of any other mail connector.
 
 ## Development
 

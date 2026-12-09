@@ -42,3 +42,9 @@ Still open or partly open:
 **Why:** the invariants are about what Claude can do to mail; these are the places where code
 or local settings, not Google's scopes, carry them.
 **How to apply:** start each review of `src/gmail_mcp/` or `docs/design/0002-*` with these.
+
+- **Remote/Stage 2 (reviewed 2026-12-10, uncommitted tree on 3a641ae)**: `remote.require_bearer`
+  passes every non-`http` scope through (should be lifespan only); docs/remote.md step 5 is
+  reused for updates and rotation but sets `GMAIL_MCP_PUBLIC_HOST` from the guessed URL, undoing
+  a later `--update-env-vars` fix; Keychain-to-gcloud pipes lack `pipefail`; `cli.parser()`
+  runs `int(os.environ["PORT"])` for every command. Recheck each against the code.
