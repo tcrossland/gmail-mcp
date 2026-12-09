@@ -30,9 +30,10 @@ deny the built-in web tools and any MCP server's tools.
   - deny WebFetch, WebSearch, the built-in tools that publish to claude.ai (`Artifact`,
     `ArtifactData`, `ArtifactComments`, `DesignSync`), the tools that message other sessions
     or start remote runs (`SendMessage`, `SendToProject`, `SendToProjectContext`,
-    `RemoteTrigger`), the subagent tools (`Agent`, `Workflow`; an agent can run in a cloud
-    environment with network access), and every other MCP server that can send data out, and
-    turn off the plugins that bring MCP servers;
+    `RemoteTrigger`), the subagent tools (`Agent`, `Workflow`; the Agent tool's own
+    description offers a `remote` option that runs a subagent in a cloud environment), and
+    every other MCP server that can send data out, and turn off the plugins that bring MCP
+    servers;
   - start sessions in default mode, and turn off auto mode and bypass mode
     (`disableAutoMode`, `disableBypassPermissionsMode`), so no classifier approves network
     access and nothing skips the prompt.

@@ -33,6 +33,12 @@ Still open or partly open:
   the checked paths is empty; otherwise run (sync, pytest, ruff check, ruff format --check:
   about 10 s).
 
+- **Docs wording (2026-12-09, review of 62a94d2..dbf64cb)**: README, CHANGELOG and setup.md say
+  the folder's shell has "no network access", but the settings only prompt (empty
+  allowedDomains asks); Google hosts are denied outright. Check the wording stays honest.
+  setup.md's template must match the real mail folder's settings.json (12 deny rules in the
+  template, 13 mcp__ rules added per machine, enabledPlugins in prose).
+
 **Why:** the invariants are about what Claude can do to mail; these are the places where code
 or local settings, not Google's scopes, carry them.
 **How to apply:** start each review of `src/gmail_mcp/` or `docs/design/0002-*` with these.

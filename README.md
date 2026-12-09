@@ -37,9 +37,10 @@ drafts without also allowing sending, so the guard against sending is that no co
   only from the command line, and it refuses a grant with the wrong scopes or the wrong
   account.
 - **Mail tools in one sandboxed folder.** The servers are registered only in a dedicated
-  folder. Claude Code sessions there run shell commands in a sandbox with no network access,
-  and every tool that could send data elsewhere is denied. A message that tries to steer
-  Claude into misusing a token has nothing to send it with.
+  folder. Claude Code sessions there run shell commands in a sandbox with no network access
+  unless you approve a prompt, Google's hosts are refused outright, and every tool that could
+  send data elsewhere is denied. A session there can still read a token from the Keychain,
+  but it has no route out of the machine without your approval.
 - **A prompt before each draft.** Reads run without asking; each draft waits for your
   approval.
 

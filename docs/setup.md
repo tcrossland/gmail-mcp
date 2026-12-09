@@ -79,8 +79,8 @@ Read mail only in Claude Code sessions started in one dedicated folder, here `~/
 Keychain entries can be read without a prompt by any script that runs on the same Python, so
 a session that reads email, and is steered by a message to run commands, could read a token.
 The folder's settings stop such a session from using or sending it: its Bash commands run in
-Claude Code's sandbox with no network access, Google's hosts are refused outright, and every
-tool that could send data elsewhere is denied.
+Claude Code's sandbox with no network access unless you approve a prompt, Google's hosts are
+refused outright, and every tool that could send data elsewhere is denied.
 
 Create `~/mail/.claude/settings.json`:
 
@@ -134,9 +134,8 @@ the plugin off in the folder instead, under `enabledPlugins` in the same file:
 `"enabledPlugins": {"<plugin>@<marketplace>": false}`. `claude mcp list`, run in the folder,
 shows each remaining server; a plugin's appear as `plugin:<plugin>:<server>`, and plugins
 synced from claude.ai come from the `synced` marketplace. The desktop app and the `claude` CLI
-load different
-servers, so in the client you use for mail, ask a session in the folder to list its tools and
-check that only the `mcp__gmail-<alias>__…` tools remain. From the CLI,
+load different servers, so in the client you use for mail, ask a session in the folder to list
+its tools and check that only the `mcp__gmail-<alias>__…` tools remain. From the CLI,
 `claude --strict-mcp-config --mcp-config <file>`, with a file that lists the `gmail-<alias>`
 servers, leaves out other configured servers; keep the deny list and the tool-list check
 anyway.

@@ -252,8 +252,9 @@ Both candidates were read at a fixed commit; nothing from either was installed o
       `SendMessage`, `SendToProject`, `SendToProjectContext` and `RemoteTrigger` among tools
       that could send data out; the folder now denies them too. The third session passed:
       only the 16 gmail MCP tools, and no messaging or publishing tools. It named `Agent`,
-      which can run a subagent in a cloud environment, so the folder now denies `Agent` and
-      `Workflow` as well. Left open: the search on or after 2026-12-17.
+      whose `remote` option, by the tool's own description, runs a subagent in a cloud
+      environment, so the folder now denies `Agent` and `Workflow` as well. Left open: the
+      search on or after 2026-12-17.
 - Acceptance:
   - Each mailbox in the table is reachable through its own server, and its `list_accounts`
     names it by alias.
@@ -320,6 +321,8 @@ Stop for the owner's review.
 - 2026-12-09, Stage 1 — after the re-review fixes, on the commit that holds this line:
   `uv sync --locked` ok; `uv run pytest` 70 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
+- 2026-12-09, Stage 1 — docs-only commits since: no code changed, so the record above
+  stands; the third review cited it.
 
 ## Decisions
 - 2026-12-09 — OAuth and Gmail calls written against Google's REST endpoints with `httpx2`

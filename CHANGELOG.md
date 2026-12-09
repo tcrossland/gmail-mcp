@@ -6,6 +6,5 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 
 ### Added
 
-- A local MCP server that reads and drafts in one Gmail mailbox per instance and has no tool
-  that sends, deletes or labels mail, set up in a dedicated folder whose sessions have no
-  network access from the shell. Setup: `docs/setup.md`.
+- A local MCP server that reads and drafts in one Gmail mailbox per instance, with no tool
+  that sends, deletes or labels mail. Setup: `docs/setup.md`.
