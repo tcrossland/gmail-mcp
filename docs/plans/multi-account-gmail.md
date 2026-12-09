@@ -1,6 +1,6 @@
 # Plan: multi-account Gmail access for Claude   (drafted 2026-12-09)
 
-**Status:** draft, awaiting Stage 0
+**Status:** in progress, Stage 1
 
 ## Goal
 
@@ -11,7 +11,7 @@ to the mail.
 ## Background
 
 - The built-in claude.ai Gmail connector holds one Google account per Claude account. It is
-  connected to the `main` mailbox below.
+  connected to the Workspace mailbox below.
 - Users report native multi-account support in the Claude Duet preview and the mobile app, but
   only in some countries. Assume it isn't available; Stage 0 checks first. If it works, this
   plan is redundant.
@@ -20,15 +20,16 @@ to the mail.
 
 ## Mailboxes
 
-Addresses are kept out of the repo. Aliases and types:
+Addresses, aliases and the organisation's name are kept out of the repo. Mailboxes by type:
 
-| Alias | Type |
+| Mailbox | Type |
 |---|---|
-| `main` | Workspace, the owner's own organisation |
-| `<alias>` | `<Workspace (which organisation) or consumer Gmail>` |
+| Workspace | Google Workspace, in an organisation the owner administers |
+| Gmail | Consumer Gmail |
 
-Fill every row before Stage 0 starts. The candidate choice and the OAuth setup both depend on
-which mailboxes are consumer Gmail and which are Workspace, and in which organisation.
+The candidate choice and the OAuth setup both depend on which mailboxes are consumer Gmail and
+which are Workspace, and in which organisation. Add a row here before linking any further
+mailbox.
 
 ## Candidates
 
@@ -51,8 +52,8 @@ to the mail.
 - Adding Google's own Gmail MCP endpoint (`gmailmcp.googleapis.com/mcp/v1`) a second time
   with a trailing `?` or other URL variant. Google rejects altered URLs and claude.ai rejects
   duplicates.
-- Forwarding other mailboxes into the main one. Reading works, but the built-in connector has
-  no `from` field, so replies go out from the main address.
+- Forwarding other mailboxes into the Workspace one. Reading works, but the built-in
+  connector has no `from` field, so replies go out from the Workspace address.
 
 ## Constraints
 
@@ -61,8 +62,10 @@ to the mail.
   integrity hash; never run it through `npx` or another unpinned fetch.
 - Least privilege: `gmail.readonly` and `gmail.compose` only. No other scope without the
   owner's say-so.
-- OAuth clients live in new, dedicated Google Cloud projects. Do not reuse the owner's
-  existing projects.
+- OAuth clients live in new, dedicated Google Cloud projects, one per mailbox. Do not reuse
+  the owner's existing projects. Projects for Workspace mailboxes sit under the owner's
+  organisation; a consumer mailbox's project is created by that account and sits outside it
+  (the owner's exception, 2026-12-09).
 - Tokens and client secrets stay out of the repo and out of any synced folder, iCloud's
   Desktop and Documents sync included. Document where they live and how to revoke them.
 - The owner does every Google sign-in, consent screen and Cloud console step. Write exact
@@ -120,13 +123,16 @@ Proposed:
 
 ---
 
-## Stage 0 — check and review, no installs   [not started]
-- [ ] The owner fills in the mailbox table.
-- [ ] Ask the owner whether "Add another account" appears for Gmail in the Claude mobile app.
+## Stage 0 — check and review, no installs   [done]
+- [x] The owner fills in the mailbox table.
+- [x] Ask the owner whether "Add another account" appears for Gmail in the Claude mobile app.
       If it does, test it against the acceptance criteria that apply: a search in each mailbox,
       and a draft in the second mailbox with the correct From address, in the surfaces the
       owner uses. If it passes, write up how to use it and close the plan.
-- [ ] Read the source of candidates 1 and 2. For each, report:
+      2026-12-09: no such option. The connector's page shows only its URL,
+      `gmailmcp.googleapis.com/mcp/v1`, added in March 2026: the built-in connector is
+      Google's own Gmail MCP endpoint, one account per Claude account.
+- [x] Read the source of candidates 1 and 2. For each, report:
   - what it does with tokens, and where and how it stores them;
   - which scopes it requests;
   - any network calls other than to Google;
@@ -137,35 +143,96 @@ Proposed:
     whether it has a provenance attestation;
   - maintenance activity;
   - licence, read from the project's own LICENSE file.
-- [ ] Recommend one, or building our own, with reasons.
-- [ ] Answer the open questions below, each with a recommendation.
+- [x] Recommend one, or building our own, with reasons. See "Stage 0 findings".
+- [x] Answer the open questions below, each with a recommendation.
 - Acceptance: the owner has chosen a candidate, a deployment model, a per-mailbox permission
   mechanism and an OAuth setup for each mailbox.
 
 Stop for the owner's decision.
 
-## Stage 1 — local setup   [not started]
-- [ ] Write the Google Cloud steps for the owner: projects per the OAuth setup chosen, Gmail
-      API enabled, consent screen with its user type and publishing status, OAuth client,
-      scopes above.
-- [ ] Install the approved server at the pinned version and register it as an MCP server, one
-      instance per mailbox if Stage 0 chose that.
+## Stage 0 findings (2026-12-09)
+
+Both candidates were read at a fixed commit; nothing from either was installed or run.
+
+**Candidate 1, `gx-55/multi-gmail-mcp`** (commit `7c28cb2`; npm 1.0.4). Not suitable.
+- Scopes are hard-coded to `gmail.readonly`, `gmail.send`, `gmail.modify` and `gmail.labels`
+  (`src/auth.js:11-16`).
+- 19 tools with no way to switch any off, including `send_email`, `reply_to_email` and five
+  that modify messages.
+- `complete_auth` stores tokens under whatever address the caller typed, without checking
+  which account signed in (`src/server.js:384-385`; open as its issue #6).
+- Refresh tokens sit in plaintext SQLite in the home directory; npm 1.0.4 doesn't restrict
+  the file's mode.
+- The npm package is the same project but has no provenance, ships no lockfile and bundles a
+  self-updater. The repo has had no maintainer activity since 2026-08-13.
+- A fork would replace most of the roughly 600 lines that matter, so it costs about what our
+  own server costs.
+
+**Candidate 2, `rayhu/surfski`** (tag v0.1.1, commit `469ecd0`). Sound design, wrong shape.
+- Scopes are exactly `gmail.readonly` and `gmail.compose` (`src/surfski/linking.py:20-23`).
+  Send, triage and calendar tools exist behind flags that are off by default.
+- Refresh tokens are encrypted at rest; every tool call checks the caller against an
+  allowlist; no telemetry.
+- Two default tools act on mail or the outside world and can't be switched off:
+  `delete_draft` and `unsubscribe` (a POST to a URL from the message's headers).
+- Most read results don't name the mailbox.
+- It is remote only: a public HTTPS host, Docker, and one External OAuth app for all
+  mailboxes, so the unverified-app route rather than Personal apps.
+- Python, 99 locked packages.
+
+**Recommendation: build our own (candidate 3).**
+- A local stdio server in Python, with a fixed tool set: list accounts, search, read a thread
+  or message, list labels, create a draft, list and read drafts. No send, delete, modify or
+  link tools exist in the code.
+- One server instance per mailbox, each registered under its own name. Claude Code
+  permission rules then work by tool name, every result names its mailbox by construction,
+  and no hook is needed.
+- Each mailbox gets its own Personal-type OAuth app in a project created by that account:
+  no verification, no user cap, no 7-day expiry, no warning screen. The Gmail mailbox's
+  project sits outside the owner's organisation; that needs the owner's exception to the
+  project constraint.
+- Sign-in runs from a CLI command the owner starts, never as an MCP tool, and checks that
+  the account that signed in is the expected one before storing its token.
+- Refresh tokens in the macOS Keychain, not a file.
+- surfski stays the reference design if Stage 2 goes ahead.
+
+**Open questions, answered**
+- Surfaces: Claude Code (CLI and the desktop app's Code tab). The Chat tab can register the
+  same server; it has no tool that breaks an invariant, so only the ask-on-drafts rule is lost
+  there.
+- Local or remote: local. Remote waits for Stage 2.
+- Token lifetime: Personal-type apps don't get the 7-day expiry. The 8-day acceptance check
+  confirms it.
+- Other organisations: none; the owner administers the Workspace organisation.
+
+## Stage 1 — build and set up locally   [current]
+- [ ] Check which Python is the newest in bugfix support, and read the licence of each
+      dependency from its own metadata before adding it: the MCP Python SDK, Google's auth and
+      API client libraries, and whatever reaches the Keychain.
+- [ ] Write the Google Cloud steps for the owner: one project per mailbox, Gmail API enabled,
+      Personal user type, a desktop OAuth client, the scopes above.
+- [ ] Build the server: the fixed read and draft tools, one instance per mailbox configured with
+      its alias and expected address, a CLI sign-in that refuses an account other than the
+      expected one, refresh tokens in the macOS Keychain, tests. Dependencies pinned in a
+      lockfile with hashes.
+- [ ] Register one instance per mailbox in Claude Code, each under its own server name.
 - [ ] Link each mailbox in the table. The owner does the sign-ins.
-- [ ] Permissions: allow reads, ask on drafts, deny everything else, through the mechanism
-      Stage 0 chose. Check each rule against the exact tool name of every server.
+- [ ] Permissions per instance: allow reads, ask on drafts. Check each rule against the exact
+      tool name of every server.
 - [ ] Write the README.
 - [ ] Verify against the acceptance criteria below.
 - Acceptance:
-  - `list accounts` (or equivalent) shows every mailbox in the table by alias.
+  - Each mailbox in the table is reachable through its own server, and its `list_accounts`
+    names it by alias.
   - A search for a known recent message succeeds in each mailbox, and the result names the
     mailbox it came from.
   - A draft created for the second mailbox appears in that mailbox's Drafts with the correct
     From address.
-  - An attempt to send, delete or label is refused in every mailbox: send because the server
-    has no such tool and a deny rule backs that up, delete and label by scope.
+  - No server exposes a tool that sends, deletes or labels mail, and a direct API call with a
+    stored token to delete or label is refused by scope.
   - A search still succeeds in each mailbox 8 days after it was linked.
   - The README covers where tokens live, how to add or remove a mailbox, how to revoke access
-    and how to update the pinned version.
+    and how to update the pinned dependencies.
 
 Stop for the owner's review.
 
@@ -217,5 +284,16 @@ Stop for the owner's review.
 ## Deviations
 
 ## Decisions
+- 2026-12-09 — Build our own server rather than adopt `multi-gmail-mcp` or surfski — because
+  the first needs most of its code replaced and the second is remote only, with tools that
+  can't be switched off; see "Stage 0 findings".
+- 2026-12-09 — Local stdio server in Python, one instance per mailbox, each with its own
+  Personal-type OAuth app; refresh tokens in the macOS Keychain — because per-instance tool
+  names make plain permission rules work, and Personal apps avoid verification, the user cap
+  and the 7-day expiry. Recorded as ADR 0001
+  (`docs/design/0001-own-server-one-instance-per-mailbox.md`).
+- 2026-12-09 — Claude Code only (CLI and the desktop app's Code tab); local only until Stage 2.
+- 2026-12-09 — The Gmail mailbox's project is created by that account, outside the owner's
+  organisation: the owner's exception to the project constraint.
 
 ## Corrections
