@@ -27,7 +27,12 @@ deny the built-in web tools and any MCP server's tools.
   - run Bash in the sandbox with an empty allowlist, no unsandboxed retry, and no fallback if
     the sandbox can't start;
   - refuse Google's API and sign-in hosts by name;
-  - deny WebFetch, WebSearch and every other MCP server that can send data out;
+  - deny WebFetch, WebSearch, the built-in tools that publish to claude.ai (`Artifact`,
+    `ArtifactData`, `ArtifactComments`, `DesignSync`), the tools that message other sessions
+    or start remote runs (`SendMessage`, `SendToProject`, `SendToProjectContext`,
+    `RemoteTrigger`), the subagent tools (`Agent`, `Workflow`; an agent can run in a cloud
+    environment with network access), and every other MCP server that can send data out, and
+    turn off the plugins that bring MCP servers;
   - start sessions in default mode, and turn off auto mode and bypass mode
     (`disableAutoMode`, `disableBypassPermissionsMode`), so no classifier approves network
     access and nothing skips the prompt.
@@ -44,9 +49,14 @@ deny the built-in web tools and any MCP server's tools.
 - A sandboxed shell in that folder can still read the Keychain entries. Getting a token out of
   the session takes the owner's approval of a network prompt.
 - Mail tools exist only in sessions started in the mail folder.
-- The deny list names this machine's MCP servers. A newly added server that can send data out
-  needs a deny rule there too. The desktop app supplies servers the CLI doesn't load, so the
-  tool list needs checking in the client used for mail.
+- The deny list and the plugins turned off name this machine's MCP servers and plugins. A
+  newly added server or plugin that can send data out needs an entry there too. The first
+  interactive session found six plugin servers that the headless check hadn't listed, and the
+  desktop app supplies servers the CLI doesn't load, so the tool list needs checking in the
+  client used for mail. Built-in tools change between Claude Code releases too: ask a session
+  in the folder which tools could send data off the machine after each upgrade. A tool that
+  messages another session matters as much as one that reaches the network: sessions in
+  other folders run unsandboxed and can read the Keychain.
 - Sessions in other folders have no mail tools, but their shells can read the Keychain too.
   An attack from there needs content that knows this setup exists.
 

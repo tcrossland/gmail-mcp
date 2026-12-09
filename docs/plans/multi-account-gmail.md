@@ -225,7 +225,7 @@ Both candidates were read at a fixed commit; nothing from either was installed o
 - [x] Link each mailbox in the table. The owner does the sign-ins.
       2026-12-09: both linked; `status` reaches each mailbox. The Workspace sign-in needed
       no Admin console change.
-- [ ] Permissions per instance: allow reads, ask on drafts. Check each rule against the exact
+- [x] Permissions per instance: allow reads, ask on drafts. Check each rule against the exact
       tool name of every server.
       2026-12-09: rules in the mail folder's settings. A headless session there listed
       exactly the 16 `mcp__gmail-<alias>__…` tools the rules name. The rules take effect once
@@ -241,6 +241,19 @@ Both candidates were read at a fixed commit; nothing from either was installed o
       mailbox, revoking access and updating the pins. Still to do from the mail folder:
       `list_accounts`, a search and a draft in each mailbox, and the search on or after
       2026-12-17.
+      2026-12-09, interactive session in the mail folder: `list_accounts` named each alias;
+      a search in each mailbox returned results naming it; a draft created in the second
+      mailbox showed its own address as From. The tool list failed: six plugin servers'
+      sign-in tools were visible. The folder now turns off the three synced plugins, after
+      which `claude mcp list` there shows only the two gmail servers. A new session then
+      listed only the 16 gmail MCP tools, but also the built-in `Artifact`, `ArtifactData`,
+      `ArtifactComments` and `DesignSync`, which publish to claude.ai; the folder now denies
+      them. The next session listed only the 16 gmail MCP tools (pass), and named
+      `SendMessage`, `SendToProject`, `SendToProjectContext` and `RemoteTrigger` among tools
+      that could send data out; the folder now denies them too. The third session passed:
+      only the 16 gmail MCP tools, and no messaging or publishing tools. It named `Agent`,
+      which can run a subagent in a cloud environment, so the folder now denies `Agent` and
+      `Workflow` as well. Left open: the search on or after 2026-12-17.
 - Acceptance:
   - Each mailbox in the table is reachable through its own server, and its `list_accounts`
     names it by alias.

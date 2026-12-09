@@ -108,7 +108,20 @@ Create `~/mail/.claude/settings.json`:
     "disableBypassPermissionsMode": "disable",
     "allow": [],
     "ask": [],
-    "deny": ["WebFetch", "WebSearch"]
+    "deny": [
+      "WebFetch",
+      "WebSearch",
+      "Artifact",
+      "ArtifactData",
+      "ArtifactComments",
+      "DesignSync",
+      "SendMessage",
+      "SendToProject",
+      "SendToProjectContext",
+      "RemoteTrigger",
+      "Agent",
+      "Workflow"
+    ]
   }
 }
 ```
@@ -116,7 +129,12 @@ Create `~/mail/.claude/settings.json`:
 Then add to `deny` a `mcp__<server>__*` rule for every other MCP server that can send data out
 of the session: connectors the desktop app supplies (they appear under their own server names,
 not as `claude_ai_…`), browser, terminal and computer-use tools, artifact publishing, and
-anything that starts another session. The desktop app and the `claude` CLI load different
+anything that starts another session. For a Claude Code plugin that brings MCP servers, turn
+the plugin off in the folder instead, under `enabledPlugins` in the same file:
+`"enabledPlugins": {"<plugin>@<marketplace>": false}`. `claude mcp list`, run in the folder,
+shows each remaining server; a plugin's appear as `plugin:<plugin>:<server>`, and plugins
+synced from claude.ai come from the `synced` marketplace. The desktop app and the `claude` CLI
+load different
 servers, so in the client you use for mail, ask a session in the folder to list its tools and
 check that only the `mcp__gmail-<alias>__…` tools remain. From the CLI,
 `claude --strict-mcp-config --mcp-config <file>`, with a file that lists the `gmail-<alias>`
