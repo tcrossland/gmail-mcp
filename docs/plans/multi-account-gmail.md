@@ -1,6 +1,6 @@
 # Plan: multi-account Gmail access for Claude   (drafted 2026-12-09)
 
-**Status:** Stage 1 done (2026-12-09); Stage 2 not started, only if the owner asks
+**Status:** Stage 1 done (2026-12-09); Stage 2 in progress, at 2b
 
 ## Goal
 
@@ -271,10 +271,24 @@ Both candidates were read at a fixed commit; nothing from either was installed o
 
 Stop for the owner's review.
 
-## Stage 2 — remote access   [not started; only if the owner asks]
-- [ ] Make the same mailboxes reachable from claude.ai cloud chats and scheduled tasks, which
-      cannot see a local stdio server. Propose hosting, how the endpoint is authenticated and
-      what it costs, before building anything.
+## Stage 2 — remote access   [in progress]
+
+Make the same mailboxes reachable from claude.ai cloud chats, the mobile app and cloud
+scheduled tasks, which cannot see a local stdio server.
+
+- [x] 2a. Decide hosting, endpoint authentication and cost, and record them in an ADR.
+      2026-12-09: Cloud Run, one service per mailbox in its own Personal-mode project, a
+      bearer token per mailbox; about $0.12 a month, budget alert at $2. ADR 0003
+      (`docs/design/0003-remote-access-on-cloud-run.md`).
+- [ ] 2b. Code: `remote.py` with an HTTP app and the bearer check, a read-only
+      `SecretFileBackend` in `store.py`, `serve-http` and `new-bearer` CLI commands, uvicorn
+      and starlette pinned, a Dockerfile with base images pinned by digest, tests.
+- [ ] 2c. The owner's steps in `docs/remote.md`: link billing and enable the APIs in each
+      mailbox's project (this confirms Personal-mode projects can run them, or switches to the
+      fallback hosting project), the budget alert, secrets piped from the Keychain, deploy,
+      the claude.ai connector and its tool permissions, rotation and removal.
+- [ ] 2d. Docs: a Remote access section in the README, a CHANGELOG line, the `serve-http`
+      command in `CLAUDE.md`, ADR 0002 scoped to local use.
 - Acceptance: the Stage 1 criteria hold from a claude.ai cloud chat.
 
 ---
@@ -331,6 +345,14 @@ Stop for the owner's review.
   Google Cloud setup or sign-in, not a reopened stage.
 
 ## Decisions
+- 2026-12-09 — Remote access on Google Cloud Run, one service per mailbox in that mailbox's
+  own Personal-mode project, each with its own service account; secrets in Secret Manager
+  mounted as files; claude.ai authenticated by a long random bearer token per mailbox, of
+  which the server stores only the hash — because Google tokens then stay out of every chat's
+  reach, the load sits inside Cloud Run's free tier, and claude.ai sends a static header on
+  every plan. Google's docs don't say whether a Personal-mode project can link billing; if
+  one can't, both services move to one new hosting project with a service account per
+  service. Recorded as ADR 0003 (`docs/design/0003-remote-access-on-cloud-run.md`).
 - 2026-12-09 — OAuth and Gmail calls written against Google's REST endpoints with `httpx2`
   rather than Google's client libraries — because `httpx2` already comes with `mcp`, and
   `google-auth-oauthlib` would add `requests`, `requests-oauthlib` and `oauthlib` for one
