@@ -67,6 +67,25 @@ command line it uses:
 Each command takes `--alias`, and all but `import-client` and `logout` take `--email`. Run
 `uv run gmail-mcp <command> --help` for the rest.
 
+### Where tokens live
+
+In your login keychain, under the service `gmail-mcp`: `<alias>/client` holds the OAuth
+client, `<alias>/refresh-token` the token, and `<alias>/address` the address the sign-in
+verified. Keychain Access shows them; nothing is stored outside the Keychain.
+
+To add a mailbox, repeat the setup for it under a new alias.
+
+### Revoking access
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias>
+```
+
+`logout` revokes the token at Google and deletes it from the Keychain. To cut access from
+Google's side as well, remove the app at <https://myaccount.google.com/connections>, or delete
+the mailbox's Google Cloud project. [Removing a mailbox](docs/setup.md#removing-a-mailbox)
+covers the rest: the client, the server registration and its permission rules.
+
 ## Development
 
 ```bash
@@ -83,3 +102,21 @@ uv run ruff check . && uv run ruff format --check .
 
 The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
 touch the Keychain. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+### Updating the pinned dependencies
+
+Every dependency is pinned to an exact version in `pyproject.toml`, including the build
+backend `uv_build`, and `uv.lock` pins the rest with hashes. To move one:
+
+1. Read the new version's release notes, and its licence from its own metadata or LICENSE
+   file.
+2. Change its pin in `pyproject.toml`. For a package that is only in `uv.lock`, skip this
+   step and pass `--upgrade-package <name>` to `uv lock` instead.
+3. Update the lockfile, then run the tests and checks:
+
+```bash
+cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check .
+```
+
+`uv tree --outdated` lists the packages with newer releases. After the update, restart Claude
+Code sessions in the mail folder so each server runs the new code.

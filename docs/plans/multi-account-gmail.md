@@ -234,6 +234,13 @@ Both candidates were read at a fixed commit; nothing from either was installed o
 - [x] Write the README.
       2026-12-09: what it does, its tools, the safety model, setup and development.
 - [ ] Verify against the acceptance criteria below.
+      2026-12-09: with each mailbox's stored token, `messages.modify`, `batchModify`,
+      `trash`, `delete` and `batchDelete` on a made-up id all returned 403
+      `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, while a GET on the same id returned 404 and
+      `labels.list` 200. The README now covers where tokens live, adding and removing a
+      mailbox, revoking access and updating the pins. Still to do from the mail folder:
+      `list_accounts`, a search and a draft in each mailbox, and the search on or after
+      2026-12-17.
 - Acceptance:
   - Each mailbox in the table is reachable through its own server, and its `list_accounts`
     names it by alias.
