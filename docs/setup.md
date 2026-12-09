@@ -104,6 +104,8 @@ Create `~/mail/.claude/settings.json`:
   },
   "permissions": {
     "defaultMode": "default",
+    "disableAutoMode": "disable",
+    "disableBypassPermissionsMode": "disable",
     "allow": [],
     "ask": [],
     "deny": ["WebFetch", "WebSearch"]
@@ -114,11 +116,27 @@ Create `~/mail/.claude/settings.json`:
 Then add to `deny` a `mcp__<server>__*` rule for every other MCP server that can send data out
 of the session: connectors the desktop app supplies (they appear under their own server names,
 not as `claude_ai_…`), browser, terminal and computer-use tools, artifact publishing, and
-anything that starts another session. A session in the folder lists what it can see; check
-that only the `mcp__gmail-<alias>__…` tools remain.
+anything that starts another session. The desktop app and the `claude` CLI load different
+servers, so in the client you use for mail, ask a session in the folder to list its tools and
+check that only the `mcp__gmail-<alias>__…` tools remain. From the CLI,
+`claude --strict-mcp-config --mcp-config <file>`, with a file that lists the `gmail-<alias>`
+servers, leaves out other configured servers; keep the deny list and the tool-list check
+anyway.
 
-`defaultMode: default` keeps auto mode's classifier from approving network access: a Bash
-command that tries any host asks you first, and Google's hosts are refused without asking.
+The three mode settings keep every session in the folder in default mode: auto mode's
+classifier can't approve network access, and bypass mode can't skip the prompt. A Bash
+command that tries any host asks you first; Google's hosts are refused without asking.
+
+Keep the folder out of iCloud Drive, Dropbox and any other synced folder. Sandboxed Bash can
+write files there, and a sync client would upload them outside the sandbox's network
+controls.
+
+Allowed domains and permission allow rules add up across settings files. A
+`sandbox.network.allowedDomains` entry or a `WebFetch(domain:…)` allow rule in your user
+settings opens that host to the folder's sandbox too, and a `Bash(…)` allow rule there skips
+the Bash prompt in the folder. After changing user or managed settings, check that they hold
+no `sandbox.network.allowedDomains` entry and no `WebFetch(domain:…)` allow rule.
+
 Open the folder in Claude Code once and accept the trust dialog, or its allow rules are
 ignored.
 

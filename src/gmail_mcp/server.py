@@ -40,6 +40,8 @@ def build_server(session: gmail.Session) -> MCPServer:
             raise ToolError(f"[{alias}] {error}") from None
         except httpx2.HTTPError as error:
             raise ToolError(f"[{alias}] network error: {type(error).__name__}") from None
+        except Exception as error:  # any other failure must still name the mailbox
+            raise ToolError(f"[{alias}] unexpected error: {type(error).__name__}") from None
 
     server = MCPServer(
         name=f"gmail-{alias}",

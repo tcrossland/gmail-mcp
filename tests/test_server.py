@@ -148,3 +148,26 @@ def test_network_failure_becomes_a_tool_error_naming_the_mailbox(make_session):
     session, _ = make_session({("GET", f"{API_PATH}/labels"): down}, alias="work")
     with pytest.raises(ToolError, match=r"\[work\] network error: ConnectError"):
         anyio.run(server.build_server(session).call_tool, "list_labels", {})
+
+
+def test_unencodable_draft_body_becomes_a_tool_error_naming_the_mailbox(make_session):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    session, fake = make_session({}, alias="work")
+    with pytest.raises(ToolError, match=r"\[work\] unexpected error: UnicodeEncodeError"):
+        anyio.run(
+            server.build_server(session).call_tool,
+            "create_draft",
+            {"to": ["b@example.com"], "body": "x\udcff"},
+        )
+    assert f"POST {API_PATH}/drafts" not in fake.paths()
+
+
+def test_malformed_api_response_becomes_a_tool_error_naming_the_mailbox(make_session):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    session, _ = make_session(
+        {("GET", f"{API_PATH}/labels"): {"labels": [{"name": "x"}]}}, alias="work"
+    )
+    with pytest.raises(ToolError, match=r"\[work\] unexpected error: KeyError"):
+        anyio.run(server.build_server(session).call_tool, "list_labels", {})

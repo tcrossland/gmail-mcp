@@ -1,36 +1,38 @@
 ---
 name: review-hotspots
-description: Where gmail-mcp reviews find problems - id path traversal, Keychain ACL, serve trusting --email, revoke paths, DoD command record
+description: Where gmail-mcp reviews find problems - id traversal, Keychain ACL and ADR 0002's folder, serve address check, revoke paths, unwrapped errors, DoD record
 metadata:
   type: project
 ---
 
-Hotspots from the first full review (2026-12-09, Stage 1 server, uncommitted on main at 9eb1df0).
-Re-check each against the current code before citing it; mark fixed ones as such or delete.
+First full review 2026-12-09 (uncommitted tree on 9eb1df0); re-review of the fixes in 72b0686
+the same day. Re-check each against the current code before citing it.
 
-- **Ids interpolated into URL paths** (`gmail.py`, `f"/threads/{thread_id}"` etc.). httpx2
-  normalises `..`, so a tool argument can reach any GET on gmail.googleapis.com, including
-  `users/<other>`; only Google's own userId check stops cross-mailbox reads. Look for an id
-  regex or `quote(id, safe="")`.
-- **Keychain ACL.** `keyring`'s macOS backend (`backends/macOS/api.py`, `set_generic_password`)
-  calls SecItemAdd with no access list, so the creating interpreter (Homebrew python3.15)
-  reads the client secret and refresh token with no prompt, from any script. The ADR's
-  "the Keychain is the guard" overstates it against an agent with Bash.
-- **`serve` trusts `--email`.** Login checks the address, but nothing stores it; serve labels
-  results and sets the draft From from the CLI flag. Check whether a verified address is
-  stored and compared.
-- **Revoke paths in sign-in** (`cli.complete_sign_in`): partial-scope grants raised before
-  revoke; the error claims "revoked" whatever `oauth.revoke` returned.
-- **Re-login** (`cli.retire_stored_token`, added mid-review): revokes and deletes the working
-  token before the browser opens, so an abandoned login leaves the alias unlinked. Revoking
-  any token can end the client's whole grant, so revoke-after-store would kill the new one.
-- **Errors outside `server.call`'s except list** (httpx2 transport errors, KeyError,
-  UnicodeError from odd charsets, stdlib email ValueError) lose the alias; see
-  [[mcp-sdk-behaviour]].
-- **DoD record.** The DoD asks for each command's result and commit in the plan's Deviations
-  before review; the author tends to report it in chat only. With no record, run the commands
-  (sync, pytest, ruff check, ruff format --check: about 10 s total).
+Fixed in 72b0686 (check they stay fixed):
+- **Ids in URL paths**: `gmail.ID` regex and `gmail._id` on every interpolated id, including
+  ids from Google's own listings. Test `test_ids_that_could_leave_the_endpoint_...`.
+- **`serve` trusting `--email`**: `cli.check_stored_address` against `<alias>/address`, which
+  only `login` and `status` write, from Google's profile response.
+- **Revoke paths**: `complete_sign_in.refuse` revokes on scope, profile and account refusals,
+  wording depends on `oauth.revoke`'s result. Gap left: `exchange_code` raising after Google
+  issued tokens (no refresh token, odd `expires_in`) revokes nothing.
+- **Re-login**: only with `--relink`; retires the old token before the browser opens
+  (documented: an abandoned relink leaves the alias unlinked).
 
-**Why:** the project's invariants are about what Claude can do to mail; these are the places
-where code, not Google's scopes, carries them.
-**How to apply:** start each review of `src/gmail_mcp/` with these, then the diff.
+Still open or partly open:
+- **Keychain ACL** (`keyring` macOS backend, no access list): not fixed in code; mitigated by
+  ADR 0002's sandboxed mail folder. See [[claude-code-sandbox-settings]] for what the folder's
+  settings do and don't pin. Recheck the ADR's claims against the Claude Code version in use.
+- **Errors and the alias**: fixed after 72b0686 (second re-review, 2026-12-09) by a final
+  `except Exception` in `server.call` giving "[alias] unexpected error: <Type>", with tests for
+  a surrogate draft body and a label missing its id. Check every tool still goes through
+  `call`, and that nothing inside raises `ToolError` itself (it would be rewrapped). Gap: the
+  traceback is dropped (`from None`, no log). See [[mcp-sdk-behaviour]].
+- **DoD record**: the author records the commands in the plan's Deviations but names the base
+  plus "uncommitted tree", not the commit that holds it. Cite only if `git diff <commit>` on
+  the checked paths is empty; otherwise run (sync, pytest, ruff check, ruff format --check:
+  about 10 s).
+
+**Why:** the invariants are about what Claude can do to mail; these are the places where code
+or local settings, not Google's scopes, carry them.
+**How to apply:** start each review of `src/gmail_mcp/` or `docs/design/0002-*` with these.

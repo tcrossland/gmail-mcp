@@ -229,7 +229,8 @@ Both candidates were read at a fixed commit; nothing from either was installed o
       tool name of every server.
       2026-12-09: rules in the mail folder's settings. A headless session there listed
       exactly the 16 `mcp__gmail-<alias>__…` tools the rules name. The rules take effect once
-      the owner accepts the folder's trust dialog.
+      the owner accepts the folder's trust dialog. Still to check: the tool list in the
+      desktop app, which loads servers the CLI doesn't.
 - [ ] Write the README.
 - [ ] Verify against the acceptance criteria below.
 - Acceptance:
@@ -293,9 +294,11 @@ Stop for the owner's review.
 ---
 
 ## Deviations
-- 2026-12-09, Stage 1 — Definition of Done commands, on `9eb1df0` plus the uncommitted Stage 1
-  tree after the review fixes: `uv sync --locked` ok; `uv run pytest` 68 passed;
-  `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-09, Stage 1 — Definition of Done commands, on `72b0686`: `uv sync --locked` ok;
+  `uv run pytest` 68 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-09, Stage 1 — after the re-review fixes, on the commit that holds this line:
+  `uv sync --locked` ok; `uv run pytest` 70 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-09 — OAuth and Gmail calls written against Google's REST endpoints with `httpx2`
