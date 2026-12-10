@@ -21,10 +21,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ### Unscheduled
 
 ## Later / maybe
-- Attach a new file to outgoing mail and drafts — feat — value: M, effort: M — needs a test of how claude.ai hands a file to a custom connector
-- Append the mailbox's Gmail signature when sending — feat — value: L, effort: L — the send-as settings the server already reads at start-up carry the signature, with no new scope; untested whether the primary address's comes back filled
-- Download attachments larger than 5 MB — feat — value: L, effort: L — the built-in connector takes 12 MB; needs a test of what claude.ai accepts from a custom connector
-- Link each message and draft to its page in Gmail — feat — value: L, effort: L — lets the owner open what a result names; the built-in connector returns one
 
 ## Parked (with reason)
 - Allowed-recipient list for the sending tools — feat — value: H, effort: M — a server-side check on where mail goes, noted in ADR 0006. Parked by the owner on 2026-12-10, with every tool on both connectors set to Always ask

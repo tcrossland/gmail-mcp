@@ -24,8 +24,8 @@ can't make it do more than the tool call asked.
   Gmail, so it can't point the request somewhere else.
 - **Time.** A pattern that runs over mail is written to take time in step with the mail's
   length, and a test times it on long input, so a crafted message can't stall the server.
-- **Size.** A forward or a quoting reply refuses a message over 10 MB, and a download refuses
-  an attachment over 12 MB.
+- **Size.** A forward or a quoting reply refuses a message over 10 MB, a download refuses an
+  attachment over 12 MB, and new attachments are refused over 20 files or 10 MB together.
 
 A bug in any of these is a vulnerability. So is a way to reach a tool the mailbox didn't opt
 in to, to read a token, or to get past the bearer token of a deployed server.
@@ -43,6 +43,9 @@ in to, to read a token, or to get past the bearer token of a deployed server.
   would have handled the original. A reply quotes the original's HTML the same way, without
   the attachments. The quoted markup can close the quotation, so text from the original can
   appear outside it in the HTML version; the plain version marks every quoted line.
+- **What an attachment carries.** `send_message` and `reply` can attach any file already in
+  the mailbox to mail going anywhere. Like a forward, the check is your approval of the call,
+  which shows the message and part it names.
 - **Your own Google Cloud project.** A deployed server is as safe as the project it runs in:
   who can read its secrets, deploy to it or see its logs is yours to control.
 

@@ -24,10 +24,12 @@ Each instance has nine tools:
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |
-| `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It isn't sent. |
+| `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It can carry files and your Gmail signature. It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 12 MB: text as text, a picture as a picture, any other file as itself. |
+
+Each result that names a thread or a draft has a `view_url` that opens it in Gmail.
 
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
@@ -79,12 +81,20 @@ separate choices, and a mailbox can have either, both or neither.
 
 | Tool | What it does |
 |---|---|
-| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply, with the message it answers quoted. A draft with another From address is refused. |
+| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply, with the message it answers quoted, and can carry files. A draft with another From address is refused. |
 | `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original is quoted after the new text, with its formatting and the pictures shown inside its text, unless the call sets `quote_original` to false. A message with a Reply-To address is refused until the call names who the reply goes to. |
 | `forward` | Sends a message on with its text, formatting and attachments, after an optional note. The original's HTML goes as it came. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
 
 Each sends at once, from the mailbox's own address, as plain text with an optional HTML
-version. None can attach a new file, add your Gmail signature or send from another address.
+version. None can send from another address.
+
+`create_draft`, `send_message` and `reply` take `attachments`: up to 20 files and 10 MB
+together. A file is given in the call as base64, or named by the `message_id` and `part_id`
+of an attachment already in the mailbox, which the server fetches itself. `update_draft`
+refuses a draft that has files.
+
+Every tool that writes mail takes `include_signature`, which adds the signature set in
+Gmail for the mailbox's address after the new text. It is off unless the call sets it.
 
 The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
 since `gmail.compose` can already send: the server reads it as the sign that you chose
