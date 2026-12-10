@@ -16,11 +16,21 @@ GitHub). Recheck each against the current file.
 - **uv's checksum**: setup-uv bundles `src/download/checksum/known-checksums.json`. A uv version
   newer than the action's newest bundled entry is checked only against the manifest fetched at
   run time from the same mirror as the archive (`validateChecksum` in `checksum.ts`). v10.4.2
-  bundles up to 0.13.12, so 0.13.13 was not bundled. When either pin moves, grep the JSON for
-  the uv version; if absent, the workflow needs `checksum:` (from the release's `.sha256`
-  asset) or `require-checksums: true`. The Dockerfile pins the same uv by image digest.
+  bundles up to 0.13.12, so 0.13.13 was not bundled (grep with `-F`: the dots match
+  `0.13.1x` otherwise). Since 974218c (2026-12-10) ci.yml sets `checksum:` and
+  `require-checksums: true`. With both, `getIntrinsicChecksum` in `download-version.ts` takes
+  the input over the bundled table, requires `^[a-f0-9]{64}$` (lowercase, no `sha256:`
+  prefix) and `validateChecksum` compares the archive to it alone; the manifest's value is
+  ignored. The same code is in `dist/setup/index.cjs`, which is what runs. When the uv pin
+  moves, compare `checksum:` with the `digest` of `uv-x86_64-unknown-linux-gnu.tar.gz` from
+  `gh api repos/astral-sh/uv/releases/tags/<version>`; a stale value fails the run rather
+  than passing unchecked. The Dockerfile pins the same uv by image digest.
 - **uv version in three places**: Dockerfile, `uv_build` in pyproject.toml, ci.yml. README's
-  "Updating the pinned dependencies" covers only pyproject.toml and uv.lock.
+  "Updating the pinned dependencies" names all three since 974218c, but not where the
+  checksum comes from; the comment in ci.yml names the asset.
+- **Concurrency**: `cancel-in-progress` takes an expression and the `github` context is
+  available in `concurrency`. With it false on `main`, a newer queued run still replaces an
+  older queued one in the same group; only the running one is spared.
 - **Linux**: no code in `src/gmail_mcp/` or `tests/` branches on platform; `keyring` is only a
   default argument in `store.py` and conftest's `no_real_keychain` patches its three
   functions, so no backend is resolved. uv.lock is universal and holds cp315 manylinux x86_64
