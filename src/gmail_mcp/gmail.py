@@ -600,7 +600,7 @@ def send_draft(session: Session, draft_id: str) -> dict:
     draft = session.request(
         "GET",
         f"/drafts/{_id(draft_id)}",
-        params={"format": "metadata", "metadataHeaders": ["From", "To", "Cc", "Bcc", "Subject"]},
+        params={"format": "metadata"},  # drafts.get takes no list of headers to return
     )
     headers = {
         name: _unfold(value) or ""
@@ -701,7 +701,8 @@ def forward(
     html_body: str | None = None,
 ) -> dict:
     """Send the message on to someone else, in its thread, with its text and attachments
-    after `body`. An image shown inside the original's HTML isn't carried."""
+    after `body`. A picture shown inside the original's HTML is carried only when the
+    message gives it a file name."""
     listed = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
     size = listed.get("sizeEstimate") or 0
     if size > MAX_FORWARD_BYTES:

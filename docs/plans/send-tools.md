@@ -69,6 +69,7 @@ opted in still has no tool that sends. Decision: ADR 0006
 - [ ] A forward stays in its thread though its subject changes and it has no References.
 - [ ] Forward a message from Apple Mail with an attachment, and reply to one with a
       Reply-To.
+- [ ] Forward a message whose attachment has a non-ASCII name: it isn't wrongly refused.
 - [ ] **Always ask** on the sending tools in Research mode and in a scheduled task.
 - [ ] Opt out: a relink without `--send` removes the tools.
 - Acceptance: every item holds.
@@ -126,6 +127,16 @@ Written before the code they cover, and seen failing.
   fails a forward, a forward's note reaches the plain part, and Cc never repeats To.
 - 2026-12-10, Stage 6 — not changed: reply to all still copies the owner at a `+tag` or
   send-as address, since the server knows one address per mailbox.
+- 2026-12-10, Stage 6 — the re-review of 6763d89 and 880f4e6 closed the six Warnings and
+  raised two, both fixed and checked by hand against the findings: a file with no name and
+  no attachment marking was left out of a forward unseen, so every part that isn't the body
+  or a picture the HTML shows is now carried; and sending a draft asked `drafts.get` for a
+  list of headers, a parameter Gmail documents only for messages. New tests fail without
+  each fix. Checks on the commit holding this note: `uv run pytest` 390 passed; `ruff check`
+  and `ruff format --check` clean.
+- 2026-12-10, Stage 6 — left as they are: a draft edited in Gmail between the check and the
+  send goes as edited, with the earlier recipients reported; a file whose name Python and
+  Gmail decode differently makes a forward refuse, naming the file.
 
 ## Decisions
 

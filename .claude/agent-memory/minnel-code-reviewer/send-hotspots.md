@@ -1,12 +1,13 @@
 ---
 name: send-hotspots
-description: Weak spots in gmail-mcp's opt-in sending tools (--send, gmail.send marker, forward, reply recipients) and download_attachment, from the 2026-12-10 review
+description: Weak spots in gmail-mcp's opt-in sending tools (--send, gmail.send marker, forward's file walk, reply recipients, send_draft) and download_attachment, from the two 2026-12-10 reviews
 metadata:
   type: project
 ---
 
-Reviewed 2026-12-10, branch feat/send-tools at 2212363 (ADR 0006). Re-check each against the
-current code before citing it. Gate history: [[manage-hotspots]]; general: [[review-hotspots]].
+Reviewed 2026-12-10 twice: branch feat/send-tools at 2212363 (ADR 0006), then its fixes at
+880f4e6. Re-check each against the current code before citing it. Gate history:
+[[manage-hotspots]]; general: [[review-hotspots]].
 
 What held up (check it stays so):
 - The gate: `oauth.capabilities` returns a value only for one of the four exact scope sets;
@@ -15,36 +16,45 @@ What held up (check it stays so):
   `remote.build_http_app`, `if send or manage` in `build_server`, a non-exact send check, a
   plain sign-in accepting `gmail.send`, `send_draft` without `_id`.
 - Only `gmail._send` and `gmail.send_draft` build a `/send` path, and only `_add_send_tools`
-  reaches them. No other POST path can be steered there: ids pass `_id`, which has no slash.
+  reaches them. Ids pass `_id`, which has no slash.
 - Header injection: tool arguments and the original's Subject, Message-ID and References pass
-  `_clean_header`; an encoded-word or RFC 2231 line break in the original's Subject or an
-  attachment's filename makes `forward` refuse, not inject.
+  `_clean_header`. For an attachment's name the stdlib refuses CR, LF and VT by itself
+  (`ValueError`), so removing `_clean_header` there passes the suite: an equivalent mutant.
 - `get_attachment`: `PART_ID` and `ATTACHMENT_ID` checked, size refused before and after fetch.
-- `BlobResourceContents` (mcp 2.3.0) accepts any alias-shaped URI and any mime type string, so
-  the code after `call` in `download_attachment` didn't raise in probes.
 
-Found open on 2026-12-10 (see whether the fixes landed):
-- `mime.read_original` uses `iter_attachments`, which yields nothing when the root is
-  multipart/alternative (Apple Mail's layout: alternative[plain, mixed[html, pdf]]), and
-  `_attachment` keeps only the first child of a nested multipart. `forward` then sends without
-  the files and reports `attachments: []`, while `get_message` lists them.
-- `reply` picks recipients server-side, so the approval prompt shows none, and
-  `SUMMARY_HEADERS` has no Reply-To, so neither model nor owner sees it before the send.
-- `send_message(draft_id=...)`: the prompt shows only an id; the result claims
-  `from: session.address` without reading the draft, and lists no recipients.
-- `forwarded_html`'s `html.escape` and the attachment filename check had no test (both
-  mutations passed the suite).
-- A forwarded text attachment loses its charset parameter.
-- Stale after the change: docs/remote.md's opening ("no tool that sends mail") and
-  docs/setup.md's consent-screen paragraph ("this server has no code that sends"); ADR 0006
-  says "eight read and draft tools" where there are nine.
+Fixed at 880f4e6, each pinned by a test that a mutation failed: the walk into nested
+multiparts (`mime._file_parts`), the left-behind refusal in `gmail.forward`, the reply
+refusal when default To isn't exactly From, Cc filtered against To (case-folded),
+`send_draft`'s From check and its order before the POST, the charset on a text file, the
+unknown-charset fallback, the note in the plain part, `reply_to` in summaries, `html.escape`.
+
+Open at 880f4e6 (see whether later commits closed them):
+- `_file_parts` yields only a part with a file name, an attachment disposition or a
+  `message/*` type. A nameless part with neither (application/pdf, text/calendar in a mixed
+  root) was carried as `attachment-N` at 2212363 and is now dropped, and `listed_files` can't
+  see it: Gmail's `filename` is empty for it.
+- `listed_files` compares names only. Python's `get_filename` returns nothing for an unquoted
+  encoded-word name (`filename==?UTF-8?B?..?=`) and strips surrounding spaces, so a name Gmail
+  decodes differently makes `forward` refuse a message whose file it did carry. Fails safe.
+- `send_draft` passes `metadataHeaders` to `drafts.get`. Gmail's discovery document lists only
+  `id`, `format` and `userId` there (read 2026-12-10); whether Gmail ignores or rejects the
+  extra parameter can't be told without a token, and the fake accepts anything.
+- No test for: a nameless attached message, a nameless part with an attachment disposition,
+  `listed_files` stopping at a `message/*` part, duplicate names (Counter against set), the
+  forward subject's unfolding, the case-folding in the reply refusal.
+- `message/delivery-status` keeps only its first block; a base64 `message/rfc822` isn't decoded.
+- `reply_all` without `cc` still copies people the prompt doesn't show; the README and the
+  tool description say so, which is the accepted position.
 
 Unverified against real Gmail (plan Stage 7, owner): `gmail.send` listed in the refresh
-response, `threadId` on a forward that has no References, claude.ai's handling of image and
-embedded-resource results, Always ask in Research mode and scheduled tasks.
+response, `threadId` on a forward that has no References, the `filename` Gmail gives a
+nameless or oddly encoded part, `drafts.get` with `metadataHeaders`, claude.ai's handling of
+image and embedded-resource results, Always ask in Research mode and scheduled tasks.
 
 **Why:** sending is the one action that can't be undone, and the only guard on recipients is
 the owner's approval of what the prompt shows.
 **How to apply:** start any review touching `_add_send_tools`, "Sending mail" in `gmail.py`,
 `read_original` or `get_attachment` here. Probing `mime` with hand-written MIME bytes and
 mutating a scratch copy (repo `.venv` python, `PYTHONPATH=<copy>/src`) takes about 3 s a run.
+To load an old revision's module beside the installed one, use `importlib.util` on the file:
+a `sys.path` entry loses to the editable install.

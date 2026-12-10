@@ -684,7 +684,20 @@ def test_a_forward_carries_an_attached_message_as_one_file(make_session):
     outer["Subject"] = "See attached mail"
     outer.set_content("outer text")
     outer.add_attachment(inner, filename="inner.eml")
-    session, fake = forwarding(make_session, raw_of(outer))
+    as_gmail_lists_it = {
+        "parts": [
+            {"partId": "0", "filename": "", "mimeType": "text/plain"},
+            {
+                "partId": "1",
+                "filename": "inner.eml",
+                "mimeType": "message/rfc822",
+                "parts": [
+                    {"partId": "1.1", "filename": "inner.pdf", "mimeType": "application/pdf"}
+                ],
+            },
+        ]
+    }
+    session, fake = forwarding(make_session, raw_of(outer), as_gmail_lists_it)
 
     result = call(
         server.build_server(session, send=True),
@@ -790,3 +803,92 @@ def test_a_reply_to_a_message_with_a_broken_header_adds_no_header(make_session, 
     else:
         message, _ = sent_message(fake)
         assert message["Bcc"] is None
+
+
+NAMELESS = b"""From: Ann <ann@example.org>
+To: me@example.com
+Subject: Invite
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix"
+
+--mix
+Content-Type: text/plain
+
+See you there.
+--mix
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjc=
+--mix
+Content-Type: text/calendar; method=REQUEST; charset=utf-8
+
+BEGIN:VCALENDAR
+END:VCALENDAR
+--mix
+Content-Type: message/rfc822
+
+Subject: An attached message with no name
+
+inner text
+--mix
+Content-Type: multipart/related; boundary="rel"
+
+--rel
+Content-Type: text/html
+
+<p>See you there. <img src="cid:logo"></p>
+--rel
+Content-Type: image/png
+Content-ID: <logo>
+Content-Transfer-Encoding: base64
+
+iVBORw==
+--rel--
+--mix--
+""".replace(b"\n", b"\r\n")
+
+
+def test_a_forward_carries_files_that_have_no_name(make_session):
+    session, fake = forwarding(make_session, raw_of(NAMELESS))
+
+    result = call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org"},
+    )
+
+    message, _ = sent_message(fake)
+    files = [(a.get_content_type(), a.get_payload(decode=True)) for a in message.iter_attachments()]
+    assert files[0] == ("application/pdf", b"%PDF-1.7")
+    assert files[1][0] == "text/calendar"
+    assert b"BEGIN:VCALENDAR" in files[1][1]
+    assert b"inner text" in files[2][1]
+    assert len(files) == 3, "the picture shown inside the HTML body isn't a file"
+    assert result["attachments"] == ["attachment-1", "attachment-2", "attached-3.eml"]
+    assert "See you there." in message.get_body(("plain",)).get_content()
+
+
+def test_a_forward_is_refused_when_one_of_two_files_with_one_name_is_missing(make_session):
+    twice = {
+        "parts": [
+            {"partId": "1", "filename": "doc.pdf", "mimeType": "application/pdf"},
+            {"partId": "2", "filename": "doc.pdf", "mimeType": "application/pdf"},
+        ]
+    }
+    session, fake = forwarding(make_session, raw_of(APPLE_MAIL), twice)
+
+    with pytest.raises(ToolError, match=r"doc\.pdf.*forward it from Gmail"):
+        anyio.run(
+            server.build_server(session, send=True).call_tool,
+            "forward",
+            {"message_id": "m1", "to": "a@example.org"},
+        )
+    assert sends(fake) == []
+
+
+def test_sending_a_draft_asks_gmail_only_for_what_drafts_get_takes(make_session):
+    session, fake = make_session(ROUTES)
+    call(server.build_server(session, send=True), "send_message", {"draft_id": "d1"})
+    (read,) = [r for r in fake.requests if r.method == "GET"]
+    assert dict(read.url.params) == {"format": "metadata"}

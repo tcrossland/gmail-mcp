@@ -126,12 +126,21 @@ CHARSET = re.compile(r"[A-Za-z0-9._:-]{1,40}")
 
 def _file_parts(part: EmailMessage):
     """Every part of a message that is a file, wherever it sits: mail programs nest them
-    differently. An attached message is one file, and its own attachments stay inside it."""
+    differently. An attached message is one file, and its own attachments stay inside it.
+
+    A part with a name, or marked as an attachment, is a file whatever its type. Without
+    either, plain text and HTML are the body, a picture with a Content-ID is one the HTML
+    shows, and anything else (a nameless PDF, a calendar invite) is still a file.
+    """
     kind = part.get_content_maintype()
     if kind == "multipart":
         for inner in part.iter_parts():
             yield from _file_parts(inner)
     elif kind == "message" or part.get_filename() or part.get_content_disposition() == "attachment":
+        yield part
+    elif part.get_content_type() in ("text/plain", "text/html"):
+        return
+    elif not (kind == "image" and part.get("Content-ID")):
         yield part
 
 
@@ -140,7 +149,11 @@ def _attachment(part: EmailMessage, index: int) -> Attachment:
     type that can't be written back becomes a plain binary one."""
     if part.get_content_maintype() == "message":
         inner = part.get_payload()
-        data = inner[0].as_bytes() if isinstance(inner, list) and inner else part.as_bytes()
+        blocks = inner if isinstance(inner, list) else []
+        if part.get_content_type() == "message/rfc822" and blocks:
+            data = blocks[0].as_bytes()
+        else:  # a delivery report and the like: several blocks of headers
+            data = b"\n".join(block.as_bytes() for block in blocks) or part.as_bytes()
         return Attachment(
             part.get_filename() or f"attached-{index}.eml", "application/octet-stream", data
         )
@@ -163,7 +176,7 @@ def _text_of(part: EmailMessage) -> str:
 
 def read_original(raw: bytes) -> Original:
     """The headers, text and files of a whole message, for forwarding it. An image shown
-    inside an HTML body is carried only if the message gives it a file name."""
+    inside an HTML body is carried only if the message gives it a file name or no Content-ID."""
     message = email.message_from_bytes(raw, policy=email.policy.default)
     plain = message.get_body(preferencelist=("plain",))
     if plain is not None:
