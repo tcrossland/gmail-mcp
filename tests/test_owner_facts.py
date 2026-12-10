@@ -1,6 +1,9 @@
 """What the server tells its owner: its version, when to sign in again, and a log line for
 each call that drafts, changes or sends."""
 
+import base64
+import email
+import email.policy
 import json
 import logging
 import sys
@@ -245,3 +248,37 @@ def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, ma
     assert written.count("trash_thread ok") == 1
     assert "Quarterly" not in written
     assert "example.org" not in written
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("Ada Example", "Ada Example <me@example.com>"),
+        ("Example, Ada", '"Example, Ada" <me@example.com>'),
+        ("", "me@example.com"),
+    ],
+)
+def test_a_draft_answers_with_the_sender_as_the_draft_shows_it(make_session, name, shown):
+    made = {"id": "d1", "message": {"id": "m9", "threadId": "t9"}}
+    session, fake = make_session({("POST", f"{API_PATH}/drafts"): made})
+    mailbox = build_server(session.with_name(name) if name else session)
+
+    answer = run(mailbox, "create_draft", {"to": "a@example.org", "body": "hi"})
+    result = answer.structured_content or json.loads(answer.content[0].text)
+
+    raw = fake.json_body(-1)["message"]["raw"]
+    sent = email.message_from_bytes(base64.urlsafe_b64decode(raw), policy=email.policy.default)
+    assert result["from"] == shown
+    assert str(sent["From"]) == shown
+    assert result["address"] == "me@example.com"
+
+
+@pytest.mark.parametrize("answered", [{}, {"type": None}, {"type": "user"}])
+def test_a_new_label_is_always_the_users(make_session, answered):
+    label = {"id": "Label_7", "name": "Receipts", **answered}
+    session, _ = make_session({("POST", f"{API_PATH}/labels"): label})
+
+    answer = run(build_server(session, manage=True), "create_label", {"name": "Receipts"})
+    result = answer.structured_content or json.loads(answer.content[0].text)
+
+    assert result["label"] == {"id": "Label_7", "name": "Receipts", "type": "user"}

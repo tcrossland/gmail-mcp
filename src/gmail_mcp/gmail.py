@@ -705,7 +705,7 @@ def create_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": session.address,
+        "from": _from_shown(session),
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
@@ -819,6 +819,11 @@ def _label_name(name: str) -> str:
     return cleaned
 
 
+def _from_shown(session: Session) -> str:
+    """The sender as mail made here shows it: the name beside the address, when there is one."""
+    return email.utils.formataddr((session.name, session.address))
+
+
 def _label(label: dict) -> dict:
     return {"id": label.get("id"), "name": label.get("name"), "type": label.get("type")}
 
@@ -837,7 +842,9 @@ def create_label(session: Session, name: str) -> dict:
         "labelListVisibility": "labelShow",
         "messageListVisibility": "show",
     }
-    return {"label": _label(session.request("POST", "/labels", json=body))}
+    made = _label(session.request("POST", "/labels", json=body))
+    # Gmail's answer to a create leaves the type out; a label made here is always the user's.
+    return {"label": made | {"type": made["type"] or "user"}}
 
 
 def rename_label(session: Session, label_id: str, name: str) -> dict:
@@ -918,7 +925,7 @@ def update_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": session.address,
+        "from": _from_shown(session),
         "to": list(to),
         "subject": subject,
         **signed,
@@ -939,7 +946,7 @@ def _sent(session: Session, message: dict, **details) -> dict:
         "sent": True,
         "message_id": message.get("id"),
         "thread_id": message.get("threadId"),
-        "from": session.address,
+        "from": _from_shown(session),
         **details,
     }
 
