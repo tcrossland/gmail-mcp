@@ -1,6 +1,6 @@
 # Plan: sign in straight to Secret Manager   (approved 2026-12-10)
 
-**Status:** in progress — Stage 4 of 4, waiting on the owner's run
+**Status:** in progress — Stage 4 of 4, run; awaiting review and merge
 
 ## Goal
 
@@ -47,8 +47,14 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
   touching the Keychain steps, and the docs say the path is untried off macOS.
 
 ## Stage 4 — a real run   [current]
-- [ ] The owner runs `gmail-mcp remote link --relink` for one mailbox, confirms its claude.ai
+- [x] The owner runs `gmail-mcp remote link --relink` for one mailbox, confirms its claude.ai
       connector still answers, and that the Keychain holds nothing new for the alias.
+      2026-12-10: run by the owner on a deployed mailbox, in 39 seconds. It kept the stored
+      client, revoked the old token, signed in, stored the new token as version 2, moved the
+      service to it, destroyed version 1 and checked the endpoint. Its output shows `gcloud`
+      calls only, none to `security`. Afterwards, through the claude.ai connector,
+      `list_accounts` named the mailbox and `list_labels` returned its labels, so the new
+      token reaches Gmail. The first-time path with `--client-file` is still unrun.
 - Acceptance: the connector's `list_accounts` names the mailbox after the relink.
 
 ---
