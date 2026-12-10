@@ -98,3 +98,10 @@ to 12 MB, and files attached to new mail and drafts.
   requests an instance, so a few such calls at once could end the instance mid-send.
 - 2026-12-10, Stage 5 — the owner chose `--concurrency=4` on deploy for the memory Warning:
   four such calls fit in 512 MiB, at no extra cost.
+- 2026-12-10, Stage 5 — checks run against both redeployed services. Passed: every result
+  carries `view_url`; a draft took a file from another message; a reply draft quoted a
+  4.6 MB original and carried 8.9 MB of files; claude.ai downloaded a 5.8 MB PDF and read
+  it (a 3.7 MB picture came back inline). A draft made with `include_signature` reported
+  `signature_included: false` in both mailboxes, so either neither has a signature set or
+  Gmail returns none for these addresses. Still the owner's: opening the links, the
+  signature, a file from a chat upload, and the same calls as sends rather than drafts.
