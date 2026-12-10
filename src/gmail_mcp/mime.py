@@ -8,6 +8,7 @@ import email.utils
 import html
 import html.parser
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from email.headerregistry import Address
@@ -43,6 +44,25 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
             raise DraftError(f"{name} has an address without @: {value!r}")
         cleaned.append(value.strip())
     return ", ".join(cleaned)
+
+
+# Unicode categories a sender's name must not hold: control characters, lone surrogates, and
+# line and paragraph separators.
+UNUSABLE_IN_A_NAME = frozenset({"Cc", "Cs", "Zl", "Zp"})
+
+
+def usable_sender_name(name: str, address: str) -> bool:
+    """Whether `name` can go in From beside `address`: found out by writing that header, so a
+    name accepted here can't make a later message fail to build."""
+    if not name or any(unicodedata.category(char) in UNUSABLE_IN_A_NAME for char in name):
+        return False
+    try:
+        message = EmailMessage(policy=email.policy.SMTP)
+        message["From"] = Address(name, addr_spec=address)
+        message.as_bytes()
+    except Exception:  # whatever the email package objects to, the name isn't usable
+        return False
+    return True
 
 
 @dataclass(frozen=True)

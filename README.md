@@ -29,6 +29,10 @@ Each instance has nine tools:
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 5 MB: text as text, a picture as a picture, any other file as itself. |
 
+A draft, and any mail a mailbox sends, shows the sender's name Gmail holds for the mailbox:
+the one under **Send mail as** in Gmail's settings. The server reads it when it starts, so a
+changed name shows after a restart. If it can't be read, they show the address alone.
+
 By default there is no tool that sends, deletes, archives or labels mail. The OAuth grant
 holds two scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope
 that allows drafts without also allowing sending, so what stops such a mailbox sending is
@@ -79,10 +83,6 @@ separate choices, and a mailbox can have either, both or neither.
 
 Each sends at once, from the mailbox's own address, as plain text with an optional HTML
 version. None can attach a new file, add your Gmail signature or send from another address.
-
-Mail and drafts show the sender's name Gmail holds for the mailbox, the one under **Send
-mail as** in Gmail's settings, read when the server starts. If it can't be read, they show
-the address alone.
 
 The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
 since `gmail.compose` can already send: the server reads it as the sign that you chose

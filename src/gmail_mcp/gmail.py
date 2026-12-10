@@ -15,7 +15,7 @@ import threading
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import httpx2
 
@@ -78,6 +78,13 @@ class Session:
                     self.http, self.client, self.refresh_token, now
                 )
             return self._token.token
+
+    def with_name(self, name: str) -> Session:
+        """This session under a sender's name, keeping the access token it already holds."""
+        named = replace(self, name=name)
+        with self._lock:
+            named._token = self._token
+        return named
 
     def granted_scope(self) -> str:
         """The scopes Google reports for this mailbox's grant, space-separated; empty if it
@@ -171,7 +178,7 @@ def sender_name(session: Session) -> str:
         if str(entry.get("sendAsEmail", "")).casefold() == session.address.casefold():
             name = entry.get("displayName")
             name = name.strip() if isinstance(name, str) else ""
-            return "" if any(char in mime.FORBIDDEN_IN_HEADERS for char in name) else name
+            return name if mime.usable_sender_name(name, session.address) else ""
     return ""
 
 

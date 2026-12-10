@@ -1,7 +1,6 @@
 """The MCP server for one mailbox. Every result names the mailbox it came from."""
 
 import base64
-import dataclasses
 import json
 import logging
 import traceback
@@ -124,7 +123,7 @@ def named(session: gmail.Session) -> gmail.Session:
             type(error).__name__,
         )
         name = ""
-    return dataclasses.replace(session, name=name)
+    return session.with_name(name)
 
 
 def build_server(session: gmail.Session, manage: bool = False, send: bool = False) -> MCPServer:

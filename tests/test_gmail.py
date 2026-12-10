@@ -1,11 +1,12 @@
 import base64
+import dataclasses
 import email
 import email.policy
 
 import pytest
 from conftest import API_PATH, b64
 
-from gmail_mcp import gmail
+from gmail_mcp import gmail, mime
 
 
 def headers(**values):
@@ -242,18 +243,16 @@ def test_search_results_keep_the_listing_order_when_fetched_together(make_sessio
 
 
 def test_a_draft_is_made_under_the_owners_name_when_one_is_set(make_session):
-    import dataclasses
-
     session, fake = make_session(
         {("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {"id": "m1", "threadId": "t1"}}}
     )
-    session = dataclasses.replace(session, name="Tomas Crossland")
+    session = dataclasses.replace(session, name="Ada Example")
 
     gmail.create_draft(session, ["a@example.org"], "Hi", "x")
 
     raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
     data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
-    assert "From: Tomas Crossland <me@example.com>" in data.decode()
+    assert "From: Ada Example <me@example.com>" in data.decode()
 
 
 SEND_AS = ("GET", f"{API_PATH}/settings/sendAs")
@@ -265,9 +264,9 @@ def send_as(*entries):
 
 def test_the_sender_name_is_the_one_gmail_holds_for_this_address(make_session):
     session, fake = make_session(
-        send_as(("other@example.org", "Someone Else"), ("Me@Example.com", " Tomas Crossland "))
+        send_as(("other@example.org", "Someone Else"), ("Me@Example.com", " Ada Example "))
     )
-    assert gmail.sender_name(session) == "Tomas Crossland"
+    assert gmail.sender_name(session) == "Ada Example"
     assert fake.paths()[-1] == f"GET {API_PATH}/settings/sendAs"
 
 
@@ -277,6 +276,9 @@ def test_the_sender_name_is_the_one_gmail_holds_for_this_address(make_session):
         send_as(("other@example.org", "Someone Else")),
         send_as(("me@example.com", "")),
         send_as(("me@example.com", "Tom\r\nBcc: x@evil.org")),
+        send_as(("me@example.com", "Tom\x01C")),
+        send_as(("me@example.com", "Tom\x7fC")),
+        send_as(("me@example.com", "Tom\u2028C")),
         {SEND_AS: {}},
         {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com"}]}},
         {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": 7}]}},
@@ -285,3 +287,41 @@ def test_the_sender_name_is_the_one_gmail_holds_for_this_address(make_session):
 def test_there_is_no_sender_name_when_gmail_holds_none_that_can_be_used(make_session, listing):
     session, _ = make_session(listing)
     assert gmail.sender_name(session) == ""
+
+
+def test_a_name_that_cannot_be_written_as_a_sender_is_not_used(make_session):
+    session, _ = make_session(
+        send_as(("a..b@example.com", "Ada Example")), address="a..b@example.com"
+    )
+    assert gmail.sender_name(session) == ""
+    assert not mime.usable_sender_name("Ada \ud800", "me@example.com")
+    assert mime.usable_sender_name("José, Ñandú <x@evil.org>", "me@example.com")
+
+
+def test_an_updated_draft_keeps_the_owners_name(make_session):
+    draft = {"id": "d1", "message": {"id": "m1", "threadId": "t1", "payload": {"headers": []}}}
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/drafts/d1"): draft,
+            ("PUT", f"{API_PATH}/drafts/d1"): {
+                "id": "d1",
+                "message": {"id": "m2", "threadId": "t1"},
+            },
+        }
+    )
+    session = dataclasses.replace(session, name="Ada Example")
+
+    gmail.update_draft(session, "d1", ["a@example.org"], "Hi", "x")
+
+    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
+    data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    assert "From: Ada Example <me@example.com>" in data.decode()
+
+
+def test_naming_a_session_keeps_its_token(make_session):
+    session, fake = make_session({("GET", f"{API_PATH}/profile"): {}})
+    session.access_token()
+    named = session.with_name("Ada Example")
+    gmail.get_profile(named)
+    assert (named.name, session.name) == ("Ada Example", "")
+    assert fake.paths().count("POST /token") == 1

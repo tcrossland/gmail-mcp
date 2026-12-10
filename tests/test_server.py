@@ -417,13 +417,13 @@ def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expect
 
 
 SEND_AS = ("GET", "/gmail/v1/users/me/settings/sendAs")
-NAMED = {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": "Tomas Crossland"}]}}
+NAMED = {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": "Ada Example"}]}}
 
 
 def test_a_named_session_carries_the_name_gmail_holds(make_session):
     session, _ = make_session(NAMED)
     named = server.named(session)
-    assert (named.name, named.alias, named.address) == ("Tomas Crossland", "work", "me@example.com")
+    assert (named.name, named.alias, named.address) == ("Ada Example", "work", "me@example.com")
 
 
 def test_a_failed_read_of_the_name_leaves_the_session_without_one(make_session, caplog):
@@ -454,4 +454,14 @@ def sessions_served(monkeypatch, argv):
 @pytest.mark.parametrize("argv", [["serve"], ["serve-http", "--public-host", "h.example"]])
 def test_each_serve_command_sends_under_the_name_gmail_holds(monkeypatch, argv):
     (session,) = sessions_served(monkeypatch, argv)
-    assert session.name == "Tomas Crossland"
+    assert session.name == "Ada Example"
+
+
+def unreachable(_request):
+    raise httpx2.ConnectError("no route to Google")
+
+
+@pytest.mark.parametrize("answer", [unreachable, ["not", "an", "object"]])
+def test_any_failure_reading_the_name_leaves_the_session_without_one(make_session, answer):
+    session, _ = make_session({SEND_AS: answer})
+    assert server.named(session).name == ""
