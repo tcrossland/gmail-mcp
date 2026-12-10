@@ -42,8 +42,8 @@ two scopes exactly.
 - **The extra tools** match the built-in connector's: add and remove labels on a thread or a
   message (which covers archive, mark read and star), move either to and from Trash, mark and
   unmark either as spam, create, rename and delete a label, and update and delete a draft.
-- **Still no tool sends mail**, in any mailbox, and none deletes a message or thread
-  permanently.
+- **Still no tool sends mail**, in any mailbox. The only things a tool deletes permanently
+  are a draft and a label, never a received or sent message.
 
 This amends ADR 0001's tool set and scopes for a mailbox that opts in.
 

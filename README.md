@@ -51,11 +51,11 @@ A mailbox you sign in with `--manage` gets seventeen more tools. Its grant then 
 | `update_draft` | Replaces a draft's recipients, subject and body with plain text. It isn't sent. A draft with an attachment, a Reply-To or another From address is refused. |
 | `delete_draft` | Deletes a draft. Permanent: it doesn't go to Trash. |
 
-Still no tool sends mail, and none deletes a message or thread for good. `gmail.modify` doesn't
-allow permanent deletion. The grant could send, as before, but no code here does. The server
-reads the grant's scopes from Google each time it starts and offers these tools only when they
-are exactly the three, so there is no setting that turns them on without the sign-in.
-`list_accounts` reports `can_change_mail`.
+Still no tool sends mail, and none deletes a received or sent message for good: only a draft or
+a label. `gmail.modify` doesn't allow deleting mail without Trash. The grant could send, as
+before, but no code here does. The server reads the grant's scopes from Google each time it
+starts and offers these tools only when they are exactly the three, so there is no setting that
+turns them on without the sign-in. `list_accounts` reports `can_change_mail`.
 
 Opting a mailbox in has a cost. Mail is text other people wrote, and a message can try to
 steer Claude into archiving or trashing other mail, deleting a label, or rewriting a draft you

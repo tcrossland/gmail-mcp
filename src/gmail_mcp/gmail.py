@@ -3,7 +3,8 @@
 The first part reads mail and creates drafts, and is all a mailbox gets by default. The calls
 under "Changing mail" label, trash, mark spam, manage labels and edit drafts; the server
 offers them only for a mailbox signed in with --manage. There is deliberately no call that
-sends mail, and none that deletes a message or thread.
+sends mail, and none that deletes a received or sent message: the only deletes are of a draft
+and of a label.
 """
 
 import email.utils

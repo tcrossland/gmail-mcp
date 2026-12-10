@@ -5,9 +5,9 @@ metadata:
   type: project
 ---
 
-Reviewed 2026-12-10, branch feat/manage-tools: first at 2be45a8, then the fixes at 2b98693
-(ADR 0005). Re-check each against the current code before citing it. General weak spots:
-[[review-hotspots]].
+Reviewed 2026-12-10, branch feat/manage-tools: first at 2be45a8, then the fixes at 2b98693 (ADR
+0005). Two more fix commits followed unreviewed. Re-check each against the current code before
+citing it. General weak spots: [[review-hotspots]].
 
 What held up (check it stays so):
 - The gate: `server.grant_manages` returns True only for exactly the three scopes in the
@@ -23,17 +23,20 @@ What held up (check it stays so):
 - `Session.request` returns `{}` for an empty body only when the method is DELETE.
 - `_label_ids` refuses TRASH and SPAM in any case; `unlabel_*` are DESTRUCTIVE.
 
-Weak spots still open after the fixes:
-- **`update_draft` refusal is narrower than its docstring** ("refused, not stripped"). It
-  refuses only a part with a `filename` and a From that parses to another address. Probed
-  2026-12-10: an inline image with no filename (only `body.attachmentId`), a `text/calendar`
-  part, a `Reply-To` header and a From that `parseaddr` can't read (two addresses) are all
-  dropped or replaced without a refusal.
-- **"A token of its own" in docs/remote.md and ADR 0005**: the route given ends with the
-  mailbox unlinked from Claude Code, and two tokens under one OAuth client aren't independent
-  if a revoke ends the client's whole grant, which `cli.retire_stored_token`'s docstring says
-  can happen. Whether a plain sign-in beside an opted-in token reports two scopes or three is
-  unverified; three would make `complete_sign_in` refuse and revoke.
+Fixed after the second review, in fb4fc06 and 4ddad1d (recorded by the main session, not
+seen by the reviewer: check them on the next review):
+- `update_draft` refuses a draft unless `mime.is_text_only` holds (every leaf part is
+  text/plain or text/html, with no filename and no `body.attachmentId`), and refuses a
+  Reply-To or a From that isn't this mailbox's address alone (`email.utils.getaddresses`).
+  Tests: `test_a_draft_that_an_update_would_damage_is_left_alone`.
+- docs/remote.md and ADR 0005 now say a shared token opts in both servers or neither, and
+  that separate tokens for one mailbox are untried and unsupported.
+- ADRs 0001 and 0003 carry a visible "Amended by" line. ADR 0003's Consequences still say
+  "the same eight tools, the same two scopes", as the record of that decision.
+- The deletion invariant now reads: a draft and a label are the only things a tool deletes
+  permanently, never a received or sent message.
+
+Weak spots still open:
 - **Start-up**: one failed refresh at a cold start leaves that instance on eight tools, so
   Cloud Run instances can differ. A retry was declined (plan Deviations), as were a fallback
   id in `_changed`, the mode in `status`, and renaming `server.addresses`: don't raise these

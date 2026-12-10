@@ -13,7 +13,7 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 
 - Send, reply and forward.
 - Filters, settings and attachments.
-- Deleting a message or thread permanently.
+- Deleting a received or sent message permanently.
 - Google Workspace classification labels.
 
 ---
@@ -48,7 +48,7 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] `update_draft` (keeps the draft's thread and reply headers), `delete_draft`.
 - Acceptance: three scopes register exactly the eight plus these seventeen; each makes the
   expected call, names the mailbox in results and errors, and rejects a bad id before any
-  request; no tool in either mode sends, or deletes a message or thread.
+  request; no tool in either mode sends, or deletes a received or sent message.
 
 ## Stage 4 — docs   [done]
 - [x] `README.md`: both tool lists, what opting in risks, approval advice for the new tools.
@@ -61,14 +61,19 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] `minnel:code-reviewer` on the branch diff; findings fixed.
 
 ## Stage 6 — first real run (owner)   [current]
-- [ ] `remote link --relink --manage` on one mailbox.
+- [ ] `remote deploy`, then `remote link --relink --manage`, on one mailbox. `list_accounts`
+      then reports `can_change_mail: true`, which shows Google sends the grant's scopes on a
+      refresh.
 - [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
       test draft.
 - [ ] The other mailbox still lists eight tools.
 - [ ] Update a reply draft (changing its subject) and a draft that isn't a reply.
 - [ ] Try `label_message` with `trash` in lower case: the server refuses it.
 - [ ] Whether claude.ai shows the new tools without removing and re-adding the connector.
-- Acceptance: all three hold, and marking spam behaves as Gmail's own button does.
+- [ ] Mark a test message as spam and back: it behaves as Gmail's own button does.
+- [ ] `update_draft` on a draft written in Gmail with formatting, and on one with an
+      attachment: the first loses only formatting, the second is refused.
+- Acceptance: every item holds.
 
 ---
 
@@ -101,6 +106,10 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   guides no longer suggest separate tokens for one mailbox. Checks on that tree (this
   commit): `uv sync --locked` ok; `uv run pytest` 280 passed; ruff check and format clean;
   links and anchors 0 problems.
+- 2026-12-10 — after the review, the invariant on deletion was reworded at the owner's
+  request: a draft and a label are the only things a tool deletes permanently, never a
+  received or sent message. The earlier wording, "a message or thread", read as covering a
+  draft's message, which `delete_draft` does delete.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

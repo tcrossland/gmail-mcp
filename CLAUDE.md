@@ -8,8 +8,8 @@ tokens. It never sends mail.
 ## Invariants
 
 - No tool that sends mail is exposed, in any mailbox. Tools that label, trash or delete are
-  exposed only in a mailbox signed in with `--manage`, and none deletes a message or thread
-  permanently.
+  exposed only in a mailbox signed in with `--manage`. The only things one deletes
+  permanently are a draft and a label, never a received or sent message.
 - OAuth scopes are `gmail.readonly` and `gmail.compose`, plus `gmail.modify` only for a
   mailbox signed in with `--manage`.
 - Tokens and client secrets never go in the repo or in a synced folder.

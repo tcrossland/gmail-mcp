@@ -121,7 +121,8 @@ def build_server(session: gmail.Session, manage: bool = False) -> MCPServer:
             f"Reads and drafts in one Gmail mailbox, '{alias}' ({address}). "
             + (
                 "It can also label, archive, trash and mark mail as spam, manage labels, and "
-                "update or delete drafts. It cannot send mail or delete a message for good. "
+                "update or delete drafts. It cannot send mail, or delete received or sent mail for "
+                "good. "
                 if manage
                 else "It cannot send, delete or label mail. "
             )
@@ -200,7 +201,7 @@ def build_server(session: gmail.Session, manage: bool = False) -> MCPServer:
 
 
 def _add_manage_tools(server: MCPServer, labelled, call) -> None:
-    """The tools that change mail. None sends, and none deletes a message or thread."""
+    """The tools that change mail. None sends, and none deletes a received or sent message."""
     threads, messages = gmail.THREADS, gmail.MESSAGES
 
     @server.tool(annotations=CHANGE)
