@@ -77,3 +77,7 @@ to 12 MB, and files attached to new mail and drafts.
   (MIT, read from its package metadata).
 - 2026-12-10, Stage 4 — a `message/*` or `multipart/*` type on a new attachment is sent as
   `application/octet-stream`, as a forward does with a type it can't write back.
+- 2026-12-10, Stage 5 — checks run before the review, on afba4bc: `uv sync --locked` ok;
+  `uv run pytest` 579 passed; `uv run ruff check .` all checks passed; `uv run ruff format
+  --check .` 57 files already formatted. Each stage's new tests were shown failing with `src`
+  reverted: 7 of 7 (links), 10 of 13 (signature), 22 of 22 (attachments).
