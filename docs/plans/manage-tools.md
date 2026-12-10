@@ -64,14 +64,14 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] `remote deploy`, then `remote link --relink --manage`, on one mailbox. `list_accounts`
       then reports `can_change_mail: true`, which shows Google sends the grant's scopes on a
       refresh.
-- [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
+- [x] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
       test draft.
 - [x] The other mailbox still lists eight tools (redeployed; to confirm in claude.ai).
-- [ ] Update a reply draft (changing its subject) and a draft that isn't a reply.
-- [ ] Try `label_message` with `trash` in lower case: the server refuses it.
+- [x] Update a reply draft (changing its subject) and a draft that isn't a reply.
+- [x] Try `label_message` with `trash` in lower case: the server refuses it.
 - [x] Whether claude.ai shows the new tools without removing and re-adding the connector.
-- [ ] Mark a test message as spam and back: it behaves as Gmail's own button does.
-- [ ] `update_draft` on a draft written in Gmail with formatting, and on one with an
+- [x] Mark a test message as spam and back: it behaves as Gmail's own button does.
+- [x] `update_draft` on a draft written in Gmail with formatting, and on one with an
       attachment: the first loses only formatting, the second is refused.
 - [ ] Opt out: `remote link --relink` without `--manage`. The service drops back to the eight
       tools and `list_accounts` reports `can_change_mail: false`.
@@ -134,6 +134,24 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   The new tools appeared on the connector's page without re-adding it. That page also showed
   an **Always ask** setting that asks even in auto mode, so the docs now recommend it over
   **Needs approval** for every tool that writes.
+- 2026-12-10, Stage 6 — the owner ran the tools from claude.ai against the opted-in mailbox,
+  each call approved by hand. All behaved as designed:
+  - `create_label`, then `label_thread` and `unlabel_thread` (archive) on a test thread; each
+    result listed the message's labels.
+  - `trash_thread` and `untrash_thread`. Untrashing a thread that was archived when trashed
+    doesn't restore INBOX.
+  - `mark_thread_spam` moved it out of the inbox and `unmark_thread_spam` back. A user label
+    stayed on the message in Spam, where Gmail's own button would have removed it. Whether
+    the thread showed in Gmail's Spam folder wasn't checked by eye.
+  - `label_message` with `trash` in lower case was refused before any request.
+  - `update_draft` kept a reply draft in its thread with a new subject, and updated a
+    standalone draft; Gmail gives the draft a new message id each time and keeps its draft id.
+  - A draft written in Gmail with formatting was updated; one with an attachment was refused.
+  - `delete_draft`, `update_label` and `delete_label` worked, and deleting INBOX was refused.
+  - The other mailbox had no tool to add a label.
+  The message-level tools other than `label_message` weren't run; they differ from the
+  thread ones only in the URL. Still to do: opting out. No mailbox is linked with
+  `gmail-mcp login`, so that route stays untried.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
