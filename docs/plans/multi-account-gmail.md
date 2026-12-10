@@ -403,6 +403,10 @@ scheduled tasks, which cannot see a local stdio server.
   auto mode creates drafts without asking, even with `create_draft` set to Needs approval;
   manual mode asks. On the uncommitted tree on `3f52095`: `uv sync --locked` ok;
   `uv run pytest` 138 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-10 — Docs fixes ahead of publication, on `17579a0`: the README's token storage and
+  draft-approval wording, and `CLAUDE.md`'s architecture link. No code changed.
+  `uv sync --locked` ok; `uv run pytest` 138 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell
