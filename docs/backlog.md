@@ -17,6 +17,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ### Unscheduled
 - [ ] Search each mailbox on or after 2026-12-17, from the mail folder — chore — value: M, effort: L — why now: confirms Personal-mode tokens outlive Google's 7-day expiry for Testing apps; deferred from Stage 1
+- [ ] Write tools to match the built-in connector, opt-in per mailbox in tiers (labels; Trash and Spam; send, reply and forward; draft update and delete) — feat — value: H, effort: H — why now: the built-in connector offers them for one mailbox only. Changes the invariants on tools and scopes in `CLAUDE.md`, so it starts with an ADR; labels, Trash and Spam need `gmail.modify`, and every mailbox signs in again
 
 ## Later / maybe
 - (none)
