@@ -284,3 +284,86 @@ def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
     assert "cannot send" in managing.instructions
     assert "delete or label" not in managing.instructions
     assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True
+
+
+def test_a_refresh_answer_that_makes_no_sense_means_read_and_draft_only(make_session):
+    body = {"access_token": "at-1", "expires_in": "soon", "scope": ["a", "b"]}
+    session, _ = make_session({TOKEN_ROUTE: body})
+    assert server.grant_manages(session) is False
+
+
+THREE = " ".join((*oauth.SCOPES, MODIFY))
+
+
+def serving(monkeypatch, scope):
+    """Stand-ins for the Keychain, Google and the transports, so a serve command can run.
+    Returns the list the servers it builds are added to."""
+    import keyring
+    from conftest import CLIENT, FakeGoogle, MemoryBackend
+
+    from gmail_mcp import remote
+
+    backend = MemoryBackend(
+        {
+            ("gmail-mcp", "work/refresh-token"): "rt",
+            ("gmail-mcp", "work/client"): oauth.client_to_json(CLIENT),
+            ("gmail-mcp", "work/address"): "me@example.com",
+        }
+    )
+    monkeypatch.setattr(keyring, "get_password", backend.get_password)
+    fake = FakeGoogle({TOKEN_ROUTE: {"access_token": "at", "expires_in": 3600, "scope": scope}})
+    real_client = httpx2.Client
+    monkeypatch.setattr(
+        httpx2, "Client", lambda **_: real_client(transport=httpx2.MockTransport(fake))
+    )
+    built = []
+    real_build = server.build_server
+
+    def spy(session, manage=False):
+        made = real_build(session, manage)
+        monkeypatch.setattr(made, "run", lambda *_a, **_k: None)
+        built.append(made)
+        return made
+
+    monkeypatch.setattr(server, "build_server", spy)
+    monkeypatch.setattr(remote, "build_server", spy)
+    return built
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [
+        (" ".join(oauth.SCOPES), server.TOOL_NAMES),
+        (THREE, server.TOOL_NAMES + server.MANAGE_TOOL_NAMES),
+    ],
+)
+def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
+    from gmail_mcp import cli
+
+    built = serving(monkeypatch, scope)
+    cli.main(["serve", "--alias", "work", "--email", "me@example.com"])
+
+    assert sorted(tool_names(built[0])) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [
+        (" ".join(oauth.SCOPES), server.TOOL_NAMES),
+        (THREE, server.TOOL_NAMES + server.MANAGE_TOOL_NAMES),
+    ],
+)
+def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
+    import uvicorn
+
+    from gmail_mcp import cli
+
+    built = serving(monkeypatch, scope)
+    monkeypatch.setattr(uvicorn, "run", lambda *_a, **_k: None)
+    monkeypatch.setenv("GMAIL_MCP_TOKEN_SHA256", "ab" * 32)
+    monkeypatch.delenv("GMAIL_MCP_SECRETS_DIR", raising=False)
+    cli.main(
+        ["serve-http", "--alias", "work", "--email", "me@example.com", "--public-host", "h.example"]
+    )
+
+    assert sorted(tool_names(built[0])) == sorted(expected)

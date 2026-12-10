@@ -17,11 +17,12 @@ READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_h
 DRAFT = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
 )
-# A change the same tool family undoes: a label added or removed, mail out of Trash or Spam.
+# A change that adds or restores: a label added, mail taken out of Trash or Spam.
 CHANGE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True
 )
-# A change that hides mail, overwrites something or can't be undone.
+# A change that hides mail (a label removed, Trash, Spam), overwrites something or can't be
+# undone.
 DESTRUCTIVE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True
 )
@@ -78,7 +79,7 @@ def grant_manages(session: gmail.Session) -> bool:
     """
     try:
         granted = session.granted_scope()
-    except (oauth.AuthError, httpx2.HTTPError) as error:
+    except Exception as error:  # whatever went wrong, the answer is the smaller tool set
         log.warning(
             "[%s] couldn't read the grant's scopes (%s): read and draft tools only",
             session.alias,
@@ -208,7 +209,7 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         list_labels. STARRED stars it, IMPORTANT marks it important, UNREAD marks it unread."""
         return labelled(call(gmail.add_labels, threads, thread_id, addresses(label_ids)))
 
-    @server.tool(annotations=CHANGE)
+    @server.tool(annotations=DESTRUCTIVE)
     def unlabel_thread(thread_id: str, label_ids: list[str] | str) -> dict:
         """Remove labels from every message in a thread. Removing INBOX archives it;
         removing UNREAD marks it read."""
@@ -219,7 +220,7 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         """Add labels to one message. label_ids takes one id or a list, from list_labels."""
         return labelled(call(gmail.add_labels, messages, message_id, addresses(label_ids)))
 
-    @server.tool(annotations=CHANGE)
+    @server.tool(annotations=DESTRUCTIVE)
     def unlabel_message(message_id: str, label_ids: list[str] | str) -> dict:
         """Remove labels from one message. Removing INBOX archives it; removing UNREAD marks
         it read."""
@@ -299,9 +300,10 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         cc: list[str] | str | None = None,
         bcc: list[str] | str | None = None,
     ) -> dict:
-        """Replace a draft's recipients, subject and body; the old ones are lost, so give
-        every recipient again. It is not sent. A reply draft stays in its thread, and an empty
-        subject keeps the one the draft had."""
+        """Replace a draft's recipients, subject and body with plain text; the old ones are
+        lost, formatting included, so give every recipient again. It is not sent. A reply
+        draft stays in its thread, and an empty subject keeps the one the draft had. A draft
+        with an attachment, or from another From address, is refused: edit it in Gmail."""
         return labelled(
             call(
                 gmail.update_draft,

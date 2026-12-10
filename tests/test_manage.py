@@ -277,6 +277,8 @@ def test_tools_that_lose_or_overwrite_something_are_marked_destructive(make_sess
     destructive = {t.name for t in tools if t.annotations.destructive_hint}
 
     assert destructive == {
+        "unlabel_thread",
+        "unlabel_message",
         "trash_thread",
         "trash_message",
         "mark_thread_spam",
@@ -289,3 +291,87 @@ def test_tools_that_lose_or_overwrite_something_are_marked_destructive(make_sess
     assert not [
         t.name for t in tools if t.name in server.MANAGE_TOOL_NAMES and t.annotations.read_only_hint
     ]
+
+
+def test_an_empty_answer_to_anything_but_a_delete_is_still_an_error(make_session):
+    session, _ = make_session(
+        {
+            ("GET", f"{API_PATH}/threads/t1"): httpx2.Response(200),
+            ("POST", f"{API_PATH}/threads/t1/trash"): httpx2.Response(200),
+        }
+    )
+    mcp_server = server.build_server(session, manage=True)
+    for tool in ("get_thread", "trash_thread"):
+        with pytest.raises(ToolError, match="isn't JSON"):
+            anyio.run(mcp_server.call_tool, tool, {"thread_id": "t1"})
+
+
+@pytest.mark.parametrize("label_ids", [["trash"], ["Spam"]])
+def test_trash_and_spam_are_refused_as_labels_in_any_case(make_session, label_ids):
+    session, fake = make_session(ROUTES)
+    with pytest.raises(ToolError, match="trash or spam tools"):
+        anyio.run(
+            server.build_server(session, manage=True).call_tool,
+            "label_message",
+            {"message_id": "m1", "label_ids": label_ids},
+        )
+    assert fake.requests == []
+
+
+def draft_with(headers=(), parts=()):
+    payload = {"headers": [*DRAFT_HEADERS, *headers], "parts": list(parts)}
+    return {"id": "d1", "message": {"id": "m9", "threadId": "t1", "payload": payload}}
+
+
+@pytest.mark.parametrize(
+    ("draft", "reason"),
+    [
+        (
+            draft_with(parts=[{"filename": "bill.pdf", "mimeType": "application/pdf", "body": {}}]),
+            "attachment",
+        ),
+        (draft_with(headers=[{"name": "From", "value": "Me <other@example.com>"}]), "From"),
+    ],
+)
+def test_a_draft_that_an_update_would_damage_is_left_alone(make_session, draft, reason):
+    session, fake = make_session({**ROUTES, ("GET", f"{API_PATH}/drafts/d1"): draft})
+    with pytest.raises(ToolError, match=reason):
+        anyio.run(
+            server.build_server(session, manage=True).call_tool,
+            "update_draft",
+            {"draft_id": "d1", "to": "a@example.org", "body": "x"},
+        )
+    assert not [p for p in fake.paths() if p.startswith("PUT")]
+
+
+def test_a_draft_from_this_mailbox_under_a_display_name_can_be_updated(make_session):
+    own = draft_with(headers=[{"name": "From", "value": "Me <ME@example.com>"}])
+    session, _ = make_session({**ROUTES, ("GET", f"{API_PATH}/drafts/d1"): own})
+    result = call(
+        server.build_server(session, manage=True),
+        "update_draft",
+        {"draft_id": "d1", "to": "a@example.org", "body": "x"},
+    )
+    assert result["draft_id"] == "d1"
+
+
+def test_updating_a_draft_that_is_not_a_reply_adds_no_reply_headers(make_session):
+    alone = {"id": "d1", "message": {"id": "m9", "payload": {"headers": []}}}
+    session, fake = make_session(
+        {
+            ("GET", f"{API_PATH}/drafts/d1"): alone,
+            ("PUT", f"{API_PATH}/drafts/d1"): alone,
+        }
+    )
+    call(
+        server.build_server(session, manage=True),
+        "update_draft",
+        {"draft_id": "d1", "to": "a@example.org", "body": "x", "subject": "Hello"},
+    )
+    sent = fake.json_body(len(fake.requests) - 1)["message"]
+    assert "threadId" not in sent
+    raw = sent["raw"]
+    message = email.message_from_bytes(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    assert message["In-Reply-To"] is None
+    assert message["References"] is None
+    assert message["Subject"] == "Hello"

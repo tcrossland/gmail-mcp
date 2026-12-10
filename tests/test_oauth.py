@@ -34,7 +34,7 @@ def test_auth_url_requests_exactly_readonly_and_compose_with_pkce_s256():
     assert params["login_hint"] == "me@example.com"
 
 
-def test_scopes_never_include_send_modify_or_full_access():
+def test_a_plain_sign_in_asks_for_exactly_readonly_and_compose():
     assert set(oauth.SCOPES) == {
         "https://www.googleapis.com/auth/gmail.readonly",
         "https://www.googleapis.com/auth/gmail.compose",

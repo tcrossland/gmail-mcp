@@ -6,6 +6,7 @@ offers them only for a mailbox signed in with --manage. There is deliberately no
 sends mail, and none that deletes a message or thread.
 """
 
+import email.utils
 import re
 import threading
 from collections.abc import Callable, Sequence
@@ -78,7 +79,7 @@ class Session:
             except ValueError, KeyError, TypeError:
                 reason = f"HTTP {response.status_code}"
             raise GmailError(reason)
-        if not response.content:  # a delete answers with no body
+        if method == "DELETE" and not response.content:  # a delete answers with no body
             return {}
         try:
             return response.json()
@@ -242,7 +243,7 @@ def _label_ids(values: Sequence[str]) -> list[str]:
         raise GmailError("give at least one label id; list_labels shows them")
     if len(ids) > MAX_LABELS_PER_CHANGE:
         raise GmailError(f"at most {MAX_LABELS_PER_CHANGE} label ids in one call")
-    own = sorted(OWN_TOOL_LABELS & set(ids))
+    own = sorted(OWN_TOOL_LABELS & {value.upper() for value in ids})
     if own:
         raise GmailError(
             f"{', '.join(own)} can't be changed as a label: use the trash or spam tools"
@@ -349,13 +350,27 @@ def update_draft(
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
 ) -> dict:
-    """Replace a draft's recipients, subject and body. It stays in its thread, with the
-    headers that make it a reply; an empty subject keeps the one it had."""
+    """Replace a draft's recipients, subject and body with a plain-text message from this
+    mailbox's address. It stays in its thread, with the headers that make it a reply; an
+    empty subject keeps the one it had.
+
+    The rebuilt message can't carry an attachment or another From address, so a draft with
+    either is refused, not stripped. Formatting in the old body is lost.
+    """
     path = f"/drafts/{_id(draft_id)}"
-    kept = ["In-Reply-To", "References", "Subject"]
-    current = session.request("GET", path, params={"format": "metadata", "metadataHeaders": kept})
-    old = current.get("message", {})
-    headers = mime.headers_of(old.get("payload", {}))
+    old = session.request("GET", path, params={"format": "full"}).get("message", {})
+    payload = old.get("payload", {})
+    headers = mime.headers_of(payload)
+    if mime.body_text(payload, 0)["attachments"]:
+        raise GmailError(
+            "this draft has an attachment, which an update would drop: edit it in Gmail"
+        )
+    sender = email.utils.parseaddr(_unfold(headers.get("from")) or "")[1]
+    if sender and sender.casefold() != session.address.casefold():
+        raise GmailError(
+            f"this draft's From is {sender}, not this mailbox's address, which an update "
+            "would replace: edit it in Gmail"
+        )
     subject = subject or _unfold(headers.get("subject")) or ""
     raw = mime.build_raw_message(
         session.address,
