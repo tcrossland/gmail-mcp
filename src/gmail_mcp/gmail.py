@@ -187,17 +187,25 @@ def sent_sender_name(session: Session) -> str:
     """The name beside this mailbox's address on its most recent sent mail that shows one.
 
     Gmail's settings hold no name for an address whose name comes from the Google account, but
-    mail sent from Gmail itself carries it. Only the last few messages are looked at.
+    mail sent from Gmail itself carries it. Only the last few messages are looked at, and one
+    that can't be read is passed over.
+
+    This trusts the SENT label: any message Gmail files there with this address alone in From
+    can supply the name, whichever program sent it. All it can supply is the name shown beside
+    the mailbox's own address.
     """
     listing = session.request(
         "GET", "/messages", params={"labelIds": "SENT", "maxResults": SENT_TO_CHECK}
     )
     for item in listing.get("messages", []):
-        message = session.request(
-            "GET",
-            f"/messages/{_id(item.get('id'))}",
-            params={"format": "metadata", "metadataHeaders": "From"},
-        )
+        try:
+            message = session.request(
+                "GET",
+                f"/messages/{_id(item.get('id'))}",
+                params={"format": "metadata", "metadataHeaders": "From"},
+            )
+        except GmailError:  # deleted since the listing, say
+            continue
         sender = mime.headers_of(message.get("payload", {})).get("from", "")
         if name := mime.own_name(sender, session.address):
             return name

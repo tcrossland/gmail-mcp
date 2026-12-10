@@ -128,7 +128,9 @@ def named(session: gmail.Session) -> gmail.Session:
                 where,
                 type(error).__name__,
             )
-            continue
+            if isinstance(error, gmail.GmailError):
+                continue  # Gmail answered and said no: the other source may still say yes
+            return session.with_name("")  # Google can't be reached: don't wait for it twice
         if name:
             return session.with_name(name)
     log.warning(

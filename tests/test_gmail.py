@@ -3,6 +3,7 @@ import dataclasses
 import email
 import email.policy
 
+import httpx2
 import pytest
 from conftest import API_PATH, b64
 
@@ -382,3 +383,12 @@ def test_a_name_on_sent_mail_is_read_out_of_its_encoding(make_session):
 def test_there_is_no_name_when_sent_mail_shows_none_for_this_address(make_session, senders):
     session, _ = make_session(sent_mail(*senders))
     assert gmail.sent_sender_name(session) == ""
+
+
+def test_a_sent_message_that_cannot_be_read_is_passed_over(make_session):
+    routes = sent_mail("me@example.com", "Ada Example <me@example.com>")
+    routes[("GET", f"{API_PATH}/messages/s0")] = httpx2.Response(
+        404, json={"error": {"message": "gone"}}
+    )
+    session, _ = make_session(routes)
+    assert gmail.sent_sender_name(session) == "Ada Example"

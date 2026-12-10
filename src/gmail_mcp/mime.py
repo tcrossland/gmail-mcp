@@ -49,12 +49,17 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
 # Unicode categories a sender's name must not hold: control characters, lone surrogates, and
 # line and paragraph separators.
 UNUSABLE_IN_A_NAME = frozenset({"Cc", "Cs", "Zl", "Zp"})
+# Characters that change the direction of the text after them, so a name could disguise the
+# address beside it. Joiners, which some scripts need inside a name, are left alone.
+DIRECTION_MARKS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
 def usable_sender_name(name: str, address: str) -> bool:
     """Whether `name` can go in From beside `address`: found out by writing that header, so a
     name accepted here can't make a later message fail to build."""
-    if not name or any(unicodedata.category(char) in UNUSABLE_IN_A_NAME for char in name):
+    if not name or any(
+        char in DIRECTION_MARKS or unicodedata.category(char) in UNUSABLE_IN_A_NAME for char in name
+    ):
         return False
     try:
         message = EmailMessage(policy=email.policy.SMTP)
@@ -68,8 +73,11 @@ def usable_sender_name(name: str, address: str) -> bool:
 def own_name(from_header: str, address: str) -> str:
     """The sender's name in a From header, if it names `address` alone and From can carry the
     name again; otherwise empty."""
+    if not isinstance(from_header, str):
+        return ""
+    unfolded = " ".join(from_header.split())  # Gmail may hand a long header back folded
     try:
-        senders = email.policy.default.header_factory("From", from_header).addresses
+        senders = email.policy.default.header_factory("From", unfolded).addresses
     except Exception:  # a header the email package can't read names nobody
         return ""
     if len(senders) != 1 or senders[0].addr_spec.casefold() != address.casefold():

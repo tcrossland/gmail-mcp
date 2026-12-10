@@ -158,9 +158,7 @@ def test_a_sender_name_goes_in_from_beside_the_address():
     assert str(from_header("Ada Example")) == "Ada Example <me@example.com>"
 
 
-@pytest.mark.parametrize(
-    "name", ["Crossland, Tomas", "José Ñandú", 'Tom "TC" C', "a@b <x@evil.org>"]
-)
+@pytest.mark.parametrize("name", ["Example, Ada", "José Ñandú", 'Tom "TC" C', "a@b <x@evil.org>"])
 def test_an_awkward_sender_name_still_gives_one_sender_at_this_address(name):
     (sender,) = from_header(name).addresses
     assert (sender.display_name, sender.addr_spec) == (name, "me@example.com")
@@ -169,3 +167,34 @@ def test_an_awkward_sender_name_still_gives_one_sender_at_this_address(name):
 def test_a_sender_name_with_a_line_break_is_refused():
     with pytest.raises(mime.DraftError, match="From"):
         from_header("Tom\r\nBcc: x@evil.org")
+
+
+@pytest.mark.parametrize(
+    ("header", "name"),
+    [
+        ("Ada Example <me@example.com>", "Ada Example"),
+        ("  Ada Example   <ME@Example.com>", "Ada Example"),
+        ("Ada\r\n Example\r\n <me@example.com>", "Ada Example"),
+        ('"Example, Ada" <me@example.com>', "Example, Ada"),
+        ("=?UTF-8?B?Sm9zw6kgw5FhbmTDug==?= <me@example.com>", "José Ñandú"),
+        ('"Ada <x@evil.org>" <me@example.com>', "Ada <x@evil.org>"),
+        ("me@example.com", ""),
+        ("Ada Example <other@example.org>", ""),
+        ("Ada Example <me@example.com>, Other <other@example.org>", ""),
+        ("Ada Example <me@example.com>\r\nBcc: x@evil.org", ""),
+        ("=?UTF-8?B?QWRhDQpCY2M6IHhAZXZpbC5vcmc=?= <me@example.com>", ""),
+        ("Ada \u202eelpmaxE <me@example.com>", ""),
+        ("", ""),
+        (None, ""),
+        (7, ""),
+    ],
+)
+def test_own_name_reads_the_name_beside_this_address_alone(header, name):
+    assert mime.own_name(header, "me@example.com") == name
+
+
+def test_a_name_that_reverses_the_text_after_it_is_not_usable():
+    assert not mime.usable_sender_name("Ada \u202eelpmaxE", "me@example.com")
+    assert mime.usable_sender_name("علی\u200cرضا", "me@example.com"), (
+        "a joiner inside a name is fine"
+    )

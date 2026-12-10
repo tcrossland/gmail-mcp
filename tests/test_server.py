@@ -500,3 +500,17 @@ def test_finding_no_name_anywhere_is_logged(make_session, caplog):
     session, _ = make_session({**NO_NAME_IN_SETTINGS, **sent("me@example.com")})
     assert server.named(session).name == ""
     assert "[work] no sender's name in Gmail's settings or recent sent mail" in caplog.text
+
+
+def test_sent_mail_is_not_tried_when_google_cannot_be_reached(make_session, caplog):
+    session, fake = make_session({SEND_AS: unreachable, **sent("Ada Example <me@example.com>")})
+    assert server.named(session).name == ""
+    assert not [p for p in fake.paths() if "/messages" in p]
+    assert "couldn't read the sender's name from Gmail's settings (ConnectError)" in caplog.text
+
+
+def test_both_reads_refused_leaves_the_address_alone(make_session, caplog):
+    refused = httpx2.Response(403, json={"error": {"message": "no"}})
+    session, _ = make_session({SEND_AS: refused, ("GET", "/gmail/v1/users/me/messages"): refused})
+    assert server.named(session).name == ""
+    assert caplog.text.count("couldn't read the sender's name from") == 2
