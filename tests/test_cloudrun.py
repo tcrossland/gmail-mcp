@@ -550,3 +550,17 @@ def test_a_stored_address_that_isnt_the_mailbox_stops_a_redeploy():
     with pytest.raises(cloudrun.DeployError, match="stored address"):
         cloudrun.deploy(make_cloud(fake)[0])
     assert not fake.gcloud_calls("run", "deploy")
+
+
+def test_rotate_treats_a_service_that_never_started_as_not_deployed():
+    fake = deployed_fake()
+    fake.service["url"] = ""
+    cloud, said, _ = make_cloud(fake)
+
+    token = cloudrun.rotate(cloud)
+
+    assert not fake.gcloud_calls("run", "services", "update")
+    assert remote.token_sha256(token) in fake.enabled(f"{SERVICE}-bearer-sha256").values()
+    assert any("isn't deployed yet" in line for line in said)
+    with pytest.raises(cloudrun.DeployError, match="isn't deployed"):
+        cloudrun.refresh_token(cloud)

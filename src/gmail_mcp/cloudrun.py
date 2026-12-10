@@ -570,7 +570,8 @@ def require_service(c: Cloud) -> str:
 def rotate(c: Cloud) -> str:
     """A new bearer token, shown before its hash is stored, so no failure can lose it."""
     t = c.target
-    deployed = service_url(c) is not None
+    # A service with no URL never started, so it counts as not deployed, as in require_service.
+    deployed = bool(service_url(c))
     if not deployed:
         gcloud(c, "services", "enable", "secretmanager.googleapis.com")
     token, digest = new_bearer_token()
