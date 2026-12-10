@@ -36,3 +36,16 @@ jobs:
         run: uv run ruff check .
       - name: Check formatting
         run: uv run ruff format --check .
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Dockerfile pins its base images by digest. Nothing is pushed.
+      - name: Build the image
+        run: docker build --tag gmail-mcp:ci .
+      - name: Start it far enough to print its options
+        run: docker run --rm gmail-mcp:ci --help
