@@ -61,7 +61,7 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] `minnel:code-reviewer` on the branch diff; findings fixed.
 
 ## Stage 6 — first real run (owner)   [current]
-- [ ] `remote deploy`, then `remote link --relink --manage`, on one mailbox. `list_accounts`
+- [x] `remote deploy`, then `remote link --relink --manage`, on one mailbox. `list_accounts`
       then reports `can_change_mail: true`, which shows Google sends the grant's scopes on a
       refresh.
 - [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
@@ -115,6 +115,12 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   request: a draft and a label are the only things a tool deletes permanently, never a
   received or sent message. The earlier wording, "a message or thread", read as covering a
   draft's message, which `delete_draft` does delete.
+- 2026-12-10, Stage 6 — the owner ran `remote deploy` and `remote link --relink --manage` on
+  one mailbox, 2 min 40 s in all, exit 0. The consent URL asked for the three scopes, the new
+  token was stored and the service rolled to it, and the endpoint check passed (401 without a
+  token, 200 on `/health`). `list_accounts` through the connector then reported
+  `can_change_mail: true`, so Google does send the grant's scopes on a refresh. The other
+  mailbox, not yet redeployed, answered with the old code.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
