@@ -414,6 +414,10 @@ scheduled tasks, which cannot see a local stdio server.
   `uv sync --locked` ok; `uv run pytest` 138 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
   The workflow itself is unrun until pushed.
+- 2026-12-10 — Two fixes from a read of the whole source, outside the plan's stages: an HTML
+  body is read when its `head` is never closed (it came back empty), and the sign-in listener
+  answers the redirect while another connection idles. On `200e2d3`: `uv sync --locked` ok;
+  `uv run pytest` 142 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell
