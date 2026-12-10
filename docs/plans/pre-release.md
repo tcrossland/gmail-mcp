@@ -74,7 +74,7 @@ and when to sign in again.
 - Acceptance: the checker passes locally and in CI with no blanket ignore.
 
 ## Stage 5 — Docs, checks and review   [current]
-- [ ] README, `SECURITY.md`, changelog and backlog
+- [x] README, `SECURITY.md`, changelog and backlog
 - [ ] `minnel:code-reviewer` on the branch diff
 
 ## Deviations
@@ -88,5 +88,6 @@ and when to sign in again.
 - 2026-12-10, Stage 4 — the checker is ty 1.4.0 (MIT, read from the LICENSE file in its package; no dependencies). It and mypy 2.4.1 both read the 3.15 syntax and found much the same; ty needs no stub packages.
 - 2026-12-10, Stage 4 — the check covers `src` only. The tests give 47 findings, nearly all from reading `email` payloads without narrowing; they are left for later.
 - 2026-12-10, Stage 4 — 18 findings fixed by narrowing types, with no ignore comment. An inline picture with no name now passes `filename=None`, the default, in place of leaving the argument out.
+- 2026-12-10, checks on `26db192`: `uv sync --locked` clean; `uv run pytest` 699 passed; `uv run ruff check .` and `uv run ruff format --check .` clean; `uv run ty check src` clean.
 
 ## Corrections
