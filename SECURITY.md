@@ -1,0 +1,46 @@
+# Security
+
+## Reporting a vulnerability
+
+Report it privately through GitHub: on this repository's **Security** tab, choose **Report a
+vulnerability**. Please don't open a public issue for it.
+
+Say what you did, what happened, and which commit you were on. This is a one-person project,
+so there is no promised response time.
+
+## Supported versions
+
+No version has been released yet. Fixes go to `main`.
+
+## What the server treats as hostile
+
+Mail is written by other people, so everything in a message is untrusted: its headers, text,
+HTML, file names and attachments. The server is built so that reading or forwarding a message
+can't make it do more than the tool call asked.
+
+- **Headers.** A value that would add a header or a second sender is refused before a draft or
+  a message is built.
+- **Ids.** A message, thread, draft or label id is checked before it goes into a request to
+  Gmail, so it can't point the request somewhere else.
+- **Time.** A pattern that runs over mail is written to take time in step with the mail's
+  length, and a test times it on long input, so a crafted message can't stall the server.
+- **Size.** A forward refuses a message over 10 MB and a download refuses an attachment over
+  5 MB.
+
+A bug in any of these is a vulnerability. So is a way to reach a tool the mailbox didn't opt
+in to, to read a token, or to get past the bearer token of a deployed server.
+
+## What it doesn't defend against
+
+- **A model steered by mail.** Text in a message can tell the model reading it to send, forward
+  or delete. The server can't tell such a call from one you asked for. Your approval of each
+  call in the client is the check, which is why sending and changing mail are off unless a
+  mailbox opts in. See "How it keeps mail and tokens safe" in the [README](README.md) and
+  "Letting a mailbox send mail" in [docs/remote.md](docs/remote.md).
+- **What a forward carries.** A forward passes the original's HTML and attachments on as they
+  came, links and remote pictures included. The recipient's mail program handles them as it
+  would have handled the original.
+- **Your own Google Cloud project.** A deployed server is as safe as the project it runs in:
+  who can read its secrets, deploy to it or see its logs is yours to control.
+
+The design decisions behind these are in [docs/design/](docs/design/).
