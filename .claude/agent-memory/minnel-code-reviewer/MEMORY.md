@@ -1,3 +1,4 @@
 - [Review hotspots](review-hotspots.md) — gmail-mcp weak spots: what e7997e7 fixed, Keychain/ADR 0002, unwrapped errors, DoD record
 - [MCP SDK and stdlib behaviour](mcp-sdk-behaviour.md) — verified mcp 2.3.0 / httpx2 / Python 3.15 facts behind the invariants
 - [Claude Code sandbox settings](claude-code-sandbox-settings.md) — 2.1.334 schema facts for checking ADR 0002's mail folder
+- [Remote hotspots](remote-hotspots.md) — weak spots in the HTTP server and cloudrun.py / `gmail-mcp remote`

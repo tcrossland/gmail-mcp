@@ -38,31 +38,19 @@ Still open or partly open:
   allowedDomains asks); Google hosts are denied outright. Check the wording stays honest.
   setup.md's template must match the real mail folder's settings.json (12 deny rules in the
   template, 13 mcp__ rules added per machine, enabledPlugins in prose).
+- **Third-party claims (2026-12-10, review of docs/pre-publish)**: ADR 0003 says Anthropic
+  holds the bearer token and so has access to the mail in remote use. Any sentence saying "no
+  third party" has access must be scoped to Google tokens or to local use; grep
+  `third part|hosted` across README, CLAUDE.md, ADR 0001 and the plan when one changes.
+  Likewise "each draft waits for approval" holds only in the local folder and in a claude.ai
+  chat in manual mode.
+- **Rewritten history (2026-12-10)**: main was rewritten before publication. Hashes cited here
+  and in the plan were remapped; the old and new commits differed only in ADR 0001 and the
+  plan, not in code. Old objects may linger unreachable locally, so `git cat-file -e` passing
+  doesn't show a hash is on main: use `git merge-base --is-ancestor <hash> main`.
 
 **Why:** the invariants are about what Claude can do to mail; these are the places where code
 or local settings, not Google's scopes, carry them.
 **How to apply:** start each review of `src/gmail_mcp/` or `docs/design/0002-*` with these.
 
-- **Remote/Stage 2 (reviewed 2026-12-10, uncommitted tree on d2441fc)**: `remote.require_bearer`
-  passes every non-`http` scope through (should be lifespan only); docs/remote.md step 5 is
-  reused for updates and rotation but sets `GMAIL_MCP_PUBLIC_HOST` from the guessed URL, undoing
-  a later `--update-env-vars` fix; Keychain-to-gcloud pipes lack `pipefail`; `cli.parser()`
-  runs `int(os.environ["PORT"])` for every command. Recheck each against the code.
-
-- **cloudrun.py / `gmail-mcp remote` (reviewed 2026-12-10, uncommitted tree on 1091bff)**: weak
-  spots found: `rotate` stores the new hash (`put_secret`) before showing the token, and deploy
-  mounts `:latest`, so a failure leaves a live hash nobody knows; `rotate` refuses when no
-  service exists, so a deploy that died after printing the token has no recovery; `remove`
-  deletes the project-wide `roles/run.builder` binding (shared in the ADR 0003 shared-project
-  fallback) and reports already-missing resources as failures; budget `--filter-projects` uses
-  the project ID, the API may want the number. `.gcloudignore` and `.dockerignore` limit the
-  uploaded source to pyproject, uv.lock, README, src. Recheck each.
-
-- **cloudrun.py re-review (2026-12-10, uncommitted tree on 3ae723b)**: the seven Warnings are
-  fixed (token shown first, builder binding kept, own_budgets by name+project ID/number, 421
-  logic sound because the bearer check runs before the host check). New weak spots: `remove`
-  and `rotate` treat any failed quiet describe (`service_url`, `exists`) as "not there", so a
-  permission or network error reads as "already gone" / "not deployed"; `check_token` accepts
-  any status but 0/401 (403, 404, 5xx pass); rotate-before-deploy needs the Secret Manager
-  API already enabled (deploy enables it later); keychain checks run only for secrets not
-  already stored. Recheck each.
+Remote and Cloud Run weak spots: see [[remote-hotspots]].
