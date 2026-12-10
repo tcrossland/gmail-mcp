@@ -1,6 +1,6 @@
 # Plan: the nine items before 0.1.0
 
-**Status:** in progress — Stage 5 of 5
+**Status:** done — merged 2026-12-10
 
 ## Goal
 
@@ -73,7 +73,7 @@ and when to sign in again.
 - [x] Add it to CI and to the commands in `CLAUDE.md` and the README
 - Acceptance: the checker passes locally and in CI with no blanket ignore.
 
-## Stage 5 — Docs, checks and review   [current]
+## Stage 5 — Docs, checks and review   [done]
 - [x] README, `SECURITY.md`, changelog and backlog
 - [x] `minnel:code-reviewer` on the branch diff
 
@@ -92,5 +92,6 @@ and when to sign in again.
 - 2026-12-10, review: no Critical findings. Three Warnings in the logging fixed in `387b48d`; a re-run on that commit found its tests couldn't fail, fixed in the commit after it and checked by removing each fix in turn.
 - 2026-12-10, checks after the review fixes: `uv run pytest` 701 passed; `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check src` clean.
 - 2026-12-10, after review — the two requests that send mail are never retried, on 429 included: nothing from Google confirms a refused send wasn't acted on. Decided by the owner; replaces "429 is retried for any method".
+- 2026-12-10, CI on `7dd1f02`: `test` (with the type check) and `image` passed. Merged to `main` as `4fcd047`.
 
 ## Corrections
