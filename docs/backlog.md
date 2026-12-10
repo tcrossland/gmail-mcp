@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [ ] Sign in straight to Secret Manager for a mailbox used only from claude.ai — plan: docs/plans/secret-manager-sign-in.md — feat — value: M, effort: M — why now: Cloud Run is the main use, yet a remote-only mailbox needs a Mac and keeps a second copy of its token in the Keychain
+- (none — no active plan)
 
 ## Next
 

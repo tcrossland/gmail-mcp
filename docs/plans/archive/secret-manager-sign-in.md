@@ -1,6 +1,6 @@
 # Plan: sign in straight to Secret Manager   (approved 2026-12-10)
 
-**Status:** in progress — all four stages done, not yet archived
+**Status:** done (2026-12-10)
 
 ## Goal
 
