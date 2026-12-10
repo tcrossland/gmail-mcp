@@ -154,9 +154,13 @@ messages, threads, drafts and labels it named or made. For example:
 INFO gmail_mcp.server [work] trash_thread ok thread_id=18c2f0a1b2c3d4e5 result.thread_id=18c2f0a1b2c3d4e5
 ```
 
-A line never holds an address, a subject, a label's name or any text of a message, and a
-value that isn't shaped like an id shows as `?`. The read tools write nothing. The local
-server writes the same lines to its standard error.
+A line never holds an address, a subject or any text of a message. A value is shown only
+when it is shaped like an id (letters, digits, `_` and `-`); anything else shows as `?`. A
+single word passed where an id belongs is shaped like one, so it is shown. A failed call's
+labels are counted, not shown, since a label's name given in place of its id is the likeliest
+cause. The read tools write no line, and the server turns off the HTTP library's own request
+lines, which would hold each search's query. The local server writes the same lines to its
+standard error.
 
 ## Rotating the bearer token
 

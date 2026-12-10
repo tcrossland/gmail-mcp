@@ -192,6 +192,7 @@ LOGGED_ARGUMENTS = (
     "add_label_ids",
     "remove_label_ids",
 )
+LABEL_ARGUMENTS = ("label_ids", "add_label_ids", "remove_label_ids")
 LOGGED_RESULTS = ("message_id", "thread_id", "draft_id", "deleted_draft_id")
 
 
@@ -210,7 +211,8 @@ def _logged_ids(found: dict) -> str:
 def _logged(alias: str, fn):
     """Wrap a tool that drafts, changes or sends so each call leaves one log line: the
     mailbox, the tool, whether it worked, and the ids it named or returned. Never an
-    address, a subject, a label's name or any text of a message."""
+    address, a subject or any text of a message. A failed call's labels are counted, not
+    shown: a name given where an id belongs is the likeliest reason it failed."""
     signature = inspect.signature(fn)
 
     @functools.wraps(fn)
@@ -220,7 +222,13 @@ def _logged(alias: str, fn):
         try:
             result = fn(*args, **kwargs)
         except Exception:
-            log.info("[%s] %s failed %s", alias, fn.__name__, _logged_ids(named))
+            shown = _logged_ids({k: v for k, v in named.items() if k not in LABEL_ARGUMENTS})
+            counts = [
+                f"{name}={1 if isinstance(named[name], str) else len(named[name])} given"
+                for name in LABEL_ARGUMENTS
+                if name in named
+            ]
+            log.info("[%s] %s failed %s", alias, fn.__name__, " ".join([shown, *counts]).strip())
             raise
         returned = result if isinstance(result, dict) else {}
         made = {f"result.{name}": returned[name] for name in LOGGED_RESULTS if returned.get(name)}
@@ -235,9 +243,15 @@ def _logged(alias: str, fn):
 
 def log_calls_to_stderr() -> None:
     """Let the package's INFO lines out, for the two serve commands: stderr is what Cloud Run
-    collects, and what a stdio server may write to without breaking the protocol."""
+    collects, and what a stdio server may write to without breaking the protocol.
+
+    The lines go out once, here, and not again through the root logger the MCP library sets
+    up. The HTTP client's own INFO lines are turned off: each holds a request's whole URL,
+    and a search's URL holds its query."""
     package = logging.getLogger(__package__)
     package.setLevel(logging.INFO)
+    package.propagate = False
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     if not package.handlers:
         handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))

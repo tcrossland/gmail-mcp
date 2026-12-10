@@ -3,6 +3,7 @@ each call that drafts, changes or sends."""
 
 import json
 import logging
+import sys
 from importlib.metadata import version
 
 import anyio
@@ -177,16 +178,58 @@ def test_a_logged_tool_keeps_its_arguments(make_session):
     assert tools["label_thread"].input_schema["required"] == ["thread_id", "label_ids"]
 
 
-def test_the_serve_commands_let_info_lines_out():
-    package = logging.getLogger("gmail_mcp")
-    before = (package.level, list(package.handlers))
-    try:
-        package.handlers.clear()
-        server.log_calls_to_stderr()
-        server.log_calls_to_stderr()
+def test_a_failed_calls_labels_are_counted_not_shown(make_session, caplog):
+    refused = httpx2.Response(400, json={"error": {"message": "Invalid label"}})
+    session, _ = make_session({("POST", f"{API_PATH}/threads/t1/modify"): refused})
+    caplog.set_level(logging.INFO, logger="gmail_mcp")
 
-        assert package.level == logging.INFO
-        assert len(package.handlers) == 1
-    finally:
-        package.setLevel(before[0])
-        package.handlers[:] = before[1]
+    with pytest.raises(ToolError):
+        run(
+            build_server(session, manage=True),
+            "label_thread",
+            {"thread_id": "t1", "label_ids": ["Receipts", "Clients"]},
+        )
+
+    assert info_lines(caplog) == ["[work] label_thread failed thread_id=t1 label_ids=2 given"]
+    assert "Receipts" not in caplog.text
+
+
+@pytest.fixture
+def serving_logs():
+    """The loggers as a serve command leaves them, put back afterwards."""
+    package, client = logging.getLogger("gmail_mcp"), logging.getLogger("httpx2")
+    before = (package.level, list(package.handlers), package.propagate, client.level)
+    package.handlers.clear()
+    server.log_calls_to_stderr()
+    server.log_calls_to_stderr()
+    yield package
+    package.setLevel(before[0])
+    package.handlers[:] = before[1]
+    package.propagate = before[2]
+    client.setLevel(before[3])
+
+
+def test_the_serve_commands_let_info_lines_out_once(serving_logs):
+    assert serving_logs.level == logging.INFO
+    # pytest hangs its own capture handlers on the logger too
+    assert [type(h) for h in serving_logs.handlers].count(logging.StreamHandler) == 1
+    assert serving_logs.propagate is False
+
+
+def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, make_session, capsys):
+    session, _ = make_session(
+        {
+            ("GET", f"{API_PATH}/threads"): {},
+            ("POST", f"{API_PATH}/threads/t1/trash"): THREAD,
+        }
+    )
+    mailbox = build_server(session, manage=True)  # the MCP library sets the root logger up
+    serving_logs.handlers[0].setStream(sys.stderr)  # the stream capsys reads
+
+    run(mailbox, "search_threads", {"query": "from:a@example.org subject:Quarterly"})
+    run(mailbox, "trash_thread", {"thread_id": "t1"})
+
+    written = capsys.readouterr().err
+    assert written.count("trash_thread ok") == 1
+    assert "Quarterly" not in written
+    assert "example.org" not in written
