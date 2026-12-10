@@ -19,8 +19,14 @@ What held up (probed with the repo's `.venv` python, Python 3.15 stdlib):
   the raw and the decoded form. Encoded words that decode to CR/LF, NUL, U+2028 or a lone
   surrogate give "". Two addresses, a group of two, a trailing second angle-addr, an unquoted
   comma and a wrong address give "". It never raised for a `str`.
-- `session.name` is used only as `from_name` (three call sites in gmail.py); it reaches no
-  tool result, so a hostile name is not text Claude reads.
+- Until 6315eeb `session.name` was used only as `from_name`. Since 6315eeb (reviewed
+  2026-12-11) `gmail._from_shown` puts it in the `from` of create_draft, update_draft and
+  `_sent`, so the name is now text Claude reads; `usable_sender_name` is the only filter
+  (format characters such as U+200B pass).
+- `_from_shown` at 6315eeb used `email.utils.formataddr`: same text as the From header for
+  ASCII names (quotes, commas, backslash, angle brackets), but an RFC 2047 encoded word
+  (`=?utf-8?b?...?=`) for any non-ASCII name, where `str(Address(name, addr_spec=...))`
+  gives the readable form. Its tests had ASCII names only. Check whether this was fixed.
 
 Open at 8207bdc (see whether later commits closed them):
 - `own_name` gives "" for a folded From: `header_factory` raises ValueError on CR or LF and

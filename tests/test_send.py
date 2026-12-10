@@ -905,7 +905,7 @@ def test_mail_goes_out_under_the_owners_name_when_one_is_set(make_session, tool)
 
     message, _ = sent_message(fake)
     assert str(message["From"]) == "Ada Example <me@example.com>"
-    assert result["from"] == "me@example.com"
+    assert result["from"] == "Ada Example <me@example.com>"
 
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x01 not really a png \xff"
