@@ -13,6 +13,9 @@ mailboxes without handing their Google tokens to anyone but Google. The main use
 claude.ai, its mobile app and cloud scheduled tasks, through a server on Google Cloud Run.
 Claude Code on a Mac can use the same mailboxes through a local server.
 
+**Status:** experimental, maintained by one person. Issues are welcome, with no promised
+response time.
+
 ## What it can do
 
 Each mailbox's server has nine tools, which read and draft:
