@@ -110,18 +110,23 @@ names that project for both mailboxes.
    `deploy` printed.
 3. Under the advanced settings, send the bearer token `deploy` printed as **Authorization:
    Bearer**. Changing it later means removing the connector and adding it again.
-4. On the connector's page, under **Tool permissions**, set the seven read tools to **Always
-   allow** and `create_draft` to **Needs approval**.
+4. On the connector's page, under **Permissions**, set the seven read tools to **Always
+   allow** and `create_draft` to **Always ask**.
 5. If the built-in Gmail connector is connected, block its tools that send: `send_message`,
    `reply` and `forward`. A message this server returns could otherwise steer a chat into
    sending mail through it.
 
 Then clear the terminal, so the token isn't left in its scrollback.
 
-Three cases call tools without asking you, even a tool set to **Needs approval**: a chat in
-auto mode, Research mode, and cloud scheduled tasks, which run unattended. A draft created there
-still can't send itself, but you won't see it before it's made. Switch a chat to manual mode
-before asking it to draft.
+claude.ai offers four settings for each tool (seen 2026-12-10): **Always allow**, **Needs
+approval**, **Always ask** and **Blocked**. **Needs approval** asks before each use except in
+a chat in auto mode, where a tool is called unasked unless an automated check flags it as
+risky. **Always ask** asks in auto mode too, so use it for any tool that writes.
+
+Research mode and cloud scheduled tasks, which run unattended, have also called tools set to
+**Needs approval** without asking. Whether **Always ask** stops them hasn't been tried here,
+so don't rely on it there. A draft created that way still can't send itself, but you won't
+see it before it's made.
 
 ## Updating the server
 
@@ -173,10 +178,10 @@ A service deployed before these tools existed needs the new code as well: run `r
 again, as under [Updating the server](#updating-the-server). Add `--manage` to the first
 `remote link` to opt a new mailbox in from the start.
 
-Then, in claude.ai, open the connector's page and set every new tool under **Tool
-permissions** to **Needs approval**. If the tools don't appear, remove the connector and add
-it again. That needs the bearer token, which `deploy` showed only once:
-[rotate it](#rotating-the-bearer-token) to get a new one.
+Then, in claude.ai, open the connector's page and set every new tool under **Permissions**
+to **Always ask**: see [step 2](#2-add-the-connector-in-claudeai) for why not **Needs
+approval**. The new tools appear there without removing and adding the connector again (seen
+2026-12-10).
 
 To opt out, run the same command without `--manage`. The server then starts with the eight
 read and draft tools. Every later `--relink` needs `--manage` again to keep the tools: a

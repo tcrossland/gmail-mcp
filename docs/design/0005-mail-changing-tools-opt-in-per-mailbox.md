@@ -58,6 +58,9 @@ This amends ADR 0001's tool set and scopes for a mailbox that opts in.
   refused, not stripped.
 - A mailbox linked for Claude Code and also deployed shares one token, so it is opted in for
   both or neither.
+- claude.ai's **Always ask** setting asks before a tool runs even in auto mode, where **Needs
+  approval** doesn't (seen 2026-12-10). The docs recommend it for every tool that writes.
+  Whether it holds in Research mode and scheduled tasks is untested.
 - Trash and Spam keep mail for 30 days, and a label change can be reversed. A deleted draft
   or label can't be brought back, and a deleted label's messages lose it for good.
 - A stolen refresh token for an opted-in mailbox can also trash and relabel mail. It could

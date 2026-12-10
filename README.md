@@ -59,7 +59,7 @@ turns them on without the sign-in. `list_accounts` reports `can_change_mail`.
 
 Opting a mailbox in has a cost. Mail is text other people wrote, and a message can try to
 steer Claude into archiving or trashing other mail, deleting a label, or rewriting a draft you
-wrote before you send it. Set these tools to need approval, and leave a mailbox out if you
+wrote before you send it. Set these tools to **Always ask**, and leave a mailbox out if you
 use it from chats that skip approval. To opt in or out, see
 [Letting a mailbox change mail](docs/remote.md#letting-a-mailbox-change-mail). The reasoning
 is in [ADR 0005](docs/design/0005-mail-changing-tools-opt-in-per-mailbox.md).
@@ -82,12 +82,12 @@ On claude.ai:
 - **A bearer token guards the public endpoint.** The server stores only its SHA-256. Anthropic
   holds the token as part of the connector's settings, which makes it the one hosted service
   with access to the mail, and it can call the server's tools only, not the Gmail API.
-- **claude.ai's per-tool permissions are the controls.** Set the read tools to always allow,
-  `create_draft` and any tool that changes mail to need approval, and block the send tools of
-  any other mail connector. Three cases call tools without asking, those included: a chat in
-  auto mode, Research mode, and cloud scheduled tasks. A draft made there still can't send
-  itself, but you won't see it first. Switch a chat to manual mode before asking it to draft
-  or to change mail.
+- **claude.ai's per-tool permissions are the controls.** Set the read tools to **Always
+  allow**, `create_draft` and any tool that changes mail to **Always ask**, and block the send
+  tools of any other mail connector. **Needs approval** is weaker: a chat in auto mode can
+  call such a tool without asking. Research mode and cloud scheduled tasks may call tools
+  unasked too. A draft made there still can't send itself, but you won't see it first.
+  [The connector's settings](docs/remote.md#2-add-the-connector-in-claudeai) have the detail.
 
 In Claude Code:
 

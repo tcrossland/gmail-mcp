@@ -66,10 +66,10 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
       refresh.
 - [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
       test draft.
-- [ ] The other mailbox still lists eight tools (redeployed; to confirm in claude.ai).
+- [x] The other mailbox still lists eight tools (redeployed; to confirm in claude.ai).
 - [ ] Update a reply draft (changing its subject) and a draft that isn't a reply.
 - [ ] Try `label_message` with `trash` in lower case: the server refuses it.
-- [ ] Whether claude.ai shows the new tools without removing and re-adding the connector.
+- [x] Whether claude.ai shows the new tools without removing and re-adding the connector.
 - [ ] Mark a test message as spam and back: it behaves as Gmail's own button does.
 - [ ] `update_draft` on a draft written in Gmail with formatting, and on one with an
       attachment: the first loses only formatting, the second is refused.
@@ -129,6 +129,11 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   that can't start leaves no descriptor open. Progress is also relayed as it arrives, not a
   line at a time. Checks on that tree (this commit): `uv sync --locked` ok; `uv run pytest`
   285 passed; ruff check and format clean.
+- 2026-12-10, Stage 6 — in claude.ai the opted-in mailbox reported `can_change_mail: true`
+  and offered the eight tools plus the seventeen; the other reported `false` and the eight.
+  The new tools appeared on the connector's page without re-adding it. That page also showed
+  an **Always ask** setting that asks even in auto mode, so the docs now recommend it over
+  **Needs approval** for every tool that writes.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
