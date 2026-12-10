@@ -410,8 +410,9 @@ scheduled tasks, which cannot see a local stdio server.
 - 2026-12-10 — CI added outside the plan's stages: `.github/workflows/ci.yml` runs the
   Definition of Done commands on pull requests and pushes to `main`, with `actions/checkout`
   v7.0.1 and `astral-sh/setup-uv` v10.4.2 (both MIT, from each repo's LICENSE) pinned by
-  commit, uv's archive by SHA-256 and the runner as `ubuntu-24.04`. On the tree of `0b87c08`: `uv sync --locked` ok;
-  `uv run pytest` 138 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+  commit, uv's archive by SHA-256 and the runner as `ubuntu-24.04`. On the tree of `0b87c08`:
+  `uv sync --locked` ok; `uv run pytest` 138 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
   The workflow itself is unrun until pushed.
 
 ## Decisions
