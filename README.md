@@ -33,7 +33,8 @@ Each result that names a thread or a draft has a `view_url` that opens it in Gma
 
 When Gmail refuses a request as one too many (HTTP 429), the server waits and tries again,
 up to twice. It does the same for a read that meets a server error at Google. A request that
-sends or changes mail is not repeated after a server error, since it may have gone through.
+changes mail is not repeated after a server error, since it may have gone through, and a
+request that sends mail is never repeated.
 
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or

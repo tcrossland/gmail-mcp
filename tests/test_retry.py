@@ -1,4 +1,7 @@
-"""Trying a Gmail request again: on 429 for any method, on a server error only for a GET."""
+"""Trying a Gmail request again: on 429 unless it sends, on a server error only for a GET."""
+
+import pathlib
+import re
 
 import httpx2
 import pytest
@@ -59,10 +62,30 @@ def test_a_post_answered_with_a_server_error_is_not_tried_again(make_session, st
 
 
 def test_a_post_refused_as_too_many_is_tried_again(make_session):
-    session, fake = make_session({SEND: answers(error(429), {"id": "m1"})})
+    drafts = ("POST", f"{API_PATH}/drafts")
+    session, fake = make_session({drafts: answers(error(429), {"id": "d1"})})
 
-    assert session.request("POST", "/messages/send", json={"raw": "x"}) == {"id": "m1"}
-    assert calls(fake, "POST", "/messages/send") == 2
+    assert session.request("POST", "/drafts", json={"message": {}}) == {"id": "d1"}
+    assert calls(fake, "POST", "/drafts") == 2
+
+
+@pytest.mark.parametrize("path", ["/messages/send", "/drafts/send"])
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_send_is_never_tried_again(make_session, path, status):
+    session, fake = make_session({("POST", API_PATH + path): answers(error(status), {"id": "m1"})})
+
+    with pytest.raises(gmail.GmailError, match=f"reason {status}"):
+        session.request("POST", path, json={})
+
+    assert calls(fake, "POST", path) == 1
+    assert fake.waits == []
+
+
+def test_every_request_that_sends_is_one_never_tried_again():
+    source = pathlib.Path(gmail.__file__).read_text()
+    sends = set(re.findall(r'session\.request\(\s*"POST",\s*"([^"]*send[^"]*)"', source))
+
+    assert sends == gmail.SEND_PATHS
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404])

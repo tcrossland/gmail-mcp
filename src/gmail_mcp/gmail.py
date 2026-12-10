@@ -67,13 +67,14 @@ TEXT_TYPES = frozenset({"application/json", "application/xml"})
 THREADS, MESSAGES = "threads", "messages"
 
 
-# A request Gmail refuses as too many (429) wasn't acted on, so any method is tried again. A
-# server error (5xx) is tried again only for a GET: a send that failed that way may have gone,
-# and a second try could send twice.
+# A request Gmail refuses as too many (429) is tried again, unless it sends: nothing from
+# Google says a refused send never went, and mail can't be recalled. A server error (5xx) is
+# tried again only for a GET: a change that failed that way may have been made.
 RETRY_WAITS = (1.0, 2.0)  # seconds before the second and third tries
 MAX_RETRY_AFTER = 8.0  # the longest wait Google's Retry-After header can ask for
 TOO_MANY = 429
 SERVER_ERRORS = frozenset({500, 502, 503, 504})
+SEND_PATHS = frozenset({"/messages/send", "/drafts/send"})  # never tried again
 
 
 class GmailError(Exception):
@@ -133,7 +134,9 @@ class Session:
             headers = {"Authorization": f"Bearer {self.access_token()}"}
             response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
             status = response.status_code
-            again = status == TOO_MANY or (method == "GET" and status in SERVER_ERRORS)
+            again = (status == TOO_MANY and path not in SEND_PATHS) or (
+                method == "GET" and status in SERVER_ERRORS
+            )
             if not again or tries_made > len(RETRY_WAITS):
                 break
             self.sleep(_retry_wait(response, tries_made))

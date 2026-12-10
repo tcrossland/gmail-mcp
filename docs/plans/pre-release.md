@@ -91,5 +91,6 @@ and when to sign in again.
 - 2026-12-10, checks on `26db192`: `uv sync --locked` clean; `uv run pytest` 699 passed; `uv run ruff check .` and `uv run ruff format --check .` clean; `uv run ty check src` clean.
 - 2026-12-10, review: no Critical findings. Three Warnings in the logging fixed in `387b48d`; a re-run on that commit found its tests couldn't fail, fixed in the commit after it and checked by removing each fix in turn.
 - 2026-12-10, checks after the review fixes: `uv run pytest` 701 passed; `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check src` clean.
+- 2026-12-10, after review — the two requests that send mail are never retried, on 429 included: nothing from Google confirms a refused send wasn't acted on. Decided by the owner; replaces "429 is retried for any method".
 
 ## Corrections
