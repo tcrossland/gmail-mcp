@@ -21,8 +21,8 @@ Each instance has nine tools:
 |---|---|
 | `list_accounts` | Names the mailbox and its address. |
 | `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. |
-| `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. |
-| `get_message` | Reads one message. |
+| `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
+| `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |
 | `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |

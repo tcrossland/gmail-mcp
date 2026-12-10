@@ -23,6 +23,8 @@ from . import mime, oauth
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 SUMMARY_HEADERS = ("From", "Reply-To", "To", "Cc", "Subject", "Date")
+# What a read asks Gmail for when it wants those headers and no body.
+HEADERS_ONLY = {"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)}
 MAX_RESULTS_CAP = 50
 # A thread's bodies together. Past this, older messages come back cut short or empty, each
 # marked truncated; `get_message` still reads one of them up to its own limit.
@@ -189,11 +191,10 @@ def thread_messages(messages: list[dict], budget: int = MAX_THREAD_CHARS) -> lis
 
 def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
     """The metadata of each path, in order, a few requests at a time."""
-    params = {"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)}
     if not paths:
         return []
     with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-        return list(pool.map(lambda path: session.request("GET", path, params=params), paths))
+        return list(pool.map(lambda path: session.request("GET", path, params=HEADERS_ONLY), paths))
 
 
 def get_profile(session: Session) -> dict:
@@ -259,18 +260,35 @@ def search_threads(
     return Page(results, _next(listing))
 
 
-def get_thread(session: Session, thread_id: str) -> dict:
-    thread = session.request("GET", f"/threads/{_id(thread_id)}", params={"format": "full"})
+def _form(value: str, allowed: Sequence[str]) -> str:
+    if value not in allowed:
+        raise GmailError(f"format is one of {', '.join(allowed)}")
+    return value
+
+
+def get_thread(session: Session, thread_id: str, form: str = "text") -> dict:
+    """Every message of a thread: with its text, or as "headers", which fetches no body."""
+    bare = _form(form, ("text", "headers")) == "headers"
+    params = HEADERS_ONLY if bare else {"format": "full"}
+    thread = session.request("GET", f"/threads/{_id(thread_id)}", params=params)
+    messages = thread.get("messages", [])
     return {
         "thread_id": thread.get("id"),
-        "messages": thread_messages(thread.get("messages", [])),
+        "messages": [message_summary(m) for m in messages] if bare else thread_messages(messages),
     }
 
 
-def get_message(session: Session, message_id: str) -> dict:
-    return message_full(
-        session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
-    )
+def get_message(session: Session, message_id: str, form: str = "text") -> dict:
+    """One message: with its text, with its "html" as it came, or as "headers", which
+    fetches no body."""
+    form = _form(form, ("text", "html", "headers"))
+    path = f"/messages/{_id(message_id)}"
+    if form == "headers":
+        return message_summary(session.request("GET", path, params=HEADERS_ONLY))
+    message = session.request("GET", path, params={"format": "full"})
+    if form == "html":
+        return {**message_summary(message), "body": mime.body_html(message.get("payload", {}))}
+    return message_full(message)
 
 
 @dataclass(frozen=True)

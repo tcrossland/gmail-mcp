@@ -15,6 +15,9 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 
 MAX_BODY_CHARS = 20_000
+# The most HTML of one message a read returns. Markup runs several times the length of the
+# text it shows.
+MAX_HTML_CHARS = 100_000
 # Characters a header value must not contain: everything str.splitlines() breaks on, and NUL.
 FORBIDDEN_IN_HEADERS = frozenset("\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029\x00")
 
@@ -517,7 +520,12 @@ def body_text(payload: dict, limit: int = MAX_BODY_CHARS) -> dict:
         _decode_part(p) for p in parts if p.get("mimeType") == "text/html" and not p.get("filename")
     ]
     text = "\n".join(t for t in plain if t) or html_to_text("\n".join(markup))
-    attachments = [
+    truncated = len(text) > limit
+    return {"text": text[:limit], "truncated": truncated, "attachments": _listed(parts)}
+
+
+def _listed(parts: list[dict]) -> list[dict]:
+    return [
         {
             "part_id": p.get("partId"),
             "filename": p["filename"],
@@ -527,5 +535,22 @@ def body_text(payload: dict, limit: int = MAX_BODY_CHARS) -> dict:
         for p in parts
         if p.get("filename")
     ]
-    truncated = len(text) > limit
-    return {"text": text[:limit], "truncated": truncated, "attachments": attachments}
+
+
+def body_html(payload: dict, limit: int = MAX_HTML_CHARS) -> dict:
+    """The HTML version of a body as it came, and the attachments as `body_text` lists them.
+
+    A message with no HTML version comes back as `body_text` gives it, with an empty `html`
+    beside the text.
+    """
+    parts = list(_walk(payload))
+    markup = "\n".join(
+        _decode_part(p) for p in parts if p.get("mimeType") == "text/html" and not p.get("filename")
+    )
+    if not markup:
+        return {"html": "", **body_text(payload)}
+    return {
+        "html": markup[:limit],
+        "truncated": len(markup) > limit,
+        "attachments": _listed(parts),
+    }

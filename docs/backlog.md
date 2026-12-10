@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Read a message as headers only, or with its HTML — feat — value: M, effort: L — every read returns plain text, cut at 20,000 characters a message; a headers-only read makes a long thread cheap to scan
 
 ## Later / maybe
 - Attach a new file to outgoing mail and drafts — feat — value: M, effort: M — needs a test of how claude.ai hands a file to a custom connector
