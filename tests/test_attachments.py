@@ -131,6 +131,13 @@ def test_a_text_attachment_comes_back_as_text(make_session):
     assert not [p for p in fake.paths() if "/attachments/" in p]
 
 
+def test_accents_in_the_answer_are_written_as_themselves_not_as_escapes(make_session):
+    session, _ = make_session(ROUTES)
+    (about,) = download(session, "2")
+    assert "café" in about.text
+    assert "\\u" not in about.text
+
+
 def test_a_text_attachment_is_read_in_its_own_charset(make_session):
     session, _ = make_session(ROUTES)
     (about,) = download(session, "6")

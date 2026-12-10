@@ -236,7 +236,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         described = labelled({"attachment": found.about})
         if found.data is None:
             described |= {"text": found.text, "truncated": found.truncated}
-            return [TextContent(type="text", text=json.dumps(described))]
+            return [TextContent(type="text", text=json.dumps(described, ensure_ascii=False))]
         encoded = base64.b64encode(found.data).decode("ascii")
         kind = found.about["mime_type"]
         if kind in IMAGE_TYPES:
@@ -247,7 +247,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
                 type="resource",
                 resource=BlobResourceContents(uri=uri, mime_type=kind, blob=encoded),
             )
-        return [TextContent(type="text", text=json.dumps(described)), file]
+        return [TextContent(type="text", text=json.dumps(described, ensure_ascii=False)), file]
 
     if manage:
         _add_manage_tools(server, labelled, call)

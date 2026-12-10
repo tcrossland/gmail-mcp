@@ -64,7 +64,7 @@ opted in still has no tool that sends. Decision: ADR 0006
       `can_send: true`, which shows Google lists `gmail.send` beside `gmail.compose`.
 - [x] Send, reply, reply to all and forward a message with an attachment, to the owner's
       other address. Send a draft that already exists.
-- [ ] Download an attachment in claude.ai, of a text type, an image and a PDF.
+- [x] Download an attachment in claude.ai, of a text type, an image and a PDF.
 - [x] The other mailbox has no tool that sends.
 - [x] A forward stays in its thread though its subject changes and it has no References.
 - [x] Reply to a message with a Reply-To: refused until `to` is given.
@@ -156,6 +156,12 @@ Written before the code they cover, and seen failing.
   - Mail the server sends shows the bare address as its sender, with no display name.
   Still to do: a text file and a PDF download, a forward of Apple Mail's layout, Research
   mode and a scheduled task, and opting out.
+- 2026-12-10, Stage 7 — `download_attachment` returned an 11-byte text file as its text,
+  accents intact, and a 15,664-byte PDF as a file that claude.ai saved and the chat then
+  opened and read. The chat saw accented file names written two ways. The likely cause, not
+  confirmed, is that the download's description escaped them where the listing didn't; the
+  description now writes them plainly.
+  The deployed services get that with their next deploy.
 
 ## Decisions
 
