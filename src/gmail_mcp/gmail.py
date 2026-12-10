@@ -32,6 +32,8 @@ FETCH_WORKERS = 8
 # Gmail message, thread and draft ids: letters, digits, hyphen, underscore. Checked before an id
 # goes into a URL path, so an argument can't walk the path to another endpoint or user.
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# A page token goes back to Gmail as a query parameter, as it came: visible ASCII, no spaces.
+PAGE_TOKEN = re.compile(r"[!-~]{1,2048}")
 # Gmail's limit on label ids in one modify request.
 MAX_LABELS_PER_CHANGE = 100
 # Gmail's limit on a label's name.
@@ -128,6 +130,30 @@ def _cap(n: int) -> int:
     return max(1, min(n, MAX_RESULTS_CAP))
 
 
+@dataclass(frozen=True)
+class Page:
+    """One page of a listing, and the token that asks Gmail for the page after it."""
+
+    items: list[dict]
+    next_page_token: str = ""  # empty on the last page
+
+
+def _page(token: str | None) -> dict:
+    """The query parameter for a page token Gmail handed back earlier; none for a first page.
+
+    Gmail doesn't say what a token looks like, so this only refuses what can't be one."""
+    if token is None:
+        return {}
+    if not isinstance(token, str) or not PAGE_TOKEN.fullmatch(token):
+        raise GmailError("not a page token: use next_page_token from the page before")
+    return {"pageToken": token}
+
+
+def _next(listing: dict) -> str:
+    token = listing.get("nextPageToken")
+    return token if isinstance(token, str) else ""
+
+
 def message_summary(message: dict) -> dict:
     headers = mime.headers_of(message.get("payload", {}))
     return {
@@ -214,9 +240,13 @@ def sent_sender_name(session: Session) -> str:
     return ""
 
 
-def search_threads(session: Session, query: str, max_results: int) -> list[dict]:
+def search_threads(
+    session: Session, query: str, max_results: int, page_token: str | None = None
+) -> Page:
     listing = session.request(
-        "GET", "/threads", params={"q": query, "maxResults": _cap(max_results)}
+        "GET",
+        "/threads",
+        params={"q": query, "maxResults": _cap(max_results)} | _page(page_token),
     )
     ids = [_id(item["id"]) for item in listing.get("threads", [])]
     results = []
@@ -225,7 +255,7 @@ def search_threads(session: Session, query: str, max_results: int) -> list[dict]
         messages = thread.get("messages", [])
         latest = message_summary(messages[-1]) if messages else {}
         results.append({"thread_id": thread_id, "message_count": len(messages), "latest": latest})
-    return results
+    return Page(results, _next(listing))
 
 
 def get_thread(session: Session, thread_id: str) -> dict:
@@ -391,14 +421,18 @@ def create_draft(
     }
 
 
-def list_drafts(session: Session, max_results: int) -> list[dict]:
-    listing = session.request("GET", "/drafts", params={"maxResults": _cap(max_results)})
+def list_drafts(
+    session: Session, max_results: int, query: str = "", page_token: str | None = None
+) -> Page:
+    params = {"maxResults": _cap(max_results)} | ({"q": query} if query else {})
+    listing = session.request("GET", "/drafts", params=params | _page(page_token))
     ids = [_id(item["id"]) for item in listing.get("drafts", [])]
     drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids])
-    return [
+    items = [
         {"draft_id": draft_id, **message_summary(draft.get("message", {}))}
         for draft_id, draft in zip(ids, drafts, strict=True)
     ]
+    return Page(items, _next(listing))
 
 
 def get_draft(session: Session, draft_id: str) -> dict:

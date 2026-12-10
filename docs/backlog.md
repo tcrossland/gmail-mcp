@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Page through search results and drafts — feat — value: H, effort: L — `search_threads` and `list_drafts` stop at 50 with no way to continue, and `list_drafts` takes no query; the built-in Gmail connector pages both
 - Keep the original's formatting in a forward — feat — value: M, effort: M — a forward shows the original as plain text, so bold, links and inline pictures are lost
 - Quote the original in a reply — feat — value: M, effort: M — `reply` and a reply draft carry only the new text, so a recipient loses the context; shares the work of showing the original as HTML with the forward item above
 - Read a message as headers only, or with its HTML — feat — value: M, effort: L — every read returns plain text, cut at 20,000 characters a message; a headers-only read makes a long thread cheap to scan

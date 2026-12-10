@@ -71,7 +71,7 @@ def test_search_returns_latest_message_headers_per_thread(make_session):
         }
     )
 
-    results = gmail.search_threads(session, "from:a", 500)
+    results = gmail.search_threads(session, "from:a", 500).items
 
     assert results == [
         {
@@ -236,7 +236,7 @@ def test_search_results_keep_the_listing_order_when_fetched_together(make_sessio
         routes[("GET", f"{API_PATH}/threads/{i}")] = {"messages": [{"id": f"m-{i}"}]}
     session, fake = make_session(routes)
 
-    results = gmail.search_threads(session, "x", 20)
+    results = gmail.search_threads(session, "x", 20).items
 
     assert [r["thread_id"] for r in results] == ids
     assert [r["latest"]["message_id"] for r in results] == [f"m-{i}" for i in ids]
@@ -392,3 +392,57 @@ def test_a_sent_message_that_cannot_be_read_is_passed_over(make_session):
     )
     session, _ = make_session(routes)
     assert gmail.sent_sender_name(session) == "Ada Example"
+
+
+def test_a_search_hands_back_the_token_for_its_next_page(make_session):
+    session, fake = make_session(
+        {("GET", f"{API_PATH}/threads"): {"threads": [], "nextPageToken": "tok-2"}}
+    )
+
+    page = gmail.search_threads(session, "x", 10)
+
+    assert page.next_page_token == "tok-2"
+    assert "pageToken" not in dict(fake.requests[-1].url.params), "the first page sends none"
+
+
+def test_a_search_continues_from_a_page_token(make_session):
+    session, fake = make_session({("GET", f"{API_PATH}/threads"): {"threads": []}})
+
+    page = gmail.search_threads(session, "x", 10, "tok-2")
+
+    assert dict(fake.requests[-1].url.params) == {
+        "q": "x",
+        "maxResults": "10",
+        "pageToken": "tok-2",
+    }
+    assert page.next_page_token == "", "the last page has no token"
+
+
+def test_drafts_take_a_query_and_page_like_a_search(make_session):
+    session, fake = make_session(
+        {("GET", f"{API_PATH}/drafts"): {"drafts": [], "nextPageToken": "d-2"}}
+    )
+
+    first = gmail.list_drafts(session, 5)
+    assert dict(fake.requests[-1].url.params) == {"maxResults": "5"}, "no query, no token"
+
+    page = gmail.list_drafts(session, 5, "subject:x", "d-1")
+
+    assert dict(fake.requests[-1].url.params) == {
+        "maxResults": "5",
+        "q": "subject:x",
+        "pageToken": "d-1",
+    }
+    assert first.next_page_token == page.next_page_token == "d-2"
+
+
+@pytest.mark.parametrize("token", ["", " ", "a b", "tok\n", "x" * 3000, 7, ["t"]])
+def test_a_page_token_that_cannot_be_one_is_refused_before_any_request(make_session, token):
+    session, fake = make_session({})
+
+    with pytest.raises(gmail.GmailError, match="page token"):
+        gmail.search_threads(session, "x", 10, token)
+    with pytest.raises(gmail.GmailError, match="page token"):
+        gmail.list_drafts(session, 10, "", token)
+
+    assert not [p for p in fake.paths() if API_PATH in p]

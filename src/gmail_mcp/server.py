@@ -192,11 +192,18 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         }
         return labelled({"accounts": [account]})
 
+    def page(found: gmail.Page, name: str) -> dict:
+        more = {"next_page_token": found.next_page_token} if found.next_page_token else {}
+        return {name: found.items} | more
+
     @server.tool(annotations=READ)
-    def search_threads(query: str, max_results: int = 10) -> dict:
+    def search_threads(query: str, max_results: int = 10, page_token: str | None = None) -> dict:
         """Search this mailbox with Gmail search syntax (e.g. 'from:x newer_than:7d').
-        Returns threads, newest first, each with its latest message's headers and snippet."""
-        return labelled({"query": query, "threads": call(gmail.search_threads, query, max_results)})
+        Returns threads, newest first, each with its latest message's headers and snippet.
+        max_results is at most 50. When there are more, the result has next_page_token: call
+        again with the same query and that as page_token."""
+        found = call(gmail.search_threads, query, max_results, page_token or None)
+        return labelled({"query": query} | page(found, "threads"))
 
     @server.tool(annotations=READ)
     def get_thread(thread_id: str) -> dict:
@@ -245,9 +252,12 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         )
 
     @server.tool(annotations=READ)
-    def list_drafts(max_results: int = 10) -> dict:
-        """Drafts in this mailbox, newest first, with headers and snippet."""
-        return labelled({"drafts": call(gmail.list_drafts, max_results)})
+    def list_drafts(max_results: int = 10, query: str = "", page_token: str | None = None) -> dict:
+        """Drafts in this mailbox, newest first, with headers and snippet. query narrows them
+        with Gmail search syntax. max_results is at most 50. When there are more, the result
+        has next_page_token: call again with the same query and that as page_token."""
+        found = call(gmail.list_drafts, max_results, query, page_token or None)
+        return labelled(({"query": query} if query else {}) | page(found, "drafts"))
 
     @server.tool(annotations=READ)
     def get_draft(draft_id: str) -> dict:

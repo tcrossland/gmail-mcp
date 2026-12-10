@@ -514,3 +514,42 @@ def test_both_reads_refused_leaves_the_address_alone(make_session, caplog):
     session, _ = make_session({SEND_AS: refused, ("GET", "/gmail/v1/users/me/messages"): refused})
     assert server.named(session).name == ""
     assert caplog.text.count("couldn't read the sender's name from") == 2
+
+
+def test_a_search_result_says_how_to_get_the_next_page(make_session):
+    session, fake = make_session(
+        {("GET", f"{API_PATH}/threads"): {"threads": [], "nextPageToken": "tok-2"}}
+    )
+    mcp_server = server.build_server(session)
+
+    result = call(mcp_server, "search_threads", {"query": "x", "page_token": "tok-1"})
+
+    assert result["next_page_token"] == "tok-2"
+    assert dict(fake.requests[-1].url.params)["pageToken"] == "tok-1"
+
+
+def test_the_last_page_of_a_listing_names_no_next_page(make_session):
+    session, _ = make_session(
+        {
+            ("GET", f"{API_PATH}/threads"): {"threads": []},
+            ("GET", f"{API_PATH}/drafts"): {"drafts": []},
+        }
+    )
+    mcp_server = server.build_server(session)
+
+    assert "next_page_token" not in call(mcp_server, "search_threads", {"query": "x"})
+    assert "next_page_token" not in call(mcp_server, "list_drafts", {})
+
+
+def test_list_drafts_passes_its_query_and_page_token(make_session):
+    session, fake = make_session(
+        {("GET", f"{API_PATH}/drafts"): {"drafts": [], "nextPageToken": "d-2"}}
+    )
+    mcp_server = server.build_server(session)
+
+    result = call(mcp_server, "list_drafts", {"query": "subject:x", "page_token": "d-1"})
+
+    assert result["next_page_token"] == "d-2"
+    assert result["query"] == "subject:x"
+    params = dict(fake.requests[-1].url.params)
+    assert (params["q"], params["pageToken"]) == ("subject:x", "d-1")
