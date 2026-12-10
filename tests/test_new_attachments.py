@@ -139,6 +139,13 @@ def test_a_draft_carries_files_whether_or_not_the_mailbox_sends(make_session, se
         ({"content": "aGk=", "part_id": "1", "filename": "a.txt"}, "either content, or message_id"),
         ({"content": "aGk="}, "needs a filename"),
         ({"filename": "a.txt", "content": "not base64!"}, "isn't base64"),
+        ({"filename": "a.txt", "content": "aGk=aGk="}, "isn't base64"),
+        ({"filename": "a.txt", "content": "-_-_"}, "isn't base64"),
+        ({"filename": "a.txt", "content": ""}, "content is empty"),
+        ({"filename": "a.txt", "content": " \n"}, "content is empty"),
+        ({"filename": "   ", "content": "aGk="}, "needs a filename"),
+        ({"filename": "a.txt\u202egnp.exe", "content": "aGk="}, "direction marks"),
+        ({"filename": "a\x01.txt", "content": "aGk="}, "control characters"),
         ({"filename": "a.txt", "content": "sha256:" + "0" * 64 + ":/tmp/a.txt"}, "the file itself"),
         ({"message_id": "m5", "part_id": "9"}, "no attachment with part id 9"),
         ({"message_id": "../m5", "part_id": "1"}, "not a Gmail id"),
@@ -208,3 +215,100 @@ def test_the_content_field_is_marked_as_bytes_in_the_schema(make_session):
         fields = tools[name].input_schema["$defs"]["NewAttachment"]["properties"]
         assert fields["content"]["format"] == "byte"
         assert set(fields) == gmail.ATTACHMENT_KEYS
+
+
+def test_base64_written_over_several_lines_is_read(make_session):
+    wrapped = {"filename": "a.txt", "content": "aGVs\nbG8=\n"}
+
+    message, _, _ = send(make_session, [wrapped])
+
+    assert files_of(message) == [("a.txt", "application/octet-stream", b"hello")]
+
+
+def test_a_field_an_attachment_does_not_have_is_refused(make_session):
+    session, fake = make_session({**ROUTES, **MAILBOX})
+    misspelt = {"filename": "a.pdf", "content": "aGk=", "mimeType": "application/pdf"}
+
+    with pytest.raises(ToolError):
+        call(
+            server.build_server(session, send=True),
+            "send_message",
+            {"to": "a@example.org", "subject": "Hi", "body": "x", "attachments": [misspelt]},
+        )
+
+    assert sends(fake) == []
+
+
+def test_a_type_is_read_whatever_its_case_and_can_replace_the_mailbox_one(make_session):
+    files = [
+        given(NOTES, mime_type="TEXT/CSV"),
+        {"message_id": "m5", "part_id": "1", "mime_type": "application/x-menu"},
+    ]
+
+    message, _, _ = send(make_session, files)
+
+    assert [kind for _, kind, _ in files_of(message)] == ["text/csv", "application/x-menu"]
+
+
+def test_a_text_file_from_the_mailbox_keeps_its_charset(make_session):
+    part = {
+        "partId": "1",
+        "filename": "notes.txt",
+        "mimeType": "text/plain",
+        "headers": [{"name": "Content-Type", "value": 'text/plain; charset="iso-8859-1"'}],
+        "body": {"size": len(NOTES), "data": base64.urlsafe_b64encode(NOTES).decode()},
+    }
+    routes = {
+        **ROUTES,
+        ("GET", f"{API_PATH}/messages/m6"): {"id": "m6", "payload": {"parts": [part]}},
+    }
+    session, fake = make_session(routes)
+
+    call(
+        server.build_server(session, send=True),
+        "send_message",
+        {
+            "to": "a@example.org",
+            "subject": "Hi",
+            "body": "x",
+            "attachments": [{"message_id": "m6", "part_id": "1"}],
+        },
+    )
+
+    sent = next(sent_message(fake)[0].iter_attachments())
+    assert sent.get_content_charset() == "iso-8859-1"
+    assert sent.get_payload(decode=True) == NOTES
+
+
+def test_a_file_gmail_returns_empty_is_not_attached(make_session):
+    routes = {**ROUTES, **MAILBOX, ("GET", f"{API_PATH}/messages/m5/attachments/a1"): {"size": 5}}
+    session, fake = make_session(routes)
+
+    with pytest.raises(gmail.GmailError, match="returned nothing for menu.pdf"):
+        gmail.send_message(
+            session,
+            ["a@example.org"],
+            "Hi",
+            "x",
+            attachments=[{"message_id": "m5", "part_id": "1"}],
+        )
+
+    assert sends(fake) == []
+
+
+def test_a_message_sent_in_reply_carries_its_files(make_session):
+    session, fake = make_session({**ROUTES, **MAILBOX})
+
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {
+            "to": "a@example.org",
+            "body": "Attached",
+            "reply_to_message_id": "m1",
+            "attachments": [given(NOTES)],
+        },
+    )
+
+    assert [name for name, _, _ in files_of(sent_message(fake)[0])] == ["notes.csv"]
+    assert result["attachments"] == ["notes.csv"]

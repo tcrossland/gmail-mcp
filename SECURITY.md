@@ -44,8 +44,11 @@ in to, to read a token, or to get past the bearer token of a deployed server.
   the attachments. The quoted markup can close the quotation, so text from the original can
   appear outside it in the HTML version; the plain version marks every quoted line.
 - **What an attachment carries.** `send_message` and `reply` can attach any file already in
-  the mailbox to mail going anywhere. Like a forward, the check is your approval of the call,
-  which shows the message and part it names.
+  the mailbox to mail going anywhere. Like a forward, the check is your approval of the call.
+  It shows the ids of the message and the part, not the file's name, and the call can give
+  the file another name: ask for the file to be named before approving.
+- **Your signature.** The signature set in Gmail goes into the HTML version as it is. It is
+  your own markup, so the server doesn't clean it.
 - **Your own Google Cloud project.** A deployed server is as safe as the project it runs in:
   who can read its secrets, deploy to it or see its logs is yours to control.
 

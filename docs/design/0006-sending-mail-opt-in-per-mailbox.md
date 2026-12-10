@@ -40,8 +40,9 @@ A mailbox can opt in to sending. One that hasn't gets no tool that sends.
   original's attachments). Each can carry an HTML body beside the plain text. The From
   address is always the mailbox's own.
 - **Attachment download** is read-only and offered in every mailbox.
-- **Not offered:** attaching a new file to outgoing mail, inline images, Gmail signatures
-  and send-as addresses.
+- **Not offered:** inline images in new mail and send-as addresses. Attaching a new file and
+  Gmail signatures were not offered at first; both were added on 2026-12-10 under the same
+  opt-in, with no new scope. See "Tools that send mail" in the README.
 
 This amends ADR 0001 and ADR 0005, which said no tool sends mail in any mailbox.
 

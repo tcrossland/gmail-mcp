@@ -46,7 +46,7 @@ to 12 MB, and files attached to new mail and drafts.
 ## Stage 1 — Link results to Gmail   [done]
 - [x] `view_url` on every result naming a thread or a draft — files: `gmail.py`, `server.py`
 - Acceptance: tests show the link on reads, searches, drafts and sends, and none inside a
-  thread's messages.
+  thread's messages. A sent draft links to its thread.
 
 ## Stage 2 — Gmail signature   [done]
 - [x] `include_signature` on the five tools — files: `gmail.py`, `mime.py`, `server.py`
@@ -64,11 +64,12 @@ to 12 MB, and files attached to new mail and drafts.
   before anything is sent.
 
 ## Stage 5 — Docs, review and the owner's checks   [current]
-- [ ] README, SECURITY.md, backlog
-- [ ] `minnel:code-reviewer` on the branch diff
-- [ ] Owner, after a redeploy: open a thread link and a draft link; send with
-  `include_signature` from each mailbox; download a file between 5 and 12 MB; attach a file
-  from a chat upload, and one from another message.
+- [x] README, SECURITY.md, backlog
+- [x] `minnel:code-reviewer` on the branch diff
+- [ ] Owner, after a redeploy: open a thread link, a draft link and the link of a thread in
+  Trash; send with `include_signature` from each mailbox; download a file between 5 and
+  12 MB; attach a file from a chat upload, and one from another message; send a reply that
+  quotes a large original and carries files near 10 MB.
 
 ## Deviations and decisions
 - 2026-12-10, Stage 4 — the attachment argument is a pydantic model, so its `content` field
@@ -81,3 +82,12 @@ to 12 MB, and files attached to new mail and drafts.
   `uv run pytest` 579 passed; `uv run ruff check .` all checks passed; `uv run ruff format
   --check .` 57 files already formatted. Each stage's new tests were shown failing with `src`
   reverted: 7 of 7 (links), 10 of 13 (signature), 22 of 22 (attachments).
+- 2026-12-10, Stage 5 — the review of 331a1bc found no Critical and four Warnings, all
+  fixed: a sent draft's result linked to the draft Gmail had just removed; over HTTP the
+  library's 4 MiB request limit refused base64 attachments past about 3 MB, so the limit is
+  now 16 MiB, still checked after the bearer token; three wiring slips would have passed the
+  suite, now covered; and ADR 0006 still listed attachments and signatures as not offered.
+  From its suggestions: a text file from the mailbox keeps its charset, an attachment's name
+  can't hold control characters or direction marks, base64 may hold line breaks, empty
+  content is refused, and an unknown attachment field is refused. Left as they are: cheap
+  refusals that come after a fetch, and no combined limit on files plus a quoted original.

@@ -17,7 +17,7 @@ from mcp.types import (
     TextContent,
     ToolAnnotations,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import gmail, mime, oauth
 
@@ -146,6 +146,8 @@ def named(session: gmail.Session) -> gmail.Session:
 class NewAttachment(BaseModel):
     """A file to attach. Give content and filename; or give message_id and part_id to attach
     a file that is already in this mailbox, which needs no content."""
+
+    model_config = ConfigDict(extra="forbid")
 
     filename: Annotated[
         str | None, Field(description="The file's name, as recipients will see it.")

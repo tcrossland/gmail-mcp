@@ -189,3 +189,57 @@ def test_a_signature_that_is_only_a_picture_counts(make_session):
     session, _ = make_session(settings('<img src="https://example.com/logo.png">'))
 
     assert gmail.signature(session)
+
+
+def test_a_message_sent_in_reply_is_signed_and_says_so(make_session):
+    session, fake = make_session({**ROUTES, **settings()})
+
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {
+            "to": "a@example.org",
+            "body": "Yes",
+            "reply_to_message_id": "m1",
+            "include_signature": True,
+        },
+    )
+
+    assert text_of(sent_message(fake)[0]).startswith(f"Yes\n\n{SIGNED_OFF}\n\n{ATTRIBUTION}")
+    assert result["signature_included"] is True
+
+
+def test_a_reply_says_whether_it_was_signed(make_session):
+    session, _ = make_session({**ROUTES, **settings()})
+
+    result = call(
+        server.build_server(session, send=True),
+        "reply",
+        {"message_id": "m1", "body": "Yes", "include_signature": True},
+    )
+
+    assert result["signature_included"] is True
+
+
+def test_a_reply_draft_is_signed_before_the_quote(make_session):
+    session, fake = make_session({**ROUTES, **settings(), ("POST", f"{API_PATH}/drafts"): DRAFT})
+
+    call(
+        server.build_server(session),
+        "create_draft",
+        {
+            "to": "a@example.org",
+            "body": "Yes",
+            "reply_to_message_id": "m1",
+            "include_signature": True,
+        },
+    )
+
+    assert text_of(drafted(fake)).startswith(f"Yes\n\n{SIGNED_OFF}\n\n{ATTRIBUTION}")
+
+
+def test_a_signature_that_is_a_picture_alone_adds_nothing_to_the_text():
+    text, markup = mime.signed("Hi", None, '<img src="https://example.com/l.png">')
+
+    assert text == "Hi"
+    assert markup.startswith("Hi<br>") and "<img" in markup

@@ -80,3 +80,22 @@ def test_an_address_is_escaped_in_a_link():
         linked["view_url"]
         == "https://mail.google.com/mail/?authuser=a%2Bb%26c%23d@example.com#all/1a"
     )
+
+
+def test_a_sent_draft_links_to_its_thread_not_to_the_draft_that_is_gone():
+    sent = {"sent": True, "draft_id": "r-77", "thread_id": "1a2a"}
+
+    assert gmail.linked("me@example.com", sent)["view_url"] == OPEN + "1a2a"
+
+
+def test_a_sent_message_links_to_its_thread(make_session):
+    routes = {("POST", f"{API_PATH}/messages/send"): {"id": "1a2b", "threadId": "1a2a"}}
+    session, _ = make_session(routes)
+
+    result = anyio.run(
+        server.build_server(session, send=True).call_tool,
+        "send_message",
+        {"to": "a@example.org", "subject": "Hi", "body": "Hello"},
+    )
+
+    assert json.loads(result.content[0].text)["view_url"] == OPEN + "1a2a"

@@ -19,6 +19,9 @@ from . import gmail
 from .server import build_server
 
 MCP_PATH = "/mcp"
+# The largest request the server reads, checked after the bearer token. The library's default
+# is 4 MiB, which base64 attachments of 10 MB together don't fit in.
+MAX_REQUEST_BYTES = 16 * 1024 * 1024
 HEALTH_PATH = "/health"  # not /healthz: Cloud Run reserves some paths ending in z
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
@@ -98,5 +101,6 @@ def build_http_app(
             allowed_origins=[f"https://{host}" for host in public_hosts],
         ),
         host=public_hosts[0],
+        max_request_body_size=MAX_REQUEST_BYTES,
     )
     return require_bearer(app, expected_sha256)

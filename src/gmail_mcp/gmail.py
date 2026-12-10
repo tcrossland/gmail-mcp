@@ -174,7 +174,9 @@ def _view_url(address: str, item: dict) -> str:
     if not isinstance(thread_id, str) or not ID.fullmatch(thread_id):
         return ""
     mailbox = f"{GMAIL_WEB}?authuser={urllib.parse.quote(address, safe='@')}"
-    if isinstance(draft_id, str) and ID.fullmatch(draft_id) and HEX.fullmatch(thread_id):
+    # A draft that was sent is gone from Drafts: its result links to the thread.
+    still_a_draft = isinstance(draft_id, str) and ID.fullmatch(draft_id) and not item.get("sent")
+    if still_a_draft and HEX.fullmatch(thread_id):
         return f"{mailbox}#all?compose=thread-f:{int(thread_id, 16)}%2Bmsg-a:{draft_id}"
     return f"{mailbox}#all/{thread_id}"
 
@@ -374,6 +376,8 @@ def _attachment_part(session: Session, message_id: str, part_id: str) -> tuple[d
     data = _decode(encoded)
     if len(data) > MAX_ATTACHMENT_BYTES:
         raise too_large(len(data))
+    if not data and body.get("size"):
+        raise GmailError(f"Gmail returned nothing for {name}: open it in Gmail")
     return part, encoded, data
 
 
@@ -408,24 +412,36 @@ def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
     content, message_id, part_id = spec.get("content"), spec.get("message_id"), spec.get("part_id")
     if (content is None) == (message_id is None) or (content is not None and part_id is not None):
         raise GmailError("give each attachment either content, or message_id and part_id")
+    charset = None
     if content is None:
         part, _, data = _attachment_part(session, message_id, part_id)
         name = spec.get("filename") or part["filename"]
         kind = spec.get("mime_type") or part.get("mimeType") or ""
+        charset = mime.part_charset(part)
     else:
         name, kind = spec.get("filename"), spec.get("mime_type") or ""
         if not isinstance(content, str) or content.startswith("sha256:"):
             raise GmailError("an attachment's content must be the file itself, in base64")
-        try:
-            data = base64.b64decode(content, validate=True)
+        try:  # line breaks and spaces are allowed, as in base64 written out by a tool
+            data = base64.b64decode("".join(content.split()), validate=True)
         except ValueError:
-            raise GmailError("an attachment's content isn't base64") from None
-    if not isinstance(name, str) or not name:
+            raise GmailError(
+                "an attachment's content isn't base64: use the standard alphabet, with padding"
+            ) from None
+        if not data:
+            raise GmailError("an attachment's content is empty")
+    name = name.strip() if isinstance(name, str) else ""
+    if not name:
         raise GmailError("an attachment with content needs a filename")
+    if not mime.usable_file_name(name):
+        raise GmailError(
+            "an attachment's name can't hold control characters or direction marks: give "
+            "another in filename"
+        )
     kind = kind.lower() if isinstance(kind, str) else ""
     if not mime.MIME_TYPE.fullmatch(kind) or kind.startswith(("multipart/", "message/")):
         kind = "application/octet-stream"  # a type that can't be written as one file
-    return mime.Attachment(name, kind, data)
+    return mime.Attachment(name, kind, data, charset if kind.startswith("text/") else None)
 
 
 def _attached(session: Session, specs: Sequence[dict]) -> tuple[mime.Attachment, ...]:

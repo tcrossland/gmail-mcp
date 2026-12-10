@@ -214,3 +214,23 @@ def test_no_public_host_is_refused(make_session):
     session, _ = make_session({}, alias="work")
     with pytest.raises(ValueError):
         remote.build_http_app(session, public_hosts=[], expected_sha256="ab" * 32)
+
+
+def test_a_call_carrying_ten_megabytes_of_base64_is_read(client):
+    test_client, _ = client()
+    padding = "A" * 14_000_000  # 10 MB of file is about 13.4 MB of base64
+    with test_client:
+        response = post(test_client, call_tool("list_accounts", {}) | {"padding": padding})
+
+    assert response.status_code != 413
+
+
+def test_a_request_past_the_limit_is_refused_unread(client):
+    test_client, _ = client()
+    with test_client:
+        response = post(
+            test_client,
+            call_tool("list_accounts", {}) | {"padding": "A" * remote.MAX_REQUEST_BYTES},
+        )
+
+    assert response.status_code == 413

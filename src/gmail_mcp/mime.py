@@ -423,7 +423,8 @@ def signed(body: str, html_body: str | None, signature: str) -> tuple[str, str]:
     """A body with the mailbox's signature after it, as (text, HTML). The signature is HTML,
     as Gmail's settings hold it; the text version sets it off with the usual "-- " line."""
     said = body or html_to_text(html_body or "")
-    text = (f"{said}\n\n" if said else "") + "-- \n" + html_to_text(signature)
+    words = html_to_text(signature)  # none when the signature is a picture alone
+    text = (f"{said}\n\n" if said else "") + f"-- \n{words}" if words else said
     shown = html_body or text_as_html(body)
     markup = (f"{shown}<br>" if shown else "") + f'<div class="gmail_signature">{signature}</div>'
     return text, markup
@@ -439,6 +440,24 @@ def headers_of(payload: dict) -> dict[str, str]:
     for header in payload.get("headers", []):
         result.setdefault(header["name"].lower(), header["value"])
     return result
+
+
+def part_charset(part: dict) -> str | None:
+    """The charset a part's Content-Type names, when it is one a header can carry."""
+    content_type = headers_of(part).get("content-type", "")
+    for param in content_type.split(";")[1:]:
+        key, _, value = param.strip().partition("=")
+        if key.lower() == "charset" and CHARSET.fullmatch(value.strip('"')):
+            return value.strip('"')
+    return None
+
+
+def usable_file_name(name: str) -> bool:
+    """Whether a file's name is safe to show a recipient: no control character, and no mark
+    that reorders the text so that one extension reads as another."""
+    return not any(
+        unicodedata.category(char) in UNUSABLE_IN_A_NAME or char in DIRECTION_MARKS for char in name
+    )
 
 
 def _decode_part(part: dict) -> str:
