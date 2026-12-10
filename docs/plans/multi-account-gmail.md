@@ -387,6 +387,15 @@ scheduled tasks, which cannot see a local stdio server.
   and the owner's deploy created a budget with it). On the uncommitted tree on `530af3f`:
   `uv sync --locked` ok; `uv run pytest` 115 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
+- 2026-12-10, Stage 2 — Re-review of the fixes (Sonnet), committed as `a8f5e71`: no Critical,
+  the seven fixes hold. Its two new Warnings are fixed on the uncommitted tree on `a8f5e71`,
+  checked against the findings here rather than by a third review: existence checks now list
+  (a failed lookup is an error, not "missing"; `remove` reads everything before deleting),
+  and `check_token` accepts only a 4xx other than 401, 403, 404 and 421, retrying 5xx. Its
+  suggestions too: `rotate` before a deploy enables Secret Manager before showing a token and
+  keeps only the newest hash; stored values are checked on redeploy; `remove` doesn't fail
+  on a project without billing. `uv sync --locked` ok; `uv run pytest` 132 passed;
+  `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell

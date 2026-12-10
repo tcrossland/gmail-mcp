@@ -35,6 +35,8 @@ class FakeCloud:
     calls: list[tuple[list[str], str | None]] = dataclasses.field(default_factory=list)
     failing_deletes: set[str] = dataclasses.field(default_factory=set)
     update_fails: bool = False
+    # commands, as their leading words, that fail as if gcloud hit a permission or network error
+    broken: set[str] = dataclasses.field(default_factory=set)
 
     def status(self, method, url, token=None):
         """Plays the deployed server: health, the bearer check, then the host check."""
@@ -66,7 +68,18 @@ class FakeCloud:
 
     def gcloud(self, words, flags, input):
         ok, fail = cloudrun.Result(0), cloudrun.Result(1)
+        if any(" ".join(words).startswith(prefix) for prefix in self.broken):
+            return fail
         match words:
+            case ["run", "services", "list"]:
+                found = [self.service] if self.service else []
+                return self.json(
+                    [{"metadata": {"name": SERVICE}, "status": {"url": s["url"]}} for s in found]
+                )
+            case ["secrets", "list"]:
+                return self.json([{"name": f"projects/1/secrets/{n}"} for n in self.secrets])
+            case ["iam", "service-accounts", "list"]:
+                return self.json([{"email": e} for e in self.service_accounts])
             case ["auth", "list"]:
                 return self.json([{"account": a} for a in self.accounts])
             case ["billing", "projects", "describe", _]:
@@ -165,6 +178,10 @@ class FakeCloud:
 
     def gcloud_calls(self, *prefix):
         return [argv for argv, _ in self.calls if argv[1 : 1 + len(prefix)] == list(prefix)]
+
+
+def looks_like_token(line):
+    return len(line) == 43 and " " not in line  # secrets.token_urlsafe(32)
 
 
 def make_cloud(fake, status=None):
@@ -445,3 +462,91 @@ def test_remote_refuses_to_run_without_a_terminal(monkeypatch):
     )
     with pytest.raises(SystemExit, match="terminal"):
         args.fn(args)
+
+
+def test_a_failed_lookup_is_an_error_not_a_missing_service():
+    fake = deployed_fake()
+    fake.broken = {"run services list"}
+    cloud, said, _ = make_cloud(fake)
+    with pytest.raises(cloudrun.DeployError, match="run services list"):
+        cloudrun.rotate(cloud)
+    assert fake.enabled(f"{SERVICE}-bearer-sha256").keys() == {1}
+    assert not any(looks_like_token(line) for line in said)
+
+
+def test_remove_stops_before_deleting_if_a_read_fails():
+    fake = deployed_fake()
+    fake.broken = {"secrets list"}
+    with pytest.raises(cloudrun.DeployError):
+        cloudrun.remove(make_cloud(fake)[0])
+    assert not [argv for argv, _ in fake.calls if "delete" in argv]
+    assert fake.service is not None
+
+
+def test_remove_without_billing_linked_has_no_budget_to_fail_on():
+    fake = deployed_fake()
+    fake.billing = {"billingEnabled": False}
+    assert cloudrun.remove(make_cloud(fake)[0]) == []
+
+
+def test_remove_reports_a_budget_it_couldnt_check():
+    fake = deployed_fake()
+    fake.broken = {"billing budgets list"}
+    assert cloudrun.remove(make_cloud(fake)[0]) == [
+        f"budget {SERVICE} (couldn't read billing or budgets)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("code", "accepted"),
+    [
+        (406, True),
+        (400, True),
+        (200, False),
+        (401, False),
+        (403, False),
+        (404, False),
+        (421, False),
+        (500, False),
+        (503, False),
+        (0, False),
+    ],
+)
+def test_only_a_request_error_counts_as_the_token_accepted(code, accepted):
+    assert cloudrun.token_accepted(code) is accepted
+
+
+def test_the_token_check_retries_a_starting_revision_then_fails_on_errors():
+    fake = deployed_fake()
+    answers = iter([503, 503])
+
+    def starting(method, url, token=None):
+        if token is None:
+            return fake.status(method, url, token)
+        return next(answers, None) or fake.status(method, url, token)
+
+    cloud, said, sleeps = make_cloud(fake, status=starting)
+    cloudrun.rotate(cloud)
+    assert len(sleeps) == 2
+
+    cloud, _, _ = make_cloud(
+        fake, status=lambda method, url, token=None: 503 if token else fake.status(method, url)
+    )
+    with pytest.raises(cloudrun.DeployError, match=r"didn't accept the new token \(503\)"):
+        cloudrun.rotate(cloud)
+
+
+def test_rotating_twice_before_a_deploy_keeps_only_the_last_hash():
+    fake = FakeCloud()
+    cloudrun.rotate(make_cloud(fake)[0])
+    token = cloudrun.rotate(make_cloud(fake)[0])
+    assert fake.enabled(f"{SERVICE}-bearer-sha256") == {2: remote.token_sha256(token)}
+    assert fake.gcloud_calls("services", "enable", "secretmanager.googleapis.com")
+
+
+def test_a_stored_address_that_isnt_the_mailbox_stops_a_redeploy():
+    fake = deployed_fake()
+    fake.secrets[f"{SERVICE}-address"][2] = ["someone@example.org", "ENABLED"]
+    with pytest.raises(cloudrun.DeployError, match="stored address"):
+        cloudrun.deploy(make_cloud(fake)[0])
+    assert not fake.gcloud_calls("run", "deploy")

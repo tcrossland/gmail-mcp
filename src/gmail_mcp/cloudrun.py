@@ -13,11 +13,12 @@ import shlex
 import subprocess
 import time
 from collections.abc import Callable
+from typing import Protocol
 
 import httpx2
 
 from .oauth import client_from_json
-from .remote import HEALTH_PATH, MCP_PATH, new_bearer_token
+from .remote import HEALTH_PATH, MCP_PATH, SHA256_HEX, new_bearer_token
 
 SECRETS = ("client", "refresh-token", "address", "bearer-sha256")
 KEYCHAIN_SECRETS = ("client", "refresh-token", "address")
@@ -59,8 +60,12 @@ class Result:
 # run(argv, input=None, quiet=False) -> Result. `quiet` hides stderr, for reads that may
 # fail because something doesn't exist yet.
 Runner = Callable[..., Result]
-# status(method, url, token=None) -> HTTP status, or 0 if no answer came.
-Status = Callable[..., int]
+
+
+class Status(Protocol):
+    """An HTTP request's status, or 0 if no answer came."""
+
+    def __call__(self, method: str, url: str, token: str | None = None) -> int: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -172,19 +177,26 @@ def predictable_host(c: Cloud, number: str) -> str:
 
 
 def service_url(c: Cloud) -> str | None:
+    """The service's URL, or None if it doesn't exist. Any other failure is an error.
+
+    Listing rather than describing: a list succeeds, empty, when the service is absent.
+    """
     t = c.target
-    found = gcloud(
-        c,
-        "run",
-        "services",
-        "describe",
-        t.service,
-        f"--region={t.region}",
-        "--format=json",
-        check=False,
-        quiet=True,
-    )
-    return ((found.json() or {}).get("status") or {}).get("url") if found.ok else None
+    listed = gcloud(c, "run", "services", "list", f"--region={t.region}", "--format=json")
+    for service in listed.json() or []:
+        if (service.get("metadata") or {}).get("name") == t.service:
+            return (service.get("status") or {}).get("url") or ""
+    return None
+
+
+def secret_names(c: Cloud) -> set[str]:
+    listed = gcloud(c, "secrets", "list", "--format=json")
+    return {secret["name"].rsplit("/", 1)[1] for secret in listed.json() or []}
+
+
+def service_account_exists(c: Cloud) -> bool:
+    listed = gcloud(c, "iam", "service-accounts", "list", "--format=json")
+    return any(a.get("email") == c.target.service_account for a in listed.json() or [])
 
 
 def host_of(url: str) -> str:
@@ -194,19 +206,29 @@ def host_of(url: str) -> str:
 # --- secrets -----------------------------------------------------------------------------
 
 
-def secret_length(c: Cloud, name: str) -> int:
-    """Characters in the secret's latest version, 0 if there is none. Never shown."""
-    read = gcloud(
-        c,
-        "secrets",
-        "versions",
-        "access",
-        "latest",
-        f"--secret={c.target.secret(name)}",
-        check=False,
-        quiet=True,
-    )
-    return len(read.stdout) if read.ok else 0
+def secret_value(c: Cloud, name: str) -> str | None:
+    """The secret's latest value, or None if it has no enabled version. Never shown."""
+    if c.target.secret(name) not in secret_names(c) or not enabled_versions(c, name):
+        return None
+    read = gcloud(c, "secrets", "versions", "access", "latest", f"--secret={c.target.secret(name)}")
+    return read.stdout
+
+
+def check_value(t: Target, name: str, value: str) -> None:
+    """Refuse a value the server couldn't start with. The message never shows a secret."""
+    if not value.strip():
+        raise DeployError(f"the {name} for {t.alias} is empty")
+    if name == "address" and value.strip().casefold() != t.email.strip().casefold():
+        raise DeployError(f"the stored address for {t.alias} is {value.strip()!r}, not {t.email}")
+    if name == "client":
+        try:
+            client_from_json(value)
+        except ValueError, KeyError, TypeError:
+            raise DeployError(
+                f"the OAuth client for {t.alias} isn't valid; run `gmail-mcp import-client` again"
+            ) from None
+    if name == "bearer-sha256" and not SHA256_HEX.fullmatch(value.strip()):
+        raise DeployError(f"the stored bearer hash for {t.alias} isn't a SHA-256")
 
 
 def put_secret(c: Cloud, name: str, value: str) -> None:
@@ -214,7 +236,7 @@ def put_secret(c: Cloud, name: str, value: str) -> None:
     if not value:
         raise DeployError(f"refusing to store an empty {name}")
     secret = c.target.secret(name)
-    if gcloud(c, "secrets", "describe", secret, check=False, quiet=True).ok:
+    if secret in secret_names(c):
         gcloud(c, "secrets", "versions", "add", secret, "--data-file=-", input=value)
     else:
         gcloud(
@@ -236,16 +258,7 @@ def keychain(c: Cloud, name: str) -> str:
     value = read.stdout.rstrip("\n") if read.ok else ""
     if not value:
         raise DeployError(f"couldn't read {account} from the Keychain; was the prompt allowed?")
-    if name == "address" and value.strip().casefold() != t.email.strip().casefold():
-        raise DeployError(f"the Keychain's address for {t.alias} is {value!r}, not {t.email}")
-    if name == "client":
-        try:
-            client_from_json(value)
-        except ValueError, KeyError, TypeError:
-            raise DeployError(
-                f"the Keychain's OAuth client for {t.alias} isn't valid; "
-                "run `gmail-mcp import-client` again"
-            ) from None
+    check_value(t, name, value)
     return value
 
 
@@ -375,9 +388,7 @@ def ensure_budget(c: Cloud, billing_account: str, number: str) -> bool:
 
 def ensure_service_account(c: Cloud) -> None:
     t = c.target
-    if not gcloud(
-        c, "iam", "service-accounts", "describe", t.service_account, check=False, quiet=True
-    ).ok:
+    if not service_account_exists(c):
         gcloud(
             c,
             "iam",
@@ -395,13 +406,17 @@ def ensure_secrets(c: Cloud) -> str | None:
     """
     t = c.target
     for name in KEYCHAIN_SECRETS:
-        if secret_length(c, name):
+        stored = secret_value(c, name)
+        if stored:
+            check_value(t, name, stored)
             c.say(f"{t.secret(name)}: kept.")
         else:
             put_secret(c, name, keychain(c, name))
             c.say(f"{t.secret(name)}: copied from the Keychain.")
     token = None
-    if secret_length(c, "bearer-sha256"):
+    stored = secret_value(c, "bearer-sha256")
+    if stored:
+        check_value(t, "bearer-sha256", stored)
         c.say(f"{t.secret('bearer-sha256')}: kept; `gmail-mcp remote rotate` makes a new token.")
     else:
         token, digest = new_bearer_token()
@@ -473,19 +488,28 @@ def check_endpoint(c: Cloud, host: str) -> None:
     c.say(f"Checked https://{host}: no token gets 401, {HEALTH_PATH} gets 200.")
 
 
+def token_accepted(code: int) -> bool:
+    """What a request with the right token and no body gets: an error about the request."""
+    return 400 <= code < 500 and code not in (401, 403, 404, 421)
+
+
 def check_token(c: Cloud, host: str, token: str) -> None:
-    """The new token must get past the bearer check, and the server must answer the host."""
+    """The new token must get past the bearer check, and the server must answer the host.
+
+    401 (an old revision), 5xx (a revision starting) and no answer are retried.
+    """
     url = f"https://{host}{MCP_PATH}"
     seen: list[int] = []
 
-    def accepted() -> bool:
+    def settled() -> bool:
         seen.append(c.status("POST", url, token))
-        return seen[-1] not in (0, 401)
+        return token_accepted(seen[-1]) or seen[-1] == 421
 
-    if not wait_for(c, accepted):
-        raise DeployError(f"{url} still refuses the new token ({seen[-1] or 'no answer'})")
+    wait_for(c, settled)
     if seen[-1] == 421:
         raise DeployError(f"{url} took the token but doesn't answer to {host}")
+    if not token_accepted(seen[-1]):
+        raise DeployError(f"{url} didn't accept the new token ({seen[-1] or 'no answer'})")
     c.say("Checked: the new token is accepted.")
 
 
@@ -544,11 +568,25 @@ def require_service(c: Cloud) -> str:
 
 
 def rotate(c: Cloud) -> str:
-    """A new bearer token. Shown before its hash is stored, so no failure can lose it."""
+    """A new bearer token, shown before its hash is stored, so no failure can lose it."""
+    t = c.target
+    deployed = service_url(c) is not None
+    if not deployed:
+        gcloud(c, "services", "enable", "secretmanager.googleapis.com")
     token, digest = new_bearer_token()
     show_token(c, token)
     put_secret(c, "bearer-sha256", digest)
-    if not service_url(c):
+    if not deployed:
+        versions = enabled_versions(c, "bearer-sha256")
+        for old in versions[:-1]:
+            gcloud(
+                c,
+                "secrets",
+                "versions",
+                "destroy",
+                str(old),
+                f"--secret={t.secret('bearer-sha256')}",
+            )
         c.say("The service isn't deployed yet; `gmail-mcp remote deploy` will use this token.")
         return token
     switch_secret(c, "bearer-sha256")
@@ -568,14 +606,22 @@ def refresh_token(c: Cloud) -> None:
 def remove(c: Cloud) -> list[str]:
     """Delete what deploy made for this mailbox; return what couldn't be deleted.
 
-    Safe to run again: what's already gone is skipped. Cloud Build's build permission stays,
+    Everything is read first, so a read that fails stops it before anything is deleted, and
+    what's already gone is skipped, so it can run again. Cloud Build's build permission stays,
     since every service in the project builds through it.
     """
     t = c.target
     failed: list[str] = []
-
-    def exists(*args: str) -> bool:
-        return gcloud(c, *args, check=False, quiet=True).ok
+    number = project_number(c)
+    deployed = service_url(c) is not None
+    secrets = secret_names(c)
+    has_account = service_account_exists(c)
+    found = gcloud(c, "billing", "projects", "describe", t.project, "--format=json", check=False)
+    account = ((found.json() or {}) if found.ok else {}).get("billingAccountName", "")
+    account = account.removeprefix("billingAccounts/")
+    budgets = own_budgets(c, account, number) if account else []
+    if not found.ok or budgets is None:
+        failed.append(f"budget {t.service} (couldn't read billing or budgets)")
 
     def delete(what: str, present: bool, *args: str) -> None:
         if not present:
@@ -583,32 +629,18 @@ def remove(c: Cloud) -> list[str]:
         elif not gcloud(c, *args, check=False).ok:
             failed.append(what)
 
-    delete(
-        t.service,
-        service_url(c) is not None,
-        "run",
-        "services",
-        "delete",
-        t.service,
-        f"--region={t.region}",
-    )
+    delete(t.service, deployed, "run", "services", "delete", t.service, f"--region={t.region}")
     for name in SECRETS:
         secret = t.secret(name)
-        delete(secret, exists("secrets", "describe", secret), "secrets", "delete", secret)
+        delete(secret, secret in secrets, "secrets", "delete", secret)
     delete(
         t.service_account,
-        exists("iam", "service-accounts", "describe", t.service_account),
+        has_account,
         "iam",
         "service-accounts",
         "delete",
         t.service_account,
     )
-    found = gcloud(c, "billing", "projects", "describe", t.project, "--format=json", check=False)
-    info = (found.json() or {}) if found.ok else {}
-    account = info.get("billingAccountName", "").removeprefix("billingAccounts/")
-    budgets = own_budgets(c, account, project_number(c)) if account else None
-    if budgets is None:
-        failed.append("budget (couldn't list budgets)")
     for budget_id in budgets or []:
         delete(
             f"budget {t.service}",

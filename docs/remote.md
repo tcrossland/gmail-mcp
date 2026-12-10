@@ -13,8 +13,8 @@ only the token's SHA-256.
 
 `gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it in your own
 terminal, signed in as the mailbox's address; it won't run without a terminal. It prints each
-command before running it, apart from quiet checks of what already exists. Adding the
-connector in claude.ai stays manual, since claude.ai has no API for it.
+`gcloud` command before running it. Adding the connector in claude.ai stays manual, since
+claude.ai has no API for it.
 
 ## Before you start
 
@@ -61,7 +61,8 @@ It prints a heading for each step:
 - **Service account:** `gmail-mcp-<alias>`, which can read this mailbox's four secrets and
   nothing else.
 - **Secrets:** copies the OAuth client, the refresh token and the address from the Keychain
-  straight into Secret Manager, without showing them. macOS asks whether `security` may read
+  straight into Secret Manager, without showing them, and checks the address is `--email` and
+  the client is valid, for the copies and for any already stored. macOS asks whether `security` may read
   each item: choose **Allow**, not **Always Allow**. It makes a bearer token, stores its
   SHA-256 as the fourth secret and prints the token straight away.
 - **Build role and deploy:** lets Cloud Build build the image and deploys it, which takes a
@@ -69,8 +70,8 @@ It prints a heading for each step:
   `https://gmail-mcp-<alias>-<project-number>.<region>.run.app`, and to any URL the service
   already had, so a connector added with that one keeps working.
 - **Check:** a request without the token must get 401 and `/health` 200, and a new token must
-  be accepted. It retries while the new revision starts, for up to about two minutes, then
-  stops with what it got.
+  be accepted. Each check retries while the new revision starts, for up to about two minutes,
+  then stops with what it got.
 
 At the end it prints the connector URL and the bearer token again. Keep the terminal open for
 step 2. If a run stops after printing the token and you didn't copy it, run `rotate` (below)
@@ -114,7 +115,7 @@ This prints a new token before storing its hash, switches the service to a revis
 reads the new hash, destroys the old hash, and checks the new token is accepted. Once
 `rotate` finishes, the old token no longer works. Remove the connector in claude.ai and add
 it again with the new token, as in step 2. Before a first deploy, `rotate` only stores the
-token, and `deploy` then uses it.
+token (enabling Secret Manager if needed), and `deploy` then uses it.
 
 Rotating also means a revision from before the rotation can't start again, since its hash is
 destroyed: roll back by deploying, not by switching traffic to an old revision.
