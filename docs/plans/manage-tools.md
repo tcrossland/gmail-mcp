@@ -1,6 +1,6 @@
 # Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 
 ## Goal
 
@@ -39,18 +39,18 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   `gmail.modify`; with it, asks for three and refuses a grant missing one; a two-scope grant,
   a failed refresh, missing scopes or an unknown scope all register exactly the eight tools.
 
-## Stage 3 — the tools   [current]
-- [ ] `label_thread`, `unlabel_thread`, `label_message`, `unlabel_message`: refuse TRASH and
+## Stage 3 — the tools   [done]
+- [x] `label_thread`, `unlabel_thread`, `label_message`, `unlabel_message`: refuse TRASH and
       SPAM, which have their own tools.
-- [ ] `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message`.
-- [ ] `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam`.
-- [ ] `create_label`, `update_label`, `delete_label`: user labels only.
-- [ ] `update_draft` (keeps the draft's thread and reply headers), `delete_draft`.
-- Acceptance: three scopes register exactly the eight plus these fifteen; each makes the
+- [x] `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message`.
+- [x] `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam`.
+- [x] `create_label`, `update_label`, `delete_label`: user labels only.
+- [x] `update_draft` (keeps the draft's thread and reply headers), `delete_draft`.
+- Acceptance: three scopes register exactly the eight plus these seventeen; each makes the
   expected call, names the mailbox in results and errors, and rejects a bad id before any
   request; no tool in either mode sends, or deletes a message or thread.
 
-## Stage 4 — docs   [not started]
+## Stage 4 — docs   [current]
 - [ ] `README.md`: both tool lists, what opting in risks, approval advice for the new tools.
 - [ ] `docs/setup.md`, `docs/remote.md`: `--manage`, and turning it off.
 - [ ] `CHANGELOG.md`, Unreleased.
@@ -72,6 +72,10 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 ## Deviations
 - 2026-12-10, Stage 2 — `cloudrun.py` needed no change: `remote link` takes its sign-in as a
   function, so `--manage` is passed where `cli.py` builds it.
+
+- 2026-12-10, Stage 3 — seventeen tools, not fifteen: the plan's table listed seventeen and
+  miscounted. `update_label` and `delete_label` ask Gmail for the label's type first and refuse
+  a system label, at the cost of one extra request.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

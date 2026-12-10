@@ -1,7 +1,9 @@
 """The Gmail REST calls this server makes, and the shaping of their results.
 
-Only GET requests and `drafts.create` exist here. There is deliberately no call that sends,
-deletes, trashes, labels or modifies mail.
+The first part reads mail and creates drafts, and is all a mailbox gets by default. The calls
+under "Changing mail" label, trash, mark spam, manage labels and edit drafts; the server
+offers them only for a mailbox signed in with --manage. There is deliberately no call that
+sends mail, and none that deletes a message or thread.
 """
 
 import re
@@ -25,6 +27,13 @@ FETCH_WORKERS = 8
 # Gmail message, thread and draft ids: letters, digits, hyphen, underscore. Checked before an id
 # goes into a URL path, so an argument can't walk the path to another endpoint or user.
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# Gmail's limit on label ids in one modify request.
+MAX_LABELS_PER_CHANGE = 100
+# Gmail's limit on a label's name.
+MAX_LABEL_NAME_CHARS = 225
+# Labels with their own calls, so a label change can't trash mail or mark it spam by accident.
+OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
+THREADS, MESSAGES = "threads", "messages"
 
 
 class GmailError(Exception):
@@ -69,6 +78,8 @@ class Session:
             except ValueError, KeyError, TypeError:
                 reason = f"HTTP {response.status_code}"
             raise GmailError(reason)
+        if not response.content:  # a delete answers with no body
+            return {}
         try:
             return response.json()
         except ValueError:
@@ -220,3 +231,156 @@ def list_drafts(session: Session, max_results: int) -> list[dict]:
 def get_draft(session: Session, draft_id: str) -> dict:
     draft = session.request("GET", f"/drafts/{_id(draft_id)}", params={"format": "full"})
     return {"draft_id": draft.get("id"), **message_full(draft.get("message", {}))}
+
+
+# Changing mail. Offered only for a mailbox signed in with --manage.
+
+
+def _label_ids(values: Sequence[str]) -> list[str]:
+    ids = [_id(value) for value in values]
+    if not ids:
+        raise GmailError("give at least one label id; list_labels shows them")
+    if len(ids) > MAX_LABELS_PER_CHANGE:
+        raise GmailError(f"at most {MAX_LABELS_PER_CHANGE} label ids in one call")
+    own = sorted(OWN_TOOL_LABELS & set(ids))
+    if own:
+        raise GmailError(
+            f"{', '.join(own)} can't be changed as a label: use the trash or spam tools"
+        )
+    return ids
+
+
+def _changed(kind: str, item: dict) -> dict:
+    """What a change left: a message's labels, or those of each message in a thread."""
+    if kind == MESSAGES:
+        return {
+            "message_id": item.get("id"),
+            "thread_id": item.get("threadId"),
+            "labels": item.get("labelIds", []),
+        }
+    messages = [
+        {"message_id": m.get("id"), "labels": m.get("labelIds", [])}
+        for m in item.get("messages", [])
+    ]
+    return {"thread_id": item.get("id"), "messages": messages}
+
+
+def _modify(
+    session: Session, kind: str, item_id: str, add: Sequence[str], remove: Sequence[str]
+) -> dict:
+    body = {"addLabelIds": list(add), "removeLabelIds": list(remove)}
+    return _changed(kind, session.request("POST", f"/{kind}/{item_id}/modify", json=body))
+
+
+def add_labels(session: Session, kind: str, item_id: str, label_ids: Sequence[str]) -> dict:
+    return _modify(session, kind, _id(item_id), _label_ids(label_ids), ())
+
+
+def remove_labels(session: Session, kind: str, item_id: str, label_ids: Sequence[str]) -> dict:
+    return _modify(session, kind, _id(item_id), (), _label_ids(label_ids))
+
+
+def trash(session: Session, kind: str, item_id: str) -> dict:
+    return _changed(kind, session.request("POST", f"/{kind}/{_id(item_id)}/trash"))
+
+
+def untrash(session: Session, kind: str, item_id: str) -> dict:
+    return _changed(kind, session.request("POST", f"/{kind}/{_id(item_id)}/untrash"))
+
+
+def mark_spam(session: Session, kind: str, item_id: str) -> dict:
+    return _modify(session, kind, _id(item_id), ("SPAM",), ("INBOX",))
+
+
+def unmark_spam(session: Session, kind: str, item_id: str) -> dict:
+    return _modify(session, kind, _id(item_id), ("INBOX",), ("SPAM",))
+
+
+def _label_name(name: str) -> str:
+    cleaned = name.strip() if isinstance(name, str) else ""
+    if not cleaned or len(cleaned) > MAX_LABEL_NAME_CHARS or not cleaned.isprintable():
+        raise GmailError(
+            f"a label name is 1 to {MAX_LABEL_NAME_CHARS} printable characters on one line"
+        )
+    return cleaned
+
+
+def _label(label: dict) -> dict:
+    return {"id": label.get("id"), "name": label.get("name"), "type": label.get("type")}
+
+
+def _user_label(session: Session, label_id: str) -> dict:
+    """The label, once Gmail confirms the owner made it. System labels are never changed."""
+    label = session.request("GET", f"/labels/{_id(label_id)}")
+    if label.get("type") != "user":
+        raise GmailError(f"{label_id} is a system label: it can't be renamed or deleted")
+    return label
+
+
+def create_label(session: Session, name: str) -> dict:
+    body = {
+        "name": _label_name(name),
+        "labelListVisibility": "labelShow",
+        "messageListVisibility": "show",
+    }
+    return {"label": _label(session.request("POST", "/labels", json=body))}
+
+
+def rename_label(session: Session, label_id: str, name: str) -> dict:
+    new_name = _label_name(name)
+    old = _user_label(session, label_id)
+    renamed = session.request("PATCH", f"/labels/{_id(label_id)}", json={"name": new_name})
+    return {"label": _label(renamed), "previous_name": old.get("name")}
+
+
+def delete_label(session: Session, label_id: str) -> dict:
+    """Permanent: Gmail also takes the label off every message that had it."""
+    old = _user_label(session, label_id)
+    session.request("DELETE", f"/labels/{_id(label_id)}")
+    return {"deleted_label": {"id": old.get("id"), "name": old.get("name")}, "permanent": True}
+
+
+def update_draft(
+    session: Session,
+    draft_id: str,
+    to: Sequence[str],
+    subject: str,
+    body: str,
+    cc: Sequence[str] = (),
+    bcc: Sequence[str] = (),
+) -> dict:
+    """Replace a draft's recipients, subject and body. It stays in its thread, with the
+    headers that make it a reply; an empty subject keeps the one it had."""
+    path = f"/drafts/{_id(draft_id)}"
+    kept = ["In-Reply-To", "References", "Subject"]
+    current = session.request("GET", path, params={"format": "metadata", "metadataHeaders": kept})
+    old = current.get("message", {})
+    headers = mime.headers_of(old.get("payload", {}))
+    subject = subject or _unfold(headers.get("subject")) or ""
+    raw = mime.build_raw_message(
+        session.address,
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        _unfold(headers.get("in-reply-to")),
+        _unfold(headers.get("references")),
+    )
+    thread_id = old.get("threadId")
+    message = {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
+    draft = session.request("PUT", path, json={"message": message})
+    return {
+        "draft_id": draft.get("id"),
+        "message_id": draft.get("message", {}).get("id"),
+        "thread_id": draft.get("message", {}).get("threadId"),
+        "from": session.address,
+        "to": list(to),
+        "subject": subject,
+    }
+
+
+def delete_draft(session: Session, draft_id: str) -> dict:
+    """Permanent: Gmail doesn't move a deleted draft to Trash."""
+    session.request("DELETE", f"/drafts/{_id(draft_id)}")
+    return {"deleted_draft_id": draft_id, "permanent": True}
