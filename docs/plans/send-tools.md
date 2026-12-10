@@ -68,10 +68,10 @@ opted in still has no tool that sends. Decision: ADR 0006
 - [x] The other mailbox has no tool that sends.
 - [x] A forward stays in its thread though its subject changes and it has no References.
 - [x] Reply to a message with a Reply-To: refused until `to` is given.
-- [ ] Forward a message from Apple Mail with an attachment.
+- [x] Forward a message from Apple Mail with an attachment.
 - [x] Forward a message whose attachment has a non-ASCII name: it isn't wrongly refused.
 - [x] **Always ask** on the sending tools in Research mode and in a scheduled task.
-- [ ] Opt out: a relink without `--send` removes the tools.
+- [x] Opt out: a relink without `--send` removes the tools.
 - Acceptance: every item holds.
 
 ---
@@ -181,6 +181,10 @@ Written before the code they cover, and seen failing.
   Body, and no mail arrived. The prompt offers **Allow for all scheduled runs**, which would
   let that task send unasked from then on. The connector's Permissions page had shown a
   stale list without the four new tools until it was reloaded.
+- 2026-12-10, Stage 7 — a forward of a message sent from Apple Mail carried its PDF and
+  text file, which arrived at their original sizes; the bold in its body arrived as plain
+  text, as documented. The opt-out relink with `--manage` alone asked for three scopes and
+  `list_accounts` then reported `can_change_mail: true` and `can_send: false`.
 
 ## Decisions
 
