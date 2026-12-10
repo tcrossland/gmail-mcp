@@ -73,9 +73,9 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] Mark a test message as spam and back: it behaves as Gmail's own button does.
 - [x] `update_draft` on a draft written in Gmail with formatting, and on one with an
       attachment: the first loses only formatting, the second is refused.
-- [ ] Opt out: `remote link --relink` without `--manage`. The service drops back to the eight
+- [x] Opt out: `remote link --relink` without `--manage`. The service drops back to the eight
       tools and `list_accounts` reports `can_change_mail: false`.
-- [ ] Opt in a mailbox linked with `gmail-mcp login`: `login --relink --manage`, then
+- [ ] (skipped: no mailbox is linked locally) Opt in a mailbox linked with `gmail-mcp login`: `login --relink --manage`, then
       `remote refresh-token` if it is deployed. Needs a mailbox linked locally; skip it, and
       say so here, if none is.
 - Acceptance: every item holds.
@@ -152,6 +152,11 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   The message-level tools other than `label_message` weren't run; they differ from the
   thread ones only in the URL. Still to do: opting out. No mailbox is linked with
   `gmail-mcp login`, so that route stays untried.
+- 2026-12-10, Stage 6 — the owner opted the mailbox out again with `remote link --relink`, in
+  32 s, exit 0. The consent URL asked for the two scopes only, the service rolled to the new
+  token, and `list_accounts` through the connector reported `can_change_mail: false`. The
+  run also showed the live relay of `gcloud`'s progress: one line of dots per stage, no
+  spinner.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
