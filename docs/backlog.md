@@ -19,9 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- (none)
-
-## Later / maybe
 - One limit on a reply's files and its quoted original together — fix — value: M, effort: L — each is held to 10 MB on its own, so a reply can reach about 20 MB; untested whether Gmail accepts that as one request
 - Refuse a bad address, subject or reply id before fetching attachments and the signature — debt — value: L, effort: L — nothing is sent, but up to 20 files are fetched before the refusal
 - Say why a forward of a message with an unreadable From fails — fix — value: L, effort: L — it reports "unexpected error", where a quoting reply to the same message says what to do
@@ -29,6 +26,8 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 - Refuse `quote_original` given with a `draft_id` — fix — value: L, effort: L — `send_message` ignores it silently, where it refuses every other field
 - List the pictures a reply carried in its result — feat — value: L, effort: L — a forward's result has `inline_pictures`; a reply's has none
 - One charset reader in `mime.py` — debt — value: L, effort: L — three places read a part's charset, each a little differently
+
+## Later / maybe
 - Inline pictures in new mail — feat — value: L, effort: M — new attachments go as files only; the built-in Gmail connector can show one inside the text
 - Mail filters (`list_filters`, `create_filter`) — feat — value: M, effort: H — needs `gmail.settings.basic`, so an ADR, a change to the scope invariant and its own opt-in; a filter that forwards or deletes is a standing rule
 - Workspace sensitivity labels — feat — value: L, effort: M — the built-in Gmail connector applies them; the scope it needs is unchecked
