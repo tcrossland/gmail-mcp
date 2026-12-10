@@ -473,6 +473,11 @@ def _attached(session: Session, specs: Sequence[dict]) -> tuple[mime.Attachment,
     return tuple(files)
 
 
+def _pictured(inline: Sequence[mime.Inline]) -> list[str]:
+    """The names of the pictures a message shows inside its text."""
+    return [picture.file.filename or "(no name)" for picture in inline]
+
+
 def _named(files: Sequence[mime.Attachment]) -> dict:
     return {"attachments": [file.filename for file in files]} if files else {}
 
@@ -635,6 +640,7 @@ def create_draft(
     files = _attached(session, attachments)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
+    replying_quoted = bool(reply_to_message_id) and quote_original
     if reply_to_message_id:
         subject = subject or mime.reply_subject(original.subject)
         if quote_original:
@@ -664,6 +670,7 @@ def create_draft(
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
+        **({"inline_pictures": _pictured(said.inline)} if replying_quoted else {}),
         **signed,
         **_named(files),
     }
@@ -1012,7 +1019,8 @@ def _send_reply(
         said = _quoting(session, message_id, original.size, body, html_body)
         _within_limit(files, said)
     sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, files, said.inline)
-    return {**sent, "quoted_original": quote_original, **signed, **_named(files)}
+    pictures = {"inline_pictures": _pictured(said.inline)} if quote_original else {}
+    return {**sent, "quoted_original": quote_original, **pictures, **signed, **_named(files)}
 
 
 def send_draft(session: Session, draft_id: str) -> dict:
@@ -1189,5 +1197,5 @@ def forward(
         **sent,
         **signed,
         "attachments": [a.filename for a in original.attachments],
-        "inline_pictures": [p.file.filename or "(no name)" for p in original.inline],
+        "inline_pictures": _pictured(original.inline),
     }

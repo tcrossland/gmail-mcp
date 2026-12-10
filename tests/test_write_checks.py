@@ -9,7 +9,7 @@ import pytest
 from conftest import API_PATH
 from mcp.server.mcpserver.exceptions import ToolError
 from test_new_attachments import MAILBOX, given
-from test_send import DRAFTS, ROUTES, call, forwarding, raw_of, sends
+from test_send import DRAFTS, ROUTES, call, formatted, forwarding, plain_original, raw_of, sends
 
 from gmail_mcp import gmail, server
 
@@ -193,3 +193,37 @@ def test_a_reply_sent_without_saying_still_quotes(make_session):
         {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"},
     )
     assert result["quoted_original"] is True
+
+
+# The pictures a quoting reply carried.
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("reply", {"message_id": "m1", "body": "Yes"}),
+        ("send_message", {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"}),
+        ("create_draft", {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"}),
+    ],
+)
+def test_a_quoting_reply_lists_the_pictures_it_carried(make_session, tool, arguments):
+    raw = formatted(
+        '<img src="cid:a"> <img src="cid:b">',
+        {"cid": "<a>", "filename": "logo.png"},
+        {"cid": "<b>"},
+    )
+    session, fake = forwarding(make_session, raw)
+    fake.routes.update(DRAFTS)
+    mcp_server = server.build_server(session, send=True)
+
+    assert call(mcp_server, tool, arguments)["inline_pictures"] == ["logo.png", "(no name)"]
+    assert "inline_pictures" not in call(mcp_server, tool, arguments | {"quote_original": False})
+
+
+def test_a_quoting_reply_to_plain_text_lists_no_pictures(make_session):
+    session, _ = forwarding(make_session, plain_original("Shall we?"))
+    result = call(server.build_server(session, send=True), "reply", {"message_id": "m1"} | BODY)
+    assert result["inline_pictures"] == []
+
+
+BODY = {"body": "Yes"}

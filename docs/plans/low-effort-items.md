@@ -1,6 +1,6 @@
 # Plan: the eight low-effort backlog items
 
-**Status:** in progress — Stage 2 of 4
+**Status:** in progress — Stage 3 of 4
 
 ## Goal
 
@@ -35,15 +35,15 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 ## Stage 1 — The new tool   [done]
 - [x] `update_message_labels`, with tests and the tool-list docs
 
-## Stage 2 — Fixes to writing mail   [current]
+## Stage 2 — Fixes to writing mail   [done]
 - [x] One limit on a reply's files and its quoted original together
 - [x] Refuse a bad address, subject or reply id before fetching
 - [x] Say why a forward of a message with an unreadable From fails
 - [x] Refuse an attachment name written as an encoded word
 - [x] Refuse `quote_original` given with a `draft_id`
-- [ ] List the pictures a reply carried in its result
+- [x] List the pictures a reply carried in its result
 
-## Stage 3 — Tidy
+## Stage 3 — Tidy   [current]
 - [ ] One charset reader in `mime.py`
 
 ## Stage 4 — Docs, checks and review
