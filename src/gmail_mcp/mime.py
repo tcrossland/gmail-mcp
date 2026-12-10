@@ -293,9 +293,7 @@ def _attachment(part: EmailMessage, index: int) -> Attachment:
     kind = part.get_content_type()
     if not MIME_TYPE.fullmatch(kind):
         kind = "application/octet-stream"
-    charset = part.get_content_charset() if kind.startswith("text/") else None
-    if charset and not CHARSET.fullmatch(charset):
-        charset = None
+    charset = _carriable(part.get_content_charset()) if kind.startswith("text/") else None
     return Attachment(part.get_filename() or f"attachment-{index}", kind, data, charset)
 
 
@@ -452,13 +450,19 @@ def headers_of(payload: dict) -> dict[str, str]:
     return result
 
 
+def _carriable(charset: str | None) -> str | None:
+    """A charset's name when it is one a header can carry; otherwise nothing."""
+    return charset if charset and CHARSET.fullmatch(charset) else None
+
+
 def part_charset(part: dict) -> str | None:
-    """The charset a part's Content-Type names, when it is one a header can carry."""
+    """The charset a part's Content-Type names, when it is one a header can carry. The one
+    place a charset is read out of a part Gmail lists; the first usable one wins."""
     content_type = headers_of(part).get("content-type", "")
     for param in content_type.split(";")[1:]:
         key, _, value = param.strip().partition("=")
-        if key.lower() == "charset" and CHARSET.fullmatch(value.strip('"')):
-            return value.strip('"')
+        if key.lower() == "charset" and (found := _carriable(value.strip('"'))):
+            return found
     return None
 
 
@@ -485,14 +489,8 @@ def _decode_part(part: dict) -> str:
     if not data:
         return ""
     raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
-    content_type = headers_of(part).get("content-type", "")
-    charset = "utf-8"
-    for param in content_type.split(";")[1:]:
-        key, _, value = param.strip().partition("=")
-        if key.lower() == "charset" and value:
-            charset = value.strip('"')
     try:
-        return raw.decode(charset, errors="replace")
+        return raw.decode(part_charset(part) or "utf-8", errors="replace")
     except LookupError, UnicodeError:
         return raw.decode("utf-8", errors="replace")
 

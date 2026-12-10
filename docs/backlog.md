@@ -19,7 +19,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- One charset reader in `mime.py` — debt — value: L, effort: L — three places read a part's charset, each a little differently
+- (none)
 
 ## Later / maybe
 - Inline pictures in new mail — feat — value: L, effort: M — new attachments go as files only; the built-in Gmail connector can show one inside the text
