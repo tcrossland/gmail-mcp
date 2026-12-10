@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Quote the original in a reply — feat — value: M, effort: M — `reply` and a reply draft carry only the new text, so a recipient loses the context; a forward already shows the original as HTML with its pictures, which a reply can reuse
 - Read a message as headers only, or with its HTML — feat — value: M, effort: L — every read returns plain text, cut at 20,000 characters a message; a headers-only read makes a long thread cheap to scan
 
 ## Later / maybe

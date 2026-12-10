@@ -376,6 +376,40 @@ def forwarded_html(comment_html: str, original: Original) -> str:
     return f"{comment_html}<br>{quoted}" if comment_html else quoted
 
 
+QUOTE_STYLE = ' style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex"'
+
+
+def _attribution(original: Original) -> str:
+    when = f"On {original.date}, " if original.date else ""
+    return f"{when}{original.sender} wrote:"
+
+
+def quoted_text(body: str, original: Original) -> str:
+    """The body of a reply: the sender's text, then the original with each line marked `>`."""
+    lines = [
+        f">{line}" if line.startswith(">") else f"> {line}".rstrip()
+        for line in original.text.rstrip().splitlines()
+    ]
+    return (f"{body}\n\n" if body else "") + "\n".join([_attribution(original), *lines])
+
+
+def quoted_html(body_html: str, original: Original) -> str:
+    """The HTML version of a reply: the body as given, then the original's own HTML as it
+    came, or its text where it has none, set off as a quotation.
+
+    As in a forward, only the original's HTML body is passed on as markup, uncleaned; the
+    line saying who wrote it is escaped.
+    """
+    inner = original.html or (
+        f'<pre style="white-space: pre-wrap">{html.escape(original.text.rstrip())}</pre>'
+    )
+    quoted = (
+        f"<div>{html.escape(_attribution(original))}<br></div>"
+        f"<blockquote{QUOTE_STYLE}>{inner}</blockquote>"
+    )
+    return f"{body_html}<br>{quoted}" if body_html else quoted
+
+
 def reply_subject(subject: str) -> str:
     return subject if subject.lower().startswith("re:") else f"Re: {subject}"
 

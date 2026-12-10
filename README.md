@@ -24,7 +24,7 @@ Each instance has nine tools:
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. |
 | `get_message` | Reads one message. |
 | `list_labels` | Lists the mailbox's labels. |
-| `create_draft` | Creates a draft, or a reply in an existing thread. It isn't sent. |
+| `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 5 MB: text as text, a picture as a picture, any other file as itself. |
@@ -79,8 +79,8 @@ separate choices, and a mailbox can have either, both or neither.
 
 | Tool | What it does |
 |---|---|
-| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply. A draft with another From address is refused. |
-| `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original's text isn't quoted. A message with a Reply-To address is refused until the call names who the reply goes to. |
+| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply, with the message it answers quoted. A draft with another From address is refused. |
+| `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original is quoted after the new text, with its formatting and the pictures shown inside its text, unless the call sets `quote_original` to false. A message with a Reply-To address is refused until the call names who the reply goes to. |
 | `forward` | Sends a message on with its text, formatting and attachments, after an optional note. The original's HTML goes as it came. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
 
 Each sends at once, from the mailbox's own address, as plain text with an optional HTML
@@ -92,7 +92,8 @@ sending, and offers these tools only when it is there. `list_accounts` reports `
 
 Sending is the one thing here that can't be undone. A message can try to steer Claude into
 mailing your mail to someone else, or sending in your name, and `forward` hands over a
-message and its attachments in one call. The server doesn't check who mail goes to: your
+message and its attachments in one call. A reply carries the text of the message it answers
+to everyone it goes to. The server doesn't check who mail goes to: your
 approval of each call is the only guard. Set these tools to **Always ask** and read each
 call before approving it. Two calls don't show who the mail goes to: `reply` with
 `reply_all`, which copies everyone the message went to, and `send_message` with a draft's

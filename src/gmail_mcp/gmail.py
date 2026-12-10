@@ -384,6 +384,51 @@ def _in_thread(raw: str, thread_id: str | None) -> dict:
     return {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
 
 
+def _whole(session: Session, message_id: str) -> bytes:
+    """The message as it was sent, every part included."""
+    encoded = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "raw"})
+    padded = encoded.get("raw", "") + "=" * (-len(encoded.get("raw", "")) % 4)
+    return base64.urlsafe_b64decode(padded)
+
+
+@dataclass(frozen=True)
+class Body:
+    """What a message says: its text, its HTML version if it has one, and the pictures that
+    HTML shows."""
+
+    text: str
+    html: str | None = None
+    inline: tuple[mime.Inline, ...] = ()
+
+
+def _too_large_to_quote(size: int) -> GmailError:
+    limit = MAX_FORWARD_BYTES // 1_000_000
+    return GmailError(
+        f"this message is too large to quote ({size // 1_000_000} MB; the limit is {limit} "
+        "MB): reply with quote_original false"
+    )
+
+
+def _quoting(
+    session: Session, message_id: str, size: int, body: str, html_body: str | None
+) -> Body:
+    """The body of a reply with the original quoted after it. An original with an HTML
+    version keeps it, with the pictures it shows; its attachments are not carried."""
+    if size > MAX_FORWARD_BYTES:
+        raise _too_large_to_quote(size)
+    raw = _whole(session, message_id)
+    if len(raw) > MAX_FORWARD_BYTES:
+        raise _too_large_to_quote(len(raw))
+    original = mime.read_original(raw)
+    return Body(
+        mime.quoted_text(body or mime.html_to_text(html_body or ""), original),
+        mime.quoted_html(html_body or mime.text_as_html(body), original)
+        if html_body or original.html
+        else None,
+        original.inline,
+    )
+
+
 def create_draft(
     session: Session,
     to: Sequence[str],
@@ -393,22 +438,28 @@ def create_draft(
     bcc: Sequence[str] = (),
     reply_to_message_id: str | None = None,
     html_body: str | None = None,
+    quote_original: bool = True,
 ) -> dict:
-    """Create a draft from this mailbox's address; with a message id, as a reply in its thread."""
+    """Create a draft from this mailbox's address; with a message id, as a reply in its
+    thread, with that message quoted after the body unless `quote_original` is false."""
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
+    said = Body(body, html_body)
     if reply_to_message_id:
         subject = subject or mime.reply_subject(original.subject)
+        if quote_original:
+            said = _quoting(session, reply_to_message_id, original.size, body, html_body)
     raw = mime.build_raw_message(
         session.address,
         to,
         subject,
-        body,
+        said.text,
         cc,
         bcc,
         original.in_reply_to,
         original.references,
-        html_body,
+        said.html,
         from_name=session.name,
+        inline=said.inline,
     )
     message = _in_thread(raw, original.thread_id)
     draft = session.request("POST", "/drafts", json={"message": message})
@@ -419,6 +470,7 @@ def create_draft(
         "from": session.address,
         "to": list(to),
         "subject": subject,
+        **({"quoted_original": quote_original} if reply_to_message_id else {}),
     }
 
 
@@ -675,12 +727,49 @@ def send_message(
     bcc: Sequence[str] = (),
     reply_to_message_id: str | None = None,
     html_body: str | None = None,
+    quote_original: bool = True,
 ) -> dict:
-    """Send a new message; with a message id, in that message's thread as a reply to it."""
-    original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
-    if reply_to_message_id:
-        subject = subject or mime.reply_subject(original.subject)
-    return _send(session, to, subject, body, cc, bcc, original, html_body)
+    """Send a new message; with a message id, in that message's thread as a reply to it,
+    with that message quoted after the body unless `quote_original` is false."""
+    if not reply_to_message_id:
+        return _send(session, to, subject, body, cc, bcc, RepliedTo(), html_body)
+    original = _replied_to(session, reply_to_message_id)
+    subject = subject or mime.reply_subject(original.subject)
+    return _send_reply(
+        session,
+        reply_to_message_id,
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        original,
+        html_body,
+        quote_original,
+    )
+
+
+def _send_reply(
+    session: Session,
+    message_id: str,
+    to: Sequence[str],
+    subject: str,
+    body: str,
+    cc: Sequence[str],
+    bcc: Sequence[str],
+    original: RepliedTo,
+    html_body: str | None,
+    quote_original: bool,
+) -> dict:
+    if not body and not html_body:
+        raise GmailError("a message needs a body")  # the quote alone isn't one
+    if not to:
+        raise mime.DraftError("a message needs at least one To address")  # before the fetch
+    said = Body(body, html_body)
+    if quote_original:
+        said = _quoting(session, message_id, original.size, body, html_body)
+    sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, inline=said.inline)
+    return {**sent, "quoted_original": quote_original}
 
 
 def send_draft(session: Session, draft_id: str) -> dict:
@@ -749,9 +838,11 @@ def reply(
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
     html_body: str | None = None,
+    quote_original: bool = True,
 ) -> dict:
-    """Send a reply in the message's thread. `to` and `cc`, when given, replace the
-    recipients worked out from the original.
+    """Send a reply in the message's thread, with the message quoted after the body unless
+    `quote_original` is false. `to` and `cc`, when given, replace the recipients worked out
+    from the original.
 
     The caller's arguments are all the owner sees before approving, so a reply that would go
     anywhere but the address in From (a Reply-To, or the recipients of a message this mailbox
@@ -772,7 +863,9 @@ def reply(
     going_to = {address.casefold() for address in _addresses(*to)}
     cc = list(cc) or [address for address in default_cc if address.casefold() not in going_to]
     subject = mime.reply_subject(original.subject)
-    return _send(session, to, subject, body, cc, bcc, original, html_body)
+    return _send_reply(
+        session, message_id, to, subject, body, cc, bcc, original, html_body, quote_original
+    )
 
 
 def _too_large(size: int) -> GmailError:
@@ -800,9 +893,7 @@ def forward(
         raise _too_large(size)
     if not to:
         raise GmailError("a forward needs at least one To address")
-    encoded = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "raw"})
-    padded = encoded.get("raw", "") + "=" * (-len(encoded.get("raw", "")) % 4)
-    raw = base64.urlsafe_b64decode(padded)
+    raw = _whole(session, message_id)
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large(len(raw))
     original = mime.read_original(raw)

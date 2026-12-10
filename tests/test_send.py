@@ -12,7 +12,7 @@ import pytest
 from conftest import API_PATH
 from mcp.server.mcpserver.exceptions import ToolError
 
-from gmail_mcp import gmail, server
+from gmail_mcp import gmail, mime, server
 
 ORIGINAL_HEADERS = [
     {"name": "Message-ID", "value": "<orig@example.org>"},
@@ -1189,3 +1189,243 @@ def test_a_quote_written_as_an_entity_in_capitals_ends_a_content_id(make_session
     message, _ = forward_of(make_session, formatted(markup, {"cid": "<pic1>"}))
 
     assert shown_inside(message) == {"<pic1>": PNG}
+
+
+ATTRIBUTION = "On Thu, 10 Dec 2026 09:00:00 +0000, Ann Other <ann@example.org> wrote:"
+
+
+def plain_original(text: str) -> dict:
+    message = EmailMessage(policy=email.policy.SMTP)
+    message["From"] = "Ann Other <ann@example.org>"
+    message["To"] = "me@example.com"
+    message["Subject"] = "Lunch"
+    message["Date"] = "Thu, 10 Dec 2026 09:00:00 +0000"
+    message.set_content(text)
+    return raw_of(message)
+
+
+def reply_to(make_session, raw: dict, tool: str = "reply", **arguments):
+    session, fake = forwarding(make_session, raw)
+    result = call(
+        server.build_server(session, send=True),
+        tool,
+        {"message_id": "m1", "body": "Yes"} | arguments,
+    )
+    return sent_message(fake)[0], result
+
+
+def test_a_reply_quotes_the_original_after_its_own_text(make_session):
+    message, result = reply_to(make_session, original_raw())
+
+    assert (
+        message.get_content().replace("\r\n", "\n")
+        == f"Yes\n\n{ATTRIBUTION}\n> See the menu attached.\n"
+    )
+    assert list(message.iter_attachments()) == []
+    assert result["quoted_original"] is True
+
+
+def test_a_reply_to_a_formatted_message_quotes_its_formatting(make_session):
+    message, _ = reply_to(make_session, formatted(), body="a <b>bold</b> yes")
+
+    markup = message.get_body(("html",)).get_content().replace("\r\n", "\n")
+    assert markup.startswith("a &lt;b&gt;bold&lt;/b&gt; yes<br>")
+    assert f"<blockquote{mime.QUOTE_STYLE}>{FORMATTED}" in markup
+    assert "Ann Other &lt;ann@example.org&gt; wrote:" in markup
+    plain = message.get_body(("plain",)).get_content().replace("\r\n", "\n")
+    assert plain.endswith(f"{ATTRIBUTION}\n> See the menu.\n")
+
+
+def test_a_reply_to_a_plain_message_with_a_plain_body_has_no_html_version(make_session):
+    message, _ = reply_to(make_session, original_raw())
+
+    assert message.get_body(("html",)) is None
+
+
+def test_a_formatted_reply_to_a_plain_message_quotes_its_text_as_text(make_session):
+    raw = plain_original("1 < 2 & <script>x</script>\n")
+
+    sent, _ = reply_to(make_session, raw, html_body="<p>Yes</p>")
+
+    markup = sent.get_body(("html",)).get_content().replace("\r\n", "\n")
+    assert markup.startswith("<p>Yes</p>")
+    assert "1 &lt; 2 &amp; &lt;script&gt;x&lt;/script&gt;" in markup
+    assert "<script>" not in markup
+
+
+def test_a_reply_carries_a_picture_the_original_shows_inside_its_text(make_session):
+    raw = formatted('<p>Logo: <img src="cid:logo@example.org"></p>', {"cid": "<logo@example.org>"})
+
+    message, _ = reply_to(make_session, raw)
+
+    assert shown_inside(message) == {"<logo@example.org>": PNG}
+    assert list(message.iter_attachments()) == []
+
+
+def test_a_name_in_the_original_stays_text_in_the_quote(make_session):
+    raw = formatted()
+    hostile = email.message_from_bytes(
+        base64.urlsafe_b64decode(raw["raw"]), policy=email.policy.SMTP
+    )
+    hostile.replace_header("From", '"<img src=x onerror=alert(1)>" <ann@example.org>')
+
+    message, _ = reply_to(make_session, raw_of(hostile), to="ann@example.org")
+
+    markup = message.get_body(("html",)).get_content().replace("\r\n", "\n")
+    assert "<img src=x" not in markup
+    assert "&lt;img src=x onerror=alert(1)&gt;" in markup
+
+
+def test_text_the_original_already_quoted_goes_one_level_deeper(make_session):
+    sent, _ = reply_to(make_session, plain_original("Fine.\n\n> Shall we?\n\n\n"))
+
+    assert (
+        sent.get_content().replace("\r\n", "\n")
+        == f"Yes\n\n{ATTRIBUTION}\n> Fine.\n>\n>> Shall we?\n"
+    )
+
+
+def test_a_reply_can_leave_the_original_out_and_then_never_fetches_it(make_session):
+    session, fake = make_session(ROUTES)
+
+    result = call(
+        server.build_server(session, send=True),
+        "reply",
+        {"message_id": "m1", "body": "Yes", "quote_original": False},
+    )
+
+    message, _ = sent_message(fake)
+    assert message.get_content().replace("\r\n", "\n") == "Yes\n"
+    assert result["quoted_original"] is False
+    assert [r.url.params.get("format") for r in fake.requests if r.method == "GET"] == ["metadata"]
+
+
+@pytest.mark.parametrize("tool", ["reply", "send_message"])
+def test_a_quote_alone_is_not_a_message(make_session, tool):
+    session, fake = make_session(ROUTES)
+    arguments = (
+        {"message_id": "m1"}
+        if tool == "reply"
+        else {"to": "a@example.org", "reply_to_message_id": "m1"}
+    )
+
+    with pytest.raises(ToolError, match="needs a body"):
+        call(server.build_server(session, send=True), tool, arguments)
+
+    assert sends(fake) == []
+
+
+def test_a_reply_to_too_large_a_message_says_how_to_send_it_unquoted(make_session):
+    session, fake = make_session(
+        {**ROUTES, ("GET", f"{API_PATH}/messages/m1"): {**ORIGINAL, "sizeEstimate": 10_000_001}}
+    )
+
+    with pytest.raises(ToolError, match="too large to quote.*quote_original"):
+        call(server.build_server(session, send=True), "reply", {"message_id": "m1", "body": "Yes"})
+
+    assert sends(fake) == []
+    assert [r.method for r in fake.requests].count("GET") == 1
+
+
+def test_a_reply_larger_than_its_estimate_is_still_not_quoted(make_session):
+    session, fake = forwarding(make_session, original_raw(size=10_000_001))
+
+    with pytest.raises(ToolError, match="too large to quote"):
+        call(server.build_server(session, send=True), "reply", {"message_id": "m1", "body": "Yes"})
+
+    assert sends(fake) == []
+
+
+def test_a_message_sent_in_reply_quotes_the_original(make_session):
+    session, fake = make_session(ROUTES)
+
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"},
+    )
+
+    message, _ = sent_message(fake)
+    assert (
+        message.get_content().replace("\r\n", "\n")
+        == f"Yes\n\n{ATTRIBUTION}\n> See the menu attached.\n"
+    )
+    assert result["quoted_original"] is True
+
+
+def test_a_new_message_quotes_nothing(make_session):
+    session, fake = make_session(ROUTES)
+
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {"to": "a@example.org", "subject": "Hi", "body": "Hello"},
+    )
+
+    assert sent_message(fake)[0].get_content().replace("\r\n", "\n") == "Hello\n"
+    assert "quoted_original" not in result
+
+
+def drafted(fake):
+    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
+    data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    return email.message_from_bytes(data, policy=email.policy.default)
+
+
+DRAFTS = {("POST", f"{API_PATH}/drafts"): {"id": "d2", "message": {"id": "m7", "threadId": "t1"}}}
+
+
+@pytest.mark.parametrize("send", [False, True])
+def test_a_reply_draft_quotes_the_original_with_its_pictures(make_session, send):
+    raw = formatted('<p>Logo: <img src="cid:logo@example.org"></p>', {"cid": "<logo@example.org>"})
+    session, fake = forwarding(make_session, raw)
+    fake.routes.update(DRAFTS)
+
+    result = call(
+        server.build_server(session, send=send),
+        "create_draft",
+        {"to": "ann@example.org", "body": "Yes", "reply_to_message_id": "m1"},
+    )
+
+    message = drafted(fake)
+    assert (
+        message.get_body(("plain",))
+        .get_content()
+        .replace("\r\n", "\n")
+        .startswith(f"Yes\n\n{ATTRIBUTION}\n> ")
+    )
+    assert shown_inside(message) == {"<logo@example.org>": PNG}
+    assert result["quoted_original"] is True
+
+
+def test_a_reply_draft_can_leave_the_original_out(make_session):
+    session, fake = make_session({**ROUTES, **DRAFTS})
+
+    result = call(
+        server.build_server(session),
+        "create_draft",
+        {
+            "to": "a@example.org",
+            "body": "Yes",
+            "reply_to_message_id": "m1",
+            "quote_original": False,
+        },
+    )
+
+    assert drafted(fake).get_content().replace("\r\n", "\n") == "Yes\n"
+    assert result["quoted_original"] is False
+
+
+def test_an_empty_reply_draft_holds_the_quote_alone(make_session):
+    session, fake = make_session({**ROUTES, **DRAFTS})
+
+    call(
+        server.build_server(session),
+        "create_draft",
+        {"to": "a@example.org", "body": "", "reply_to_message_id": "m1"},
+    )
+
+    assert (
+        drafted(fake).get_content().replace("\r\n", "\n")
+        == f"{ATTRIBUTION}\n> See the menu attached.\n"
+    )

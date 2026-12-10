@@ -232,12 +232,15 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         bcc: list[str] | str | None = None,
         reply_to_message_id: str | None = None,
         html_body: str | None = None,
+        quote_original: bool = True,
     ) -> dict:
         """Create a draft in this mailbox, from this mailbox's address. It is not sent.
         to, cc and bcc each take one address or a list of addresses.
         body is plain text, not Markdown; give html_body as well for a formatted version.
         Give reply_to_message_id to draft a reply in that message's thread; the subject then
-        defaults to 'Re: <original subject>'."""
+        defaults to 'Re: <original subject>', and that message is quoted after the body, with
+        its formatting and the pictures shown inside its text, so don't repeat it in body.
+        quote_original false leaves it out. A message over 10 MB can't be quoted."""
         return labelled(
             call(
                 gmail.create_draft,
@@ -248,6 +251,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
                 addresses(bcc),
                 reply_to_message_id,
                 html_body,
+                quote_original,
             )
         )
 
@@ -400,9 +404,9 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         html_body: str | None = None,
     ) -> dict:
         """Replace a draft's recipients, subject and body; the old ones are lost, formatting
-        included, so give every recipient again. body is plain text, and html_body an
-        optional formatted version. It is not sent. A reply
-        draft stays in its thread, and an empty subject keeps the one the draft had. A draft with an
+        and a quoted original included, so give every recipient again. body is plain text,
+        and html_body an optional formatted version. It is not sent. A reply draft stays in
+        its thread, and an empty subject keeps the one the draft had. A draft with an
         attachment, an inline image, a Reply-To or another From address is refused: edit it in
         Gmail."""
         return labelled(
@@ -438,6 +442,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         reply_to_message_id: str | None = None,
         html_body: str | None = None,
         draft_id: str | None = None,
+        quote_original: bool = True,
     ) -> dict:
         """Send an email from this mailbox's address, at once. It can't be recalled, so only
         send what the owner asked for, to the people they named.
@@ -446,7 +451,9 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         and bcc each take one address or a list; body is plain text, not Markdown, and
         html_body an optional formatted version.
         Give reply_to_message_id to send it in that message's thread; the subject then
-        defaults to 'Re: <original subject>'."""
+        defaults to 'Re: <original subject>', and that message is quoted after the body, so
+        everyone in to, cc and bcc gets its text and the pictures shown inside it.
+        quote_original false leaves it out. A message over 10 MB can't be quoted."""
         if draft_id is not None:
             if to or body or subject or cc or bcc or reply_to_message_id or html_body:
                 raise ToolError(
@@ -464,6 +471,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
                 addresses(bcc),
                 reply_to_message_id,
                 html_body,
+                quote_original,
             )
         )
 
@@ -476,6 +484,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         cc: list[str] | str | None = None,
         bcc: list[str] | str | None = None,
         html_body: str | None = None,
+        quote_original: bool = True,
     ) -> dict:
         """Send a reply to a message, in its thread, at once. It can't be recalled.
         It goes to the address the message is from. With reply_all it also goes to everyone
@@ -483,8 +492,10 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         so tell them who is on it first. Give to or cc to choose the recipients yourself.
         A message with a Reply-To address, or one this mailbox sent, is refused until to
         names who the reply goes to. body is plain text, not Markdown, and html_body an
-        optional formatted version. The original's text isn't quoted. The result lists who
-        it went to."""
+        optional formatted version. The message is quoted after the body, with its
+        formatting and the pictures shown inside its text but not its attachments, so every
+        recipient gets its contents; don't repeat it in body. quote_original false leaves it
+        out. A message over 10 MB can't be quoted. The result lists who it went to."""
         return labelled(
             call(
                 gmail.reply,
@@ -495,6 +506,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
                 addresses(cc),
                 addresses(bcc),
                 html_body,
+                quote_original,
             )
         )
 
