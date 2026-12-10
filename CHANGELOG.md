@@ -28,6 +28,8 @@ No version has been released yet: everything so far is under Unreleased.
   the tool and the ids involved, and no mail content. See "What the server logs" in
   `docs/remote.md`.
 - When Google refuses a mailbox's token, the error says how to sign in again.
+- A request Gmail refuses as one too many (HTTP 429) is tried again, up to twice; a request
+  that sends mail is never repeated. See "Trying a request again" in `docs/tools.md`.
 
 ### Tools
 
