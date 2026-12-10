@@ -544,9 +544,10 @@ def body_html(payload: dict, limit: int = MAX_HTML_CHARS) -> dict:
     beside the text.
     """
     parts = list(_walk(payload))
-    markup = "\n".join(
+    found = (
         _decode_part(p) for p in parts if p.get("mimeType") == "text/html" and not p.get("filename")
     )
+    markup = "\n".join(part for part in found if part)
     if not markup:
         return {"html": "", **body_text(payload)}
     return {

@@ -172,3 +172,24 @@ def test_a_form_is_checked_below_the_tool_as_well(make_session, read, item):
         read(session, item, "minimal")
 
     assert asked_for(fake) == []
+
+
+def test_html_parts_that_hold_nothing_leave_the_text(make_session):
+    empty = {"mimeType": "text/html", "body": {}}
+    payload = {
+        "mimeType": "multipart/mixed",
+        "parts": [{"mimeType": "text/plain", "body": {"data": b64("Words.")}}, empty, empty],
+    }
+
+    body = mime.body_html(payload)
+
+    assert body["html"] == "" and body["text"] == "Words."
+
+
+def test_the_tool_cuts_html_where_its_description_says(make_session):
+    long = {"mimeType": "text/html", "body": {"data": b64("a" * 100_001)}}
+    session, _ = make_session({("GET", f"{API_PATH}/messages/m1"): {"id": "m1", "payload": long}})
+
+    body = call(session, "get_message", {"message_id": "m1", "format": "html"})["body"]
+
+    assert len(body["html"]) == 100_000 and body["truncated"] is True
