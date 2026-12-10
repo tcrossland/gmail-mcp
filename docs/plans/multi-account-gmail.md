@@ -418,6 +418,13 @@ scheduled tasks, which cannot see a local stdio server.
   body is read when its `head` is never closed (it came back empty), and the sign-in listener
   answers the redirect while another connection idles. On `200e2d3`: `uv sync --locked` ok;
   `uv run pytest` 142 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-10 — The same read's smaller findings, fixed: CLI commands end a failure with one
+  line; a comma in one address entry gets a message saying what to do; a thread's bodies share
+  100,000 characters, newest first; listings fetch their entries eight at a time; an unexpected
+  error is logged without its message; `rotate` treats a service with no URL as not deployed;
+  CI builds the image. On `a8c86f2`: `uv sync --locked` ok; `uv run pytest` 155 passed;
+  `uv run ruff check .` ok; `uv run ruff format --check .` ok. The image job is unrun until
+  pushed: no Docker daemon was running locally.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell
