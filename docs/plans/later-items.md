@@ -1,6 +1,6 @@
 # Plan: links, signatures, larger downloads and new attachments
 
-**Status:** in progress — Stage 2 of 5
+**Status:** in progress — Stage 3 of 5
 
 ## Goal
 
@@ -48,12 +48,12 @@ to 12 MB, and files attached to new mail and drafts.
 - Acceptance: tests show the link on reads, searches, drafts and sends, and none inside a
   thread's messages.
 
-## Stage 2 — Gmail signature   [current]
-- [ ] `include_signature` on the five tools — files: `gmail.py`, `mime.py`, `server.py`
+## Stage 2 — Gmail signature   [done]
+- [x] `include_signature` on the five tools — files: `gmail.py`, `mime.py`, `server.py`
 - Acceptance: tests show the signature after the text and before a quote, in both versions,
   and a mailbox without one reported as such.
 
-## Stage 3 — Downloads up to 12 MB   [not started]
+## Stage 3 — Downloads up to 12 MB   [current]
 - [ ] Raise `MAX_ATTACHMENT_BYTES` — files: `gmail.py`, `server.py`
 - Acceptance: a file just under 12 MB comes back and one just over is refused.
 

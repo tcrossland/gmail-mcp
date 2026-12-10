@@ -435,6 +435,29 @@ def _in_thread(raw: str, thread_id: str | None) -> dict:
     return {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
 
 
+def signature(session: Session) -> str:
+    """The HTML signature Gmail's settings hold for this mailbox's address; empty if none."""
+    listing = session.request("GET", "/settings/sendAs")
+    for entry in listing.get("sendAs", []):
+        if str(entry.get("sendAsEmail", "")).casefold() == session.address.casefold():
+            found = entry.get("signature")
+            return found if isinstance(found, str) and mime.has_content(found) else ""
+    return ""
+
+
+def _signed(
+    session: Session, body: str, html_body: str | None, include: bool
+) -> tuple[str, str | None, dict]:
+    """The body with the mailbox's signature after it when `include` is set, and what the
+    result should say about it. A mailbox with no signature is left as it is, and said so."""
+    if not include:
+        return body, html_body, {}
+    found = signature(session)
+    if not found:
+        return body, html_body, {"signature_included": False}
+    return *mime.signed(body, html_body, found), {"signature_included": True}
+
+
 def _whole(session: Session, message_id: str) -> bytes:
     """The message as it was sent, every part included."""
     encoded = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "raw"})
@@ -495,10 +518,13 @@ def create_draft(
     reply_to_message_id: str | None = None,
     html_body: str | None = None,
     quote_original: bool = True,
+    *,
+    include_signature: bool = False,
 ) -> dict:
     """Create a draft from this mailbox's address; with a message id, as a reply in its
     thread, with that message quoted after the body unless `quote_original` is false."""
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
+    body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
     if reply_to_message_id:
         subject = subject or mime.reply_subject(original.subject)
@@ -527,6 +553,7 @@ def create_draft(
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
+        **signed,
     }
 
 
@@ -673,6 +700,8 @@ def update_draft(
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
     html_body: str | None = None,
+    *,
+    include_signature: bool = False,
 ) -> dict:
     """Replace a draft's recipients, subject and body with a new message from this
     mailbox's address. It stays in its thread, with the headers that make it a reply; an
@@ -699,6 +728,7 @@ def update_draft(
             "replace it: edit it in Gmail"
         )
     subject = subject or _unfold(headers.get("subject")) or ""
+    body, html_body, signed = _signed(session, body, html_body, include_signature)
     raw = mime.build_raw_message(
         session.address,
         to,
@@ -719,6 +749,7 @@ def update_draft(
         "from": session.address,
         "to": list(to),
         "subject": subject,
+        **signed,
     }
 
 
@@ -784,11 +815,15 @@ def send_message(
     reply_to_message_id: str | None = None,
     html_body: str | None = None,
     quote_original: bool = True,
+    *,
+    include_signature: bool = False,
 ) -> dict:
     """Send a new message; with a message id, in that message's thread as a reply to it,
     with that message quoted after the body unless `quote_original` is false."""
     if not reply_to_message_id:
-        return _send(session, to, subject, body, cc, bcc, RepliedTo(), html_body)
+        _sendable(to, body, html_body)
+        body, html_body, signed = _signed(session, body, html_body, include_signature)
+        return {**_send(session, to, subject, body, cc, bcc, RepliedTo(), html_body), **signed}
     original = _replied_to(session, reply_to_message_id)
     subject = subject or mime.reply_subject(original.subject)
     return _send_reply(
@@ -802,7 +837,17 @@ def send_message(
         original,
         html_body,
         quote_original,
+        include_signature,
     )
+
+
+def _sendable(to: Sequence[str], body: str, html_body: str | None) -> None:
+    """Refuse a message with nothing of its own to say, or nobody to go to, before anything
+    is fetched for it: a signature or a quote alone isn't a message."""
+    if not body and not html_body:
+        raise GmailError("a message needs a body")
+    if not to:
+        raise mime.DraftError("a message needs at least one To address")
 
 
 def _send_reply(
@@ -816,16 +861,15 @@ def _send_reply(
     original: RepliedTo,
     html_body: str | None,
     quote_original: bool,
+    include_signature: bool = False,
 ) -> dict:
-    if not body and not html_body:
-        raise GmailError("a message needs a body")  # the quote alone isn't one
-    if not to:
-        raise mime.DraftError("a message needs at least one To address")  # before the fetch
+    _sendable(to, body, html_body)
+    body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
     if quote_original:
         said = _quoting(session, message_id, original.size, body, html_body)
     sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, inline=said.inline)
-    return {**sent, "quoted_original": quote_original}
+    return {**sent, "quoted_original": quote_original, **signed}
 
 
 def send_draft(session: Session, draft_id: str) -> dict:
@@ -895,6 +939,8 @@ def reply(
     bcc: Sequence[str] = (),
     html_body: str | None = None,
     quote_original: bool = True,
+    *,
+    include_signature: bool = False,
 ) -> dict:
     """Send a reply in the message's thread, with the message quoted after the body unless
     `quote_original` is false. `to` and `cc`, when given, replace the recipients worked out
@@ -920,7 +966,17 @@ def reply(
     cc = list(cc) or [address for address in default_cc if address.casefold() not in going_to]
     subject = mime.reply_subject(original.subject)
     return _send_reply(
-        session, message_id, to, subject, body, cc, bcc, original, html_body, quote_original
+        session,
+        message_id,
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        original,
+        html_body,
+        quote_original,
+        include_signature,
     )
 
 
@@ -940,6 +996,8 @@ def forward(
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
     html_body: str | None = None,
+    *,
+    include_signature: bool = False,
 ) -> dict:
     """Send the message on to someone else, in its thread, with its text and attachments
     after `body`. An original with an HTML version keeps it, with the pictures it shows."""
@@ -961,6 +1019,7 @@ def forward(
             f"a forward would leave behind {', '.join(sorted(left_behind))}, which couldn't be "
             "read out of the message: forward it from Gmail"
         )
+    body, html_body, signed = _signed(session, body, html_body, include_signature)
     sent = _send(
         session,
         to,
@@ -977,6 +1036,7 @@ def forward(
     )
     return {
         **sent,
+        **signed,
         "attachments": [a.filename for a in original.attachments],
         "inline_pictures": [p.file.filename or "(no name)" for p in original.inline],
     }
