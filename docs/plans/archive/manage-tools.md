@@ -1,6 +1,6 @@
 # Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
 
-**Status:** in progress — Stage 6 of 6
+**Status:** done (2026-12-10)
 
 ## Goal
 
@@ -60,7 +60,7 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 ## Stage 5 — review   [done]
 - [x] `minnel:code-reviewer` on the branch diff; findings fixed.
 
-## Stage 6 — first real run (owner)   [current]
+## Stage 6 — first real run (owner)   [done]
 - [x] `remote deploy`, then `remote link --relink --manage`, on one mailbox. `list_accounts`
       then reports `can_change_mail: true`, which shows Google sends the grant's scopes on a
       refresh.
@@ -75,10 +75,11 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
       attachment: the first loses only formatting, the second is refused.
 - [x] Opt out: `remote link --relink` without `--manage`. The service drops back to the eight
       tools and `list_accounts` reports `can_change_mail: false`.
-- [ ] (skipped: no mailbox is linked locally) Opt in a mailbox linked with `gmail-mcp login`: `login --relink --manage`, then
+- [ ] Skipped, since no mailbox is linked locally: opt in a mailbox linked with
+      `gmail-mcp login`: `login --relink --manage`, then
       `remote refresh-token` if it is deployed. Needs a mailbox linked locally; skip it, and
       say so here, if none is.
-- Acceptance: every item holds.
+- Acceptance: every item holds. Met for all but the skipped one.
 
 ---
 
