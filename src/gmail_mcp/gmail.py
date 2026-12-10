@@ -18,6 +18,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
+from email.headerregistry import Address
 
 import httpx2
 
@@ -821,7 +822,11 @@ def _label_name(name: str) -> str:
 
 def _from_shown(session: Session) -> str:
     """The sender as mail made here shows it: the name beside the address, when there is one."""
-    return email.utils.formataddr((session.name, session.address))
+    if not session.name:
+        return session.address
+    # The same constructor the From header is built with, so a name with an accent reads
+    # plainly here too and isn't shown as an encoded word.
+    return str(Address(session.name, addr_spec=session.address))
 
 
 def _label(label: dict) -> dict:

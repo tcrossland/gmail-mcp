@@ -255,6 +255,7 @@ def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, ma
     [
         ("Ada Example", "Ada Example <me@example.com>"),
         ("Example, Ada", '"Example, Ada" <me@example.com>'),
+        ("Zoë Example", "Zoë Example <me@example.com>"),
         ("", "me@example.com"),
     ],
 )
