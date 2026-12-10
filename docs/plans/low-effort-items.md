@@ -69,3 +69,8 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
   and that quoted text counts towards the shared limit. Left as they are: a label id given
   in both lists in different case, and an encoded word in a name a forward carries.
   Checks after the fix: `uv run pytest` 661 passed, ruff clean.
+- 2026-12-10, Stage 4 — the re-run on f733034 found one Warning, fixed: the wider pattern
+  took seconds to search a hostile name of tens of kilobytes. A new attachment's name is
+  now held to 255 characters before any check on it. A test also pins that quoted HTML
+  counts towards the shared limit. Checks after the fix: `uv run pytest` 663 passed, ruff
+  clean. The reviewer was not run a third time; the fix is the one it named.

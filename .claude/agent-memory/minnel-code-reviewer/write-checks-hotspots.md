@@ -15,10 +15,18 @@ writes the decoded name while the tool result lists the name as given. The stdli
 (`email.header.ecre`, `email._header_value_parser.rfc2047_matcher`) is
 `=\?[^?]*\?[qQbB]\?.*?\?=`: an empty charset and spaces in the text both decode.
 
-Open at f50d922:
-- `mime.ENCODED_WORD` is narrower than the stdlib's pattern. `=?utf-8?q?inv =E2=80=AEfdp.exe?=`
-  and `=??q?x.exe?=` pass `holds_encoded_word` and `usable_file_name`, and go out as
-  `inv <U+202E>fdp.exe` and `x.exe`. So the direction-mark check can be passed too.
+Closed by f733034 (re-run 2026-12-10): `mime.ENCODED_WORD` is now the stdlib's pattern; the
+`check_envelope` mutants in `forward` and `update_draft` and the text term of `_within_limit`
+are killed.
+
+Open at 0f1d3a5:
+- `ENCODED_WORD.search` is quadratic now: the lazy `.*?` runs to the end from every
+  `=??q?` that has no `?=` after it. `"=??q? " * 16000` (96 KB) took 4.5 s, 48 KB 1.1 s.
+  Nothing caps a name's length in `gmail._attachment`. The stdlib's `add_attachment` is
+  quadratic on the same name too, about 8 times cheaper (0.56 s at 96 KB), so the exposure
+  predates the fix. A length cap before the search closes both.
+- Dropping the HTML term alone from `_within_limit` survives: the new test quotes a plain
+  original.
 - Forwarded names and inline picture names don't go through `holds_encoded_word`; a
   double-encoded name in an original is decoded once more when the forward is built.
 - Surviving mutants: `check_envelope` removed from `forward`; removed from `update_draft`
@@ -30,7 +38,7 @@ Open at f50d922:
   know such names: `codecs.lookup("iso 8859-1")` and `"utf 8"` resolve. Rare in mail.
 
 Held up: `quote_original is not False` (mutant to `bool()` killed); the label tool is added
-only in `_add_manage_tools`; `ENCODED_WORD.search` is linear, since `?` ends each scan.
+only in `_add_manage_tools`.
 
 **Why:** these checks exist so the result a tool shows matches what was sent, and so nothing
 is fetched for a message that can't go.
