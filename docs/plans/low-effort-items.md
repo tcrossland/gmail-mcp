@@ -1,0 +1,53 @@
+# Plan: the eight low-effort backlog items
+
+**Status:** in progress — Stage 1 of 4
+
+## Goal
+
+Ship the eight backlog items tagged effort L: one new tool for a mailbox signed in with
+`--manage`, and seven small fixes to the tools that write mail.
+
+## Out of scope
+
+- A thread form of the new label tool. `label_thread` and `unlabel_thread` stay as they are.
+- Any new scope or opt-in. Nothing here changes an invariant.
+- Items tagged effort M or H: inline pictures in new mail, mail filters, sensitivity labels.
+
+## Decisions
+
+- `update_message_labels(message_id, add_label_ids, remove_label_ids)` makes one
+  `messages.modify` call. It needs at least one id across the two lists, refuses an id given
+  in both, and refuses `TRASH` and `SPAM` as the other label tools do. It is annotated
+  destructive, since removing `INBOX` archives.
+- The joint limit counts what the message will carry: the new files, the pictures the
+  quoted original shows, and both versions of the text. Over 10 MB together is refused with
+  the two ways out: `quote_original` false, or fewer files.
+- Addresses, subject and a reply's message id are checked before any file or signature is
+  fetched. The checks are the ones the message builder already makes, run earlier.
+- `quote_original` on `send_message` becomes unset by default, so the tool can tell a value
+  that was given. Unset still quotes. Given with `draft_id`, it is refused like every other
+  field.
+- A reply or reply draft that quotes lists `inline_pictures` in its result, empty when the
+  original showed none, as a forward does.
+- An attachment name of the form `=?charset?b?…?=` is refused whether it was given in the
+  call or read from the mailbox, with the same way out: give another in `filename`.
+
+## Stage 1 — The new tool   [current]
+- [ ] `update_message_labels`, with tests and the tool-list docs
+
+## Stage 2 — Fixes to writing mail
+- [ ] One limit on a reply's files and its quoted original together
+- [ ] Refuse a bad address, subject or reply id before fetching
+- [ ] Say why a forward of a message with an unreadable From fails
+- [ ] Refuse an attachment name written as an encoded word
+- [ ] Refuse `quote_original` given with a `draft_id`
+- [ ] List the pictures a reply carried in its result
+
+## Stage 3 — Tidy
+- [ ] One charset reader in `mime.py`
+
+## Stage 4 — Docs, checks and review
+- [ ] README, SECURITY.md, changelog and backlog
+- [ ] `minnel:code-reviewer` on the branch diff
+
+## Deviations and decisions
