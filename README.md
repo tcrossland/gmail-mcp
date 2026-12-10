@@ -49,13 +49,14 @@ the scopes are these two.
 
 ### Tools that change mail
 
-A mailbox you sign in with `--manage` gets seventeen more tools. Its grant then also holds
+A mailbox you sign in with `--manage` gets eighteen more tools. Its grant then also holds
 `gmail.modify`, the narrowest scope Google accepts for labels and Trash.
 
 | Tools | What they do |
 |---|---|
 | `label_thread`, `label_message` | Add labels, by the ids `list_labels` gives. `STARRED` stars and `UNREAD` marks unread. |
 | `unlabel_thread`, `unlabel_message` | Remove labels. Removing `INBOX` archives and removing `UNREAD` marks read. |
+| `update_message_labels` | Add some labels to a message and remove others in one call. |
 | `trash_thread`, `trash_message` | Move to Trash, where Gmail keeps mail for 30 days. |
 | `untrash_thread`, `untrash_message` | Take out of Trash. |
 | `mark_thread_spam`, `mark_message_spam` | Move to Spam, out of the inbox. |

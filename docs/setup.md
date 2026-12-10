@@ -221,6 +221,7 @@ Restart Claude Code sessions in the mail folder, then list each new tool under `
   "mcp__gmail-<alias>__unlabel_thread",
   "mcp__gmail-<alias>__label_message",
   "mcp__gmail-<alias>__unlabel_message",
+  "mcp__gmail-<alias>__update_message_labels",
   "mcp__gmail-<alias>__trash_thread",
   "mcp__gmail-<alias>__untrash_thread",
   "mcp__gmail-<alias>__trash_message",

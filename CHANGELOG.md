@@ -13,7 +13,7 @@ No version has been released yet: everything so far is under Unreleased.
 - `gmail-mcp remote`, to run a mailbox's server on your own Cloud Run for claude.ai behind a
   bearer token, with the Google client and token kept in Secret Manager. Setup:
   `docs/remote.md`.
-- `--manage` at sign-in opts a mailbox in to seventeen tools that label, archive, trash, mark
+- `--manage` at sign-in opts a mailbox in to eighteen tools that label, archive, trash, mark
   spam, manage labels and edit drafts. See "Tools that change mail" in the README.
 - `--send` at sign-in opts a mailbox in to `send_message`, `reply` and `forward`. See "Tools
   that send mail" in the README.

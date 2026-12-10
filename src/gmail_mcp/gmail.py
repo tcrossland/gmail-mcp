@@ -667,9 +667,9 @@ def get_draft(session: Session, draft_id: str) -> dict:
 # Changing mail. Offered only for a mailbox signed in with --manage.
 
 
-def _label_ids(values: Sequence[str]) -> list[str]:
+def _label_ids(values: Sequence[str], *, needed: bool = True) -> list[str]:
     ids = [_id(value) for value in values]
-    if not ids:
+    if needed and not ids:
         raise GmailError("give at least one label id; list_labels shows them")
     if len(ids) > MAX_LABELS_PER_CHANGE:
         raise GmailError(f"at most {MAX_LABELS_PER_CHANGE} label ids in one call")
@@ -709,6 +709,19 @@ def add_labels(session: Session, kind: str, item_id: str, label_ids: Sequence[st
 
 def remove_labels(session: Session, kind: str, item_id: str, label_ids: Sequence[str]) -> dict:
     return _modify(session, kind, _id(item_id), (), _label_ids(label_ids))
+
+
+def update_labels(
+    session: Session, kind: str, item_id: str, add: Sequence[str], remove: Sequence[str]
+) -> dict:
+    """Add some labels and remove others in one change."""
+    adding, removing = _label_ids(add, needed=False), _label_ids(remove, needed=False)
+    if not adding and not removing:
+        raise GmailError("give at least one label id; list_labels shows them")
+    both = sorted(set(adding) & set(removing))
+    if both:
+        raise GmailError(f"{', '.join(both)} is in both lists: add a label or remove it, not both")
+    return _modify(session, kind, _id(item_id), adding, removing)
 
 
 def trash(session: Session, kind: str, item_id: str) -> dict:

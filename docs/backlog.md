@@ -19,7 +19,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- Add and remove labels in one call (`update_message_labels`) — feat — value: L, effort: L — no new scope under `--manage`; saves a call when moving mail between labels, and the built-in Gmail connector has it
+- (none)
 
 ## Later / maybe
 - One limit on a reply's files and its quoted original together — fix — value: M, effort: L — each is held to 10 MB on its own, so a reply can reach about 20 MB; untested whether Gmail accepts that as one request

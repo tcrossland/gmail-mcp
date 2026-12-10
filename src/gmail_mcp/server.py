@@ -62,6 +62,7 @@ MANAGE_TOOL_NAMES = (
     "unlabel_thread",
     "label_message",
     "unlabel_message",
+    "update_message_labels",
     "trash_thread",
     "untrash_thread",
     "trash_message",
@@ -376,6 +377,25 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         """Remove labels from one message. Removing INBOX archives it; removing UNREAD marks
         it read."""
         return labelled(call(gmail.remove_labels, messages, message_id, addresses(label_ids)))
+
+    @server.tool(annotations=DESTRUCTIVE)
+    def update_message_labels(
+        message_id: str,
+        add_label_ids: list[str] | str | None = None,
+        remove_label_ids: list[str] | str | None = None,
+    ) -> dict:
+        """Add some labels to one message and remove others, in one change. Each takes one id
+        or a list, from list_labels; give at least one id between them. Removing INBOX
+        archives it; removing UNREAD marks it read."""
+        return labelled(
+            call(
+                gmail.update_labels,
+                messages,
+                message_id,
+                addresses(add_label_ids),
+                addresses(remove_label_ids),
+            )
+        )
 
     @server.tool(annotations=DESTRUCTIVE)
     def trash_thread(thread_id: str) -> dict:

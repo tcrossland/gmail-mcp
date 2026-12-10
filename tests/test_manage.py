@@ -49,6 +49,10 @@ CALLS = {
     "unlabel_thread": ({"thread_id": "t1", "label_ids": "INBOX"}, "POST threads/t1/modify"),
     "label_message": ({"message_id": "m1", "label_ids": ["STARRED"]}, "POST messages/m1/modify"),
     "unlabel_message": ({"message_id": "m1", "label_ids": ["UNREAD"]}, "POST messages/m1/modify"),
+    "update_message_labels": (
+        {"message_id": "m1", "add_label_ids": ["Label_7"], "remove_label_ids": "INBOX"},
+        "POST messages/m1/modify",
+    ),
     "trash_thread": ({"thread_id": "t1"}, "POST threads/t1/trash"),
     "untrash_thread": ({"thread_id": "t1"}, "POST threads/t1/untrash"),
     "trash_message": ({"message_id": "m1"}, "POST messages/m1/trash"),
@@ -279,6 +283,7 @@ def test_tools_that_lose_or_overwrite_something_are_marked_destructive(make_sess
     assert destructive == {
         "unlabel_thread",
         "unlabel_message",
+        "update_message_labels",
         "trash_thread",
         "trash_message",
         "mark_thread_spam",
@@ -409,3 +414,55 @@ def test_updating_a_draft_that_is_not_a_reply_adds_no_reply_headers(make_session
     assert message["In-Reply-To"] is None
     assert message["References"] is None
     assert message["Subject"] == "Hello"
+
+
+def sent_body(fake):
+    (request,) = [r for r in fake.requests if r.url.path.endswith("/modify")]
+    return json.loads(request.content)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "body"),
+    [
+        (
+            {"add_label_ids": ["Label_7", "STARRED"], "remove_label_ids": "INBOX"},
+            {"addLabelIds": ["Label_7", "STARRED"], "removeLabelIds": ["INBOX"]},
+        ),
+        ({"add_label_ids": "Label_7"}, {"addLabelIds": ["Label_7"], "removeLabelIds": []}),
+        ({"remove_label_ids": ["UNREAD"]}, {"addLabelIds": [], "removeLabelIds": ["UNREAD"]}),
+    ],
+)
+def test_labels_are_added_and_removed_in_one_call(make_session, arguments, body):
+    session, fake = make_session(ROUTES)
+    result = call(
+        server.build_server(session, manage=True),
+        "update_message_labels",
+        {"message_id": "m1", **arguments},
+    )
+    assert sent_body(fake) == body
+    assert (result["message_id"], result["labels"]) == ("m1", ["INBOX"])
+
+
+@pytest.mark.parametrize(
+    ("arguments", "says"),
+    [
+        ({}, "at least one label id"),
+        ({"add_label_ids": [], "remove_label_ids": []}, "at least one label id"),
+        ({"add_label_ids": ["Label_7"], "remove_label_ids": ["Label_7"]}, "both"),
+        ({"add_label_ids": ["TRASH"]}, "trash or spam tools"),
+        ({"remove_label_ids": ["spam"]}, "trash or spam tools"),
+        ({"add_label_ids": ["a/b"]}, "id"),
+        ({"add_label_ids": [f"L{i}" for i in range(101)]}, "at most 100"),
+    ],
+)
+def test_a_label_change_that_cannot_be_made_is_refused_before_any_request(
+    make_session, arguments, says
+):
+    session, fake = make_session(ROUTES, alias="work")
+    with pytest.raises(ToolError, match=says):
+        call(
+            server.build_server(session, manage=True),
+            "update_message_labels",
+            {"message_id": "m1", **arguments},
+        )
+    assert not [p for p in fake.paths() if "modify" in p]

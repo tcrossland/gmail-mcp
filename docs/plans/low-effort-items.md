@@ -1,6 +1,6 @@
 # Plan: the eight low-effort backlog items
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 2 of 4
 
 ## Goal
 
@@ -32,10 +32,10 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 - An attachment name of the form `=?charset?b?…?=` is refused whether it was given in the
   call or read from the mailbox, with the same way out: give another in `filename`.
 
-## Stage 1 — The new tool   [current]
-- [ ] `update_message_labels`, with tests and the tool-list docs
+## Stage 1 — The new tool   [done]
+- [x] `update_message_labels`, with tests and the tool-list docs
 
-## Stage 2 — Fixes to writing mail
+## Stage 2 — Fixes to writing mail   [current]
 - [ ] One limit on a reply's files and its quoted original together
 - [ ] Refuse a bad address, subject or reply id before fetching
 - [ ] Say why a forward of a message with an unreadable From fails
