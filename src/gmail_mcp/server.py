@@ -27,6 +27,11 @@ DESTRUCTIVE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True
 )
 
+# Mail that has gone can't be recalled, and sending twice sends two.
+SEND = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=True
+)
+
 # The complete tool set. A test checks the server registers exactly these.
 TOOL_NAMES = (
     "list_accounts",
@@ -58,6 +63,8 @@ MANAGE_TOOL_NAMES = (
     "update_draft",
     "delete_draft",
 )
+# Added only for a mailbox signed in with --send. A test checks these too.
+SEND_TOOL_NAMES = ("send_message", "reply", "forward")
 
 
 def addresses(value: list[str] | str | None) -> tuple[str, ...]:
@@ -174,9 +181,11 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         cc: list[str] | str | None = None,
         bcc: list[str] | str | None = None,
         reply_to_message_id: str | None = None,
+        html_body: str | None = None,
     ) -> dict:
         """Create a draft in this mailbox, from this mailbox's address. It is not sent.
         to, cc and bcc each take one address or a list of addresses.
+        body is plain text, not Markdown; give html_body as well for a formatted version.
         Give reply_to_message_id to draft a reply in that message's thread; the subject then
         defaults to 'Re: <original subject>'."""
         return labelled(
@@ -188,6 +197,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
                 addresses(cc),
                 addresses(bcc),
                 reply_to_message_id,
+                html_body,
             )
         )
 
@@ -203,6 +213,8 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
 
     if manage:
         _add_manage_tools(server, labelled, call)
+    if send:
+        _add_send_tools(server, labelled, call)
     return server
 
 
@@ -306,9 +318,11 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
         subject: str = "",
         cc: list[str] | str | None = None,
         bcc: list[str] | str | None = None,
+        html_body: str | None = None,
     ) -> dict:
-        """Replace a draft's recipients, subject and body with plain text; the old ones are
-        lost, formatting included, so give every recipient again. It is not sent. A reply
+        """Replace a draft's recipients, subject and body; the old ones are lost, formatting
+        included, so give every recipient again. body is plain text, and html_body an
+        optional formatted version. It is not sent. A reply
         draft stays in its thread, and an empty subject keeps the one the draft had. A draft with an
         attachment, an inline image, a Reply-To or another From address is refused: edit it in
         Gmail."""
@@ -321,6 +335,7 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
                 body,
                 addresses(cc),
                 addresses(bcc),
+                html_body,
             )
         )
 
@@ -328,3 +343,102 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
     def delete_draft(draft_id: str) -> dict:
         """Delete a draft. Permanent: it doesn't go to Trash."""
         return labelled(call(gmail.delete_draft, draft_id))
+
+
+def _add_send_tools(server: MCPServer, labelled, call) -> None:
+    """The tools that send mail, for a mailbox signed in with --send. Nothing they send can
+    be recalled."""
+
+    @server.tool(annotations=SEND)
+    def send_message(
+        to: list[str] | str | None = None,
+        body: str = "",
+        subject: str = "",
+        cc: list[str] | str | None = None,
+        bcc: list[str] | str | None = None,
+        reply_to_message_id: str | None = None,
+        html_body: str | None = None,
+        draft_id: str | None = None,
+    ) -> dict:
+        """Send an email from this mailbox's address, at once. It can't be recalled, so only
+        send what the owner asked for, to the people they named.
+        Either give draft_id alone, to send a draft as it stands, or give the message: to, cc
+        and bcc each take one address or a list; body is plain text, not Markdown, and
+        html_body an optional formatted version.
+        Give reply_to_message_id to send it in that message's thread; the subject then
+        defaults to 'Re: <original subject>'."""
+        if draft_id is not None:
+            if to or body or subject or cc or bcc or reply_to_message_id or html_body:
+                raise ToolError(
+                    f"[{server.name.removeprefix('gmail-')}] give draft_id alone: a draft is sent "
+                    "as it stands, so change it with update_draft first"
+                )
+            return labelled(call(gmail.send_draft, draft_id))
+        return labelled(
+            call(
+                gmail.send_message,
+                addresses(to),
+                subject,
+                body,
+                addresses(cc),
+                addresses(bcc),
+                reply_to_message_id,
+                html_body,
+            )
+        )
+
+    @server.tool(annotations=SEND)
+    def reply(
+        message_id: str,
+        body: str = "",
+        reply_all: bool = False,
+        to: list[str] | str | None = None,
+        cc: list[str] | str | None = None,
+        bcc: list[str] | str | None = None,
+        html_body: str | None = None,
+    ) -> dict:
+        """Send a reply to a message, in its thread, at once. It can't be recalled.
+        It goes to the sender, or to the message's Reply-To address. With reply_all it also
+        goes to everyone else the message went to, as Cc. Give to or cc to choose the
+        recipients yourself. body is plain text, not Markdown, and html_body an optional
+        formatted version. The original's text isn't quoted in the reply. The result lists
+        who it went to."""
+        return labelled(
+            call(
+                gmail.reply,
+                message_id,
+                body,
+                reply_all,
+                addresses(to),
+                addresses(cc),
+                addresses(bcc),
+                html_body,
+            )
+        )
+
+    @server.tool(annotations=SEND)
+    def forward(
+        message_id: str,
+        to: list[str] | str,
+        body: str = "",
+        cc: list[str] | str | None = None,
+        bcc: list[str] | str | None = None,
+        html_body: str | None = None,
+    ) -> dict:
+        """Send a message on to someone else, at once, with its text and every attachment.
+        It can't be recalled, and it hands the message's contents to the recipients: only
+        forward what the owner asked for, to the people they named.
+        body is an optional note put before the forwarded message, in plain text, and
+        html_body an optional formatted version of the note. An image shown inside the
+        original's formatted body isn't carried, and a message over 10 MB is refused."""
+        return labelled(
+            call(
+                gmail.forward,
+                message_id,
+                addresses(to),
+                body,
+                addresses(cc),
+                addresses(bcc),
+                html_body,
+            )
+        )

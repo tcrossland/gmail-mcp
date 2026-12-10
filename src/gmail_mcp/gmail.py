@@ -2,11 +2,13 @@
 
 The first part reads mail and creates drafts, and is all a mailbox gets by default. The calls
 under "Changing mail" label, trash, mark spam, manage labels and edit drafts; the server
-offers them only for a mailbox signed in with --manage. There is deliberately no call that
-sends mail, and none that deletes a received or sent message: the only deletes are of a draft
+offers them only for a mailbox signed in with --manage. The calls under "Sending mail" send,
+reply and forward; the server offers them only for a mailbox signed in with --send. There is
+deliberately no call that deletes a received or sent message: the only deletes are of a draft
 and of a label.
 """
 
+import base64
 import email.utils
 import re
 import threading
@@ -35,6 +37,9 @@ MAX_LABELS_PER_CHANGE = 100
 MAX_LABEL_NAME_CHARS = 225
 # Labels with their own calls, so a label change can't trash mail or mark it spam by accident.
 OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
+# The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
+# Gmail itself: the whole message is held in memory, and sent as one JSON request.
+MAX_FORWARD_BYTES = 10_000_000
 THREADS, MESSAGES = "threads", "messages"
 
 
@@ -178,6 +183,46 @@ def list_labels(session: Session) -> list[dict]:
     return [{"id": lab["id"], "name": lab["name"], "type": lab.get("type")} for lab in labels]
 
 
+@dataclass(frozen=True)
+class RepliedTo:
+    """What a reply takes from the message it answers."""
+
+    thread_id: str | None = None
+    in_reply_to: str | None = None
+    references: str | None = None
+    subject: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
+    size: int = 0
+
+
+REPLY_HEADERS = ("Message-ID", "References", "Subject", "From", "Reply-To", "To", "Cc")
+
+
+def _replied_to(session: Session, message_id: str) -> RepliedTo:
+    original = session.request(
+        "GET",
+        f"/messages/{_id(message_id)}",
+        params={"format": "metadata", "metadataHeaders": list(REPLY_HEADERS)},
+    )
+    headers = {
+        name: _unfold(value) or ""
+        for name, value in mime.headers_of(original.get("payload", {})).items()
+    }
+    in_reply_to = headers.get("message-id") or None
+    return RepliedTo(
+        thread_id=original.get("threadId"),
+        in_reply_to=in_reply_to,
+        references=" ".join(filter(None, [headers.get("references"), in_reply_to])) or None,
+        subject=headers.get("subject", ""),
+        headers=headers,
+        size=original.get("sizeEstimate") or 0,
+    )
+
+
+def _in_thread(raw: str, thread_id: str | None) -> dict:
+    return {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
+
+
 def create_draft(
     session: Session,
     to: Sequence[str],
@@ -186,29 +231,24 @@ def create_draft(
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
     reply_to_message_id: str | None = None,
+    html_body: str | None = None,
 ) -> dict:
     """Create a draft from this mailbox's address; with a message id, as a reply in its thread."""
-    thread_id = in_reply_to = references = None
+    original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
     if reply_to_message_id:
-        original = session.request(
-            "GET",
-            f"/messages/{_id(reply_to_message_id)}",
-            params={
-                "format": "metadata",
-                "metadataHeaders": ["Message-ID", "References", "Subject"],
-            },
-        )
-        headers = mime.headers_of(original.get("payload", {}))
-        thread_id = original.get("threadId")
-        in_reply_to = _unfold(headers.get("message-id"))
-        references = (
-            " ".join(filter(None, [_unfold(headers.get("references")), in_reply_to])) or None
-        )
-        subject = subject or mime.reply_subject(_unfold(headers.get("subject")) or "")
+        subject = subject or mime.reply_subject(original.subject)
     raw = mime.build_raw_message(
-        session.address, to, subject, body, cc, bcc, in_reply_to, references
+        session.address,
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        original.in_reply_to,
+        original.references,
+        html_body,
     )
-    message = {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
+    message = _in_thread(raw, original.thread_id)
     draft = session.request("POST", "/drafts", json={"message": message})
     return {
         "draft_id": draft.get("id"),
@@ -350,8 +390,9 @@ def update_draft(
     body: str,
     cc: Sequence[str] = (),
     bcc: Sequence[str] = (),
+    html_body: str | None = None,
 ) -> dict:
-    """Replace a draft's recipients, subject and body with a plain-text message from this
+    """Replace a draft's recipients, subject and body with a new message from this
     mailbox's address. It stays in its thread, with the headers that make it a reply; an
     empty subject keeps the one it had.
 
@@ -387,10 +428,9 @@ def update_draft(
         bcc,
         _unfold(headers.get("in-reply-to")),
         _unfold(headers.get("references")),
+        html_body,
     )
-    thread_id = old.get("threadId")
-    message = {"raw": raw, **({"threadId": thread_id} if thread_id else {})}
-    draft = session.request("PUT", path, json={"message": message})
+    draft = session.request("PUT", path, json={"message": _in_thread(raw, old.get("threadId"))})
     return {
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
@@ -405,3 +445,162 @@ def delete_draft(session: Session, draft_id: str) -> dict:
     """Permanent: Gmail doesn't move a deleted draft to Trash."""
     session.request("DELETE", f"/drafts/{_id(draft_id)}")
     return {"deleted_draft_id": draft_id, "permanent": True}
+
+
+# Sending mail. Offered only for a mailbox signed in with --send.
+
+
+def _sent(session: Session, message: dict, **details) -> dict:
+    return {
+        "sent": True,
+        "message_id": message.get("id"),
+        "thread_id": message.get("threadId"),
+        "from": session.address,
+        **details,
+    }
+
+
+def _send(
+    session: Session,
+    to: Sequence[str],
+    subject: str,
+    body: str,
+    cc: Sequence[str],
+    bcc: Sequence[str],
+    original: RepliedTo,
+    html_body: str | None,
+    attachments: Sequence[mime.Attachment] = (),
+) -> dict:
+    """Build a message from this mailbox's address and send it. It can't be recalled."""
+    if not body and not html_body and not attachments:
+        raise GmailError("a message needs a body")
+    raw = mime.build_raw_message(
+        session.address,
+        to,
+        subject,
+        body,
+        cc,
+        bcc,
+        original.in_reply_to,
+        original.references,
+        html_body,
+        attachments,
+    )
+    message = session.request("POST", "/messages/send", json=_in_thread(raw, original.thread_id))
+    return _sent(session, message, to=list(to), cc=list(cc), bcc=list(bcc), subject=subject)
+
+
+def send_message(
+    session: Session,
+    to: Sequence[str],
+    subject: str,
+    body: str,
+    cc: Sequence[str] = (),
+    bcc: Sequence[str] = (),
+    reply_to_message_id: str | None = None,
+    html_body: str | None = None,
+) -> dict:
+    """Send a new message; with a message id, in that message's thread as a reply to it."""
+    original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
+    if reply_to_message_id:
+        subject = subject or mime.reply_subject(original.subject)
+    return _send(session, to, subject, body, cc, bcc, original, html_body)
+
+
+def send_draft(session: Session, draft_id: str) -> dict:
+    """Send a draft as it stands. Gmail removes it from Drafts."""
+    message = session.request("POST", "/drafts/send", json={"id": _id(draft_id)})
+    return _sent(session, message, draft_id=draft_id)
+
+
+def _addresses(*values: str | None) -> list[str]:
+    """The bare addresses in some address headers, in order, each once."""
+    found = [address for _, address in email.utils.getaddresses([v for v in values if v])]
+    return list(dict.fromkeys(address for address in found if "@" in address))
+
+
+def reply_recipients(headers: dict[str, str], own: str, reply_all: bool) -> tuple[list, list]:
+    """Who a reply goes to, as (To, Cc), from the original's headers.
+
+    To is the sender, or the Reply-To address when there is one. A reply to a message this
+    mailbox sent goes to that message's recipients. Replying to all adds everyone else the
+    original went to as Cc. This mailbox's own address is never a recipient.
+    """
+
+    def others(addresses: list[str], *, besides: Sequence[str] = ()) -> list[str]:
+        skip = {own.casefold(), *(address.casefold() for address in besides)}
+        return [address for address in addresses if address.casefold() not in skip]
+
+    senders = _addresses(headers.get("from"))
+    if senders and all(address.casefold() == own.casefold() for address in senders):
+        to = others(_addresses(headers.get("to")))
+        rest = _addresses(headers.get("cc"))
+    else:
+        to = others(_addresses(headers.get("reply-to")) or senders)
+        rest = _addresses(headers.get("to"), headers.get("cc"))
+    return to, others(rest, besides=to) if reply_all else []
+
+
+def reply(
+    session: Session,
+    message_id: str,
+    body: str,
+    reply_all: bool = False,
+    to: Sequence[str] = (),
+    cc: Sequence[str] = (),
+    bcc: Sequence[str] = (),
+    html_body: str | None = None,
+) -> dict:
+    """Send a reply in the message's thread. `to` and `cc`, when given, replace the
+    recipients worked out from the original."""
+    original = _replied_to(session, message_id)
+    default_to, default_cc = reply_recipients(original.headers, session.address, reply_all)
+    to, cc = list(to) or default_to, list(cc) or default_cc
+    if not to:
+        raise GmailError("there is nobody to reply to: give the recipients in `to`")
+    subject = mime.reply_subject(original.subject)
+    return _send(session, to, subject, body, cc, bcc, original, html_body)
+
+
+def _too_large(size: int) -> GmailError:
+    limit = MAX_FORWARD_BYTES // 1_000_000
+    return GmailError(
+        f"this message is too large to forward ({size // 1_000_000} MB; the limit is {limit} "
+        "MB): forward it from Gmail"
+    )
+
+
+def forward(
+    session: Session,
+    message_id: str,
+    to: Sequence[str],
+    body: str = "",
+    cc: Sequence[str] = (),
+    bcc: Sequence[str] = (),
+    html_body: str | None = None,
+) -> dict:
+    """Send the message on to someone else, in its thread, with its text and attachments
+    after `body`. An image shown inside the original's HTML isn't carried."""
+    about = _replied_to(session, message_id)
+    if about.size > MAX_FORWARD_BYTES:
+        raise _too_large(about.size)
+    if not to:
+        raise GmailError("a forward needs at least one To address")
+    encoded = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "raw"})
+    padded = encoded.get("raw", "") + "=" * (-len(encoded.get("raw", "")) % 4)
+    raw = base64.urlsafe_b64decode(padded)
+    if len(raw) > MAX_FORWARD_BYTES:
+        raise _too_large(len(raw))
+    original = mime.read_original(raw)
+    sent = _send(
+        session,
+        to,
+        mime.forward_subject(original.subject or about.subject),
+        mime.forwarded_text(body, original),
+        cc,
+        bcc,
+        RepliedTo(thread_id=about.thread_id),
+        mime.forwarded_html(html_body, original) if html_body else None,
+        original.attachments,
+    )
+    return {**sent, "attachments": [a.filename for a in original.attachments]}

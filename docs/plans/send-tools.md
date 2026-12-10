@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 3 of 7
+**Status:** in progress — Stage 4 of 7
 
 ## Goal
 
@@ -35,15 +35,15 @@ opted in still has no tool that sends. Decision: ADR 0006
 - Acceptance: each of the four flag combinations asks for and accepts exactly its scopes;
   the four scope sets register four tool sets, and anything else the eight.
 
-## Stage 3 — the sending tools   [current]
-- [ ] The message builder takes an HTML body and attachment parts — files:
+## Stage 3 — the sending tools   [done]
+- [x] The message builder takes an HTML body and attachment parts — files:
       `src/gmail_mcp/mime.py`
-- [ ] `send_message`, `reply`, `forward`; `html_body` on `create_draft` and `update_draft`
+- [x] `send_message`, `reply`, `forward`; `html_body` on `create_draft` and `update_draft`
       — files: `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`
 - Acceptance: the tests listed under "Tests" pass, and no tool of a mailbox without
   `--send` can reach a send endpoint.
 
-## Stage 4 — attachment download   [not started]
+## Stage 4 — attachment download   [current]
 - [ ] `get_message` and `get_thread` list each attachment's id, type and size.
 - [ ] `download_attachment`, in every mailbox, with a size cap.
 - Acceptance: the tool returns the attachment's bytes, refuses one over the cap, and makes
@@ -91,6 +91,16 @@ Written before the code they cover, and seen failing.
   an embedded resource holding base64 bytes. What claude.ai does with the last two from a
   custom connector is checked in Stage 7, not by a throwaway tool now, so the owner signs
   in once.
+- 2026-12-10, Stage 3 — `forward` refuses an original over 10 MB as Gmail stores it. The
+  whole message is held in memory and sent as one JSON request, and Google's reference gives
+  no size limit for that request, so the cap is a guess to revisit after the owner's run.
+- 2026-12-10, Stage 3 — replies and forwards use bare addresses, without display names.
+  `forward` sends in the original's thread, as Gmail does. The HTML version of a forward
+  shows the original as plain text; the original's own HTML isn't passed on.
+- 2026-12-10, Stage 3 — `send_message` with `draft_id` refuses any other field, so a call
+  can't look as if it changed the draft it sends.
+- 2026-12-10, Stage 3 — with the gate in `cli.py` replaced by a constant, four wiring tests
+  failed; the file was restored.
 
 ## Decisions
 

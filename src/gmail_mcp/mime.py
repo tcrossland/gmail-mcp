@@ -1,10 +1,15 @@
-"""Build the RFC 2822 message for a draft, and read bodies out of Gmail's message payloads."""
+"""Build the RFC 2822 message for a draft or a send, and read bodies out of Gmail's message
+payloads."""
 
 import base64
+import email
 import email.policy
 import email.utils
+import html
 import html.parser
+import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from email.message import EmailMessage
 
 MAX_BODY_CHARS = 20_000
@@ -39,6 +44,28 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
     return ", ".join(cleaned)
 
 
+@dataclass(frozen=True)
+class Attachment:
+    """A file carried by a message: its name, its MIME type and its bytes."""
+
+    filename: str
+    mime_type: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class Original:
+    """What a forward carries of the message it forwards."""
+
+    sender: str
+    date: str
+    subject: str
+    to: str
+    cc: str
+    text: str
+    attachments: tuple[Attachment, ...]
+
+
 def build_raw_message(
     from_address: str,
     to: Sequence[str],
@@ -48,10 +75,18 @@ def build_raw_message(
     bcc: Sequence[str] = (),
     in_reply_to: str | None = None,
     references: str | None = None,
+    html_body: str | None = None,
+    attachments: Sequence[Attachment] = (),
 ) -> str:
-    """Return the message as base64url text, the form Gmail's `raw` field takes."""
+    """Return the message as base64url text, the form Gmail's `raw` field takes.
+
+    With `html_body` the message carries both versions, and a missing plain one is made from
+    the HTML.
+    """
     if not to:
-        raise DraftError("a draft needs at least one To address")
+        raise DraftError("a message needs at least one To address")
+    if not body and html_body:
+        body = html_to_text(html_body)
     message = EmailMessage(policy=email.policy.SMTP)
     message["From"] = _clean_addresses("From", [from_address])
     message["To"] = _clean_addresses("To", to)
@@ -65,7 +100,84 @@ def build_raw_message(
     if references:
         message["References"] = _clean_header("References", references)
     message.set_content(body)
+    if html_body:
+        message.add_alternative(html_body, subtype="html")
+    for attachment in attachments:
+        maintype, _, subtype = attachment.mime_type.partition("/")
+        message.add_attachment(
+            attachment.data,
+            maintype=maintype,
+            subtype=subtype,
+            filename=_clean_header("an attachment's name", attachment.filename),
+        )
     return base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+
+
+def forward_subject(subject: str) -> str:
+    return subject if subject.lower().startswith(("fwd:", "fw:")) else f"Fwd: {subject}"
+
+
+MIME_TYPE = re.compile(r"[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
+
+
+def _attachment(part: EmailMessage, index: int) -> Attachment:
+    """One attached part with its bytes as they were sent. An attached message goes as a
+    file, and a type that can't be written back becomes a plain binary one."""
+    if part.get_content_maintype() in ("message", "multipart"):
+        inner = part.get_payload()
+        data = inner[0].as_bytes() if isinstance(inner, list) and inner else part.as_bytes()
+        return Attachment(
+            part.get_filename() or f"attached-{index}.eml", "application/octet-stream", data
+        )
+    data = part.get_payload(decode=True) or b""
+    kind = part.get_content_type()
+    if not MIME_TYPE.fullmatch(kind):
+        kind = "application/octet-stream"
+    return Attachment(part.get_filename() or f"attachment-{index}", kind, data)
+
+
+def read_original(raw: bytes) -> Original:
+    """The headers, text and attachments of a whole message, for forwarding it. An image
+    shown inside an HTML body isn't an attachment and isn't carried."""
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+    plain = message.get_body(preferencelist=("plain",))
+    if plain is not None:
+        text = plain.get_content()
+    else:
+        markup = message.get_body(preferencelist=("html",))
+        text = html_to_text(markup.get_content()) if markup is not None else ""
+    return Original(
+        sender=str(message.get("From", "")),
+        date=str(message.get("Date", "")),
+        subject=str(message.get("Subject", "")),
+        to=str(message.get("To", "")),
+        cc=str(message.get("Cc", "")),
+        text=text,
+        attachments=tuple(
+            _attachment(part, index) for index, part in enumerate(message.iter_attachments(), 1)
+        ),
+    )
+
+
+def forwarded_text(comment: str, original: Original) -> str:
+    """The body of a forward: the sender's comment, then the original as Gmail lays it out."""
+    lines = [
+        "---------- Forwarded message ---------",
+        f"From: {original.sender}",
+        f"Date: {original.date}",
+        f"Subject: {original.subject}",
+        f"To: {original.to}",
+        *([f"Cc: {original.cc}"] if original.cc else []),
+        "",
+        original.text,
+    ]
+    return (f"{comment}\n\n" if comment else "") + "\n".join(lines)
+
+
+def forwarded_html(comment_html: str, original: Original) -> str:
+    """The HTML version of a forward: the comment as given, the original as plain text."""
+    quoted = html.escape(forwarded_text("", original))
+    return f'{comment_html}<br><pre style="white-space: pre-wrap">{quoted}</pre>'
 
 
 def reply_subject(subject: str) -> str:

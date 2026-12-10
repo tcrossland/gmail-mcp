@@ -357,6 +357,12 @@ def serving(monkeypatch, scope):
     [
         (" ".join(oauth.SCOPES), server.TOOL_NAMES),
         (THREE, server.TOOL_NAMES + server.MANAGE_TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, SEND)), server.TOOL_NAMES + server.SEND_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND)),
+            server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
+        ),
+        (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
     ],
 )
 def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
@@ -373,6 +379,12 @@ def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
     [
         (" ".join(oauth.SCOPES), server.TOOL_NAMES),
         (THREE, server.TOOL_NAMES + server.MANAGE_TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, SEND)), server.TOOL_NAMES + server.SEND_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND)),
+            server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
+        ),
+        (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
     ],
 )
 def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
