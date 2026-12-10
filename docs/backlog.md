@@ -19,7 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### 0.1.0
-- Retry a Gmail request on 429 and 5xx — feat — value: M, effort: M — a call fails on the first such response, and a long run of searches can meet Gmail's per-user rate limit
 - Type checking in CI — debt — value: L, effort: M — ruff runs, no type checker does
 
 ### Unscheduled

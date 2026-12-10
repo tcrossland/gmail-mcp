@@ -12,6 +12,7 @@ import base64
 import email.utils
 import re
 import threading
+import time
 import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -66,8 +67,26 @@ TEXT_TYPES = frozenset({"application/json", "application/xml"})
 THREADS, MESSAGES = "threads", "messages"
 
 
+# A request Gmail refuses as too many (429) wasn't acted on, so any method is tried again. A
+# server error (5xx) is tried again only for a GET: a send that failed that way may have gone,
+# and a second try could send twice.
+RETRY_WAITS = (1.0, 2.0)  # seconds before the second and third tries
+MAX_RETRY_AFTER = 8.0  # the longest wait Google's Retry-After header can ask for
+TOO_MANY = 429
+SERVER_ERRORS = frozenset({500, 502, 503, 504})
+
+
 class GmailError(Exception):
     """A Gmail API call failed; the message carries Google's reason."""
+
+
+def _retry_wait(response: httpx2.Response, tries_made: int) -> float:
+    """Seconds to wait before trying again: Google's Retry-After when it gives a number of
+    seconds, capped, else this try's own wait."""
+    asked = response.headers.get("Retry-After", "").strip()
+    if asked.isascii() and asked.isdigit():
+        return min(float(asked), MAX_RETRY_AFTER)
+    return RETRY_WAITS[tries_made - 1]
 
 
 @dataclass
@@ -81,6 +100,7 @@ class Session:
     http: httpx2.Client
     clock: Callable[[], float] = oauth.wall_clock
     name: str = ""  # shown as the sender of mail and drafts made here; empty for none
+    sleep: Callable[[float], None] = time.sleep  # the wait between tries; tests replace it
     _token: oauth.AccessToken | None = field(default=None, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
@@ -108,8 +128,14 @@ class Session:
             return self._token.scope if self._token else ""
 
     def request(self, method: str, path: str, **kwargs) -> dict:
-        headers = {"Authorization": f"Bearer {self.access_token()}"}
-        response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
+        for tries_made in range(1, len(RETRY_WAITS) + 2):
+            headers = {"Authorization": f"Bearer {self.access_token()}"}
+            response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
+            status = response.status_code
+            again = status == TOO_MANY or (method == "GET" and status in SERVER_ERRORS)
+            if not again or tries_made > len(RETRY_WAITS):
+                break
+            self.sleep(_retry_wait(response, tries_made))
         if response.status_code >= 400:
             try:
                 reason = response.json()["error"]["message"]

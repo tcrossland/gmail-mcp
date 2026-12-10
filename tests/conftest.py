@@ -89,7 +89,10 @@ def make_session():
     def make(routes: dict, alias="work", address="me@example.com", clock=lambda: 1000.0):
         fake = FakeGoogle({TOKEN_ROUTE: token_response, **routes})
         http = httpx2.Client(transport=httpx2.MockTransport(fake))
-        session = gmail.Session(alias, address, CLIENT, "rt-1", http, clock=clock)
+        fake.waits = []  # the seconds a retry would have slept: no test waits for real
+        session = gmail.Session(
+            alias, address, CLIENT, "rt-1", http, clock=clock, sleep=fake.waits.append
+        )
         return session, fake
 
     return make

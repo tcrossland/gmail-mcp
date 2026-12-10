@@ -1,6 +1,6 @@
 # Plan: the nine items before 0.1.0
 
-**Status:** in progress — Stage 3 of 5
+**Status:** in progress — Stage 4 of 5
 
 ## Goal
 
@@ -62,12 +62,12 @@ and when to sign in again.
 - Acceptance: a test for each; the log line's test asserts no address, subject or body
   appears in it.
 
-## Stage 3 — Retries   [current]
-- [ ] Retry on 429, and on 5xx for a GET — files: `src/gmail_mcp/gmail.py`
+## Stage 3 — Retries   [done]
+- [x] Retry on 429, and on 5xx for a GET — files: `src/gmail_mcp/gmail.py`
 - Acceptance: tests show a POST answered 503 is not retried, a GET is, and a third failure
   surfaces Google's reason.
 
-## Stage 4 — Type checking in CI   [not started]
+## Stage 4 — Type checking in CI   [current]
 - [ ] Choose and pin a type checker; record its licence
 - [ ] Fix or annotate what it finds
 - [ ] Add it to CI and to the commands in `CLAUDE.md` and the README
@@ -83,5 +83,7 @@ and when to sign in again.
 
 - 2026-12-10, Stage 2 — the refused-token message is a plain `AuthError` with new wording, not a new error type: nothing needs to tell the two apart.
 - 2026-12-10, Stage 2 — a logged id is shown only when it is letters, digits, `_` and `-`, at most 128 of them; anything else shows as `?`, so a call can't write mail or a forged line into the logs.
+- 2026-12-10, Stage 3 — no changelog line for the retry: before the first release Unreleased lists capabilities, and this refines the tools it already names. The README says what is retried.
+- 2026-12-10, Stage 3 — a 403 that Gmail labels as a rate limit is not retried: the plan named 429 and the server errors only.
 
 ## Corrections
