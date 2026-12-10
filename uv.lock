@@ -149,6 +149,7 @@ dependencies = [
     { name = "httpx2" },
     { name = "keyring" },
     { name = "mcp" },
+    { name = "pydantic" },
     { name = "starlette" },
     { name = "uvicorn" },
 ]
@@ -164,6 +165,7 @@ requires-dist = [
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "keyring", specifier = "==25.7.0" },
     { name = "mcp", specifier = "==2.3.0" },
+    { name = "pydantic", specifier = "==2.14.4" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.56.0" },
 ]

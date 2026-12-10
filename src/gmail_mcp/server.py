@@ -5,7 +5,7 @@ import json
 import logging
 import traceback
 from importlib.metadata import version
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx2
 from mcp.server.mcpserver import MCPServer
@@ -17,6 +17,7 @@ from mcp.types import (
     TextContent,
     ToolAnnotations,
 )
+from pydantic import BaseModel, Field
 
 from . import gmail, mime, oauth
 
@@ -142,6 +143,35 @@ def named(session: gmail.Session) -> gmail.Session:
     return session.with_name("")
 
 
+class NewAttachment(BaseModel):
+    """A file to attach. Give content and filename; or give message_id and part_id to attach
+    a file that is already in this mailbox, which needs no content."""
+
+    filename: Annotated[
+        str | None, Field(description="The file's name, as recipients will see it.")
+    ] = None
+    content: Annotated[
+        str | None,
+        Field(description="The file itself, base64-encoded.", json_schema_extra={"format": "byte"}),
+    ] = None
+    mime_type: Annotated[
+        str | None,
+        Field(description="Its media type, such as application/pdf. Optional."),
+    ] = None
+    message_id: Annotated[
+        str | None,
+        Field(description="A message in this mailbox that has the file, in place of content."),
+    ] = None
+    part_id: Annotated[
+        str | None,
+        Field(description="The file's part_id in that message, as get_message lists it."),
+    ] = None
+
+
+def _specs(attachments: list[NewAttachment] | None) -> list[dict]:
+    return [file.model_dump(exclude_none=True) for file in attachments or []]
+
+
 def build_server(session: gmail.Session, manage: bool = False, send: bool = False) -> MCPServer:
     """The mailbox's tools. `manage` adds the ones that change mail and `send` the ones that
     send it: pass what `grant_capabilities` found."""
@@ -241,6 +271,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         html_body: str | None = None,
         quote_original: bool = True,
         include_signature: bool = False,
+        attachments: list[NewAttachment] | None = None,
     ) -> dict:
         """Create a draft in this mailbox, from this mailbox's address. It is not sent.
         to, cc and bcc each take one address or a list of addresses.
@@ -249,7 +280,10 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         defaults to 'Re: <original subject>', and that message is quoted after the body, with
         its formatting and the pictures shown inside its text, so don't repeat it in body.
         quote_original false leaves it out. A message over 10 MB can't be quoted.
-        include_signature adds the mailbox's Gmail signature after the body."""
+        include_signature adds the mailbox's Gmail signature after the body.
+        attachments adds files: each is a filename with its base64 content, or the message_id
+        and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
+        update_draft can't change a draft that has files: make a new one."""
         return labelled(
             call(
                 gmail.create_draft,
@@ -262,6 +296,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
                 html_body,
                 quote_original,
                 include_signature=include_signature,
+                attachments=_specs(attachments),
             )
         )
 
@@ -456,6 +491,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         draft_id: str | None = None,
         quote_original: bool = True,
         include_signature: bool = False,
+        attachments: list[NewAttachment] | None = None,
     ) -> dict:
         """Send an email from this mailbox's address, at once. It can't be recalled, so only
         send what the owner asked for, to the people they named.
@@ -467,10 +503,13 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         defaults to 'Re: <original subject>', and that message is quoted after the body, so
         everyone in to, cc and bcc gets its text and the pictures shown inside it.
         quote_original false leaves it out. A message over 10 MB can't be quoted.
-        include_signature adds the mailbox's Gmail signature after the body."""
+        include_signature adds the mailbox's Gmail signature after the body.
+        attachments adds files: each is a filename with its base64 content, or the message_id
+        and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
+        A file from this mailbox goes to every recipient, so attach only what the owner named."""
         if draft_id is not None:
             given = to or body or subject or cc or bcc or reply_to_message_id or html_body
-            if given or include_signature:
+            if given or include_signature or attachments:
                 raise ToolError(
                     f"[{server.name.removeprefix('gmail-')}] give draft_id alone: a draft is sent "
                     "as it stands, so change it with update_draft first"
@@ -488,6 +527,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
                 html_body,
                 quote_original,
                 include_signature=include_signature,
+                attachments=_specs(attachments),
             )
         )
 
@@ -502,6 +542,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         html_body: str | None = None,
         quote_original: bool = True,
         include_signature: bool = False,
+        attachments: list[NewAttachment] | None = None,
     ) -> dict:
         """Send a reply to a message, in its thread, at once. It can't be recalled.
         It goes to the address the message is from. With reply_all it also goes to everyone
@@ -513,7 +554,10 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         formatting and the pictures shown inside its text but not its attachments, so every
         recipient gets its contents; don't repeat it in body. quote_original false leaves it
         out. A message over 10 MB can't be quoted. include_signature adds the mailbox's
-        Gmail signature after the body. The result lists who it went to."""
+        Gmail signature after the body.
+        attachments adds files: each is a filename with its base64 content, or the message_id
+        and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
+        The result lists who it went to."""
         return labelled(
             call(
                 gmail.reply,
@@ -526,6 +570,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
                 html_body,
                 quote_original,
                 include_signature=include_signature,
+                attachments=_specs(attachments),
             )
         )
 

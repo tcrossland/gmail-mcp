@@ -51,6 +51,8 @@ SENT_TO_CHECK = 50
 # The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
 # Gmail itself: the whole message is held in memory, and sent as one JSON request.
 MAX_FORWARD_BYTES = 10_000_000
+# The most files one call attaches to new mail. Together they keep to MAX_FORWARD_BYTES.
+MAX_NEW_ATTACHMENTS = 20
 # The largest attachment `download_attachment` returns, and the most text of one. The file
 # goes back in the tool's answer, so it is held in memory and read by the model.
 MAX_ATTACHMENT_BYTES = 12_000_000
@@ -338,10 +340,9 @@ def _decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
-    """One attachment of a message, by the part id that reading the message lists for it.
+def _attachment_part(session: Session, message_id: str, part_id: str) -> tuple[dict, str, bytes]:
+    """An attachment's part as Gmail lists it, its content as Gmail encodes it, and its bytes.
 
-    A text file comes back as text, cut at MAX_ATTACHMENT_CHARS; anything else as its bytes.
     One over MAX_ATTACHMENT_BYTES is refused, before fetching it when Gmail gives its size.
     """
     if not isinstance(part_id, str) or not PART_ID.fullmatch(part_id):
@@ -352,11 +353,7 @@ def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
     if part is None:
         listed = ", ".join(f"{p.get('partId')} ({p['filename']})" for p in parts) or "none"
         raise GmailError(f"no attachment with part id {part_id} in this message; it has: {listed}")
-    name, kind, body = (
-        part["filename"],
-        part.get("mimeType") or "application/octet-stream",
-        part.get("body", {}),
-    )
+    name, body = part["filename"], part.get("body", {})
 
     def too_large(size: int) -> GmailError:
         limit = MAX_ATTACHMENT_BYTES // 1_000_000
@@ -377,10 +374,20 @@ def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
     data = _decode(encoded)
     if len(data) > MAX_ATTACHMENT_BYTES:
         raise too_large(len(data))
+    return part, encoded, data
+
+
+def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
+    """One attachment of a message, by the part id that reading the message lists for it.
+
+    A text file comes back as text, cut at MAX_ATTACHMENT_CHARS; anything else as its bytes.
+    """
+    part, encoded, data = _attachment_part(session, message_id, part_id)
+    kind = part.get("mimeType") or "application/octet-stream"
     about = {
         "message_id": message_id,
         "part_id": part_id,
-        "filename": name,
+        "filename": part["filename"],
         "mime_type": kind,
         "size": len(data),
     }
@@ -388,6 +395,54 @@ def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
         text = mime.decode_text(part, encoded)
         return Download(about, text[:MAX_ATTACHMENT_CHARS], len(text) > MAX_ATTACHMENT_CHARS)
     return Download(about, data=data)
+
+
+ATTACHMENT_KEYS = frozenset({"filename", "mime_type", "content", "message_id", "part_id"})
+
+
+def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
+    """One file to attach: from base64 `content` with a `filename`, or fetched from a message
+    in this mailbox by `message_id` and `part_id`."""
+    if not isinstance(spec, dict) or set(spec) - ATTACHMENT_KEYS:
+        raise GmailError(f"an attachment takes only {', '.join(sorted(ATTACHMENT_KEYS))}")
+    content, message_id, part_id = spec.get("content"), spec.get("message_id"), spec.get("part_id")
+    if (content is None) == (message_id is None) or (content is not None and part_id is not None):
+        raise GmailError("give each attachment either content, or message_id and part_id")
+    if content is None:
+        part, _, data = _attachment_part(session, message_id, part_id)
+        name = spec.get("filename") or part["filename"]
+        kind = spec.get("mime_type") or part.get("mimeType") or ""
+    else:
+        name, kind = spec.get("filename"), spec.get("mime_type") or ""
+        if not isinstance(content, str) or content.startswith("sha256:"):
+            raise GmailError("an attachment's content must be the file itself, in base64")
+        try:
+            data = base64.b64decode(content, validate=True)
+        except ValueError:
+            raise GmailError("an attachment's content isn't base64") from None
+    if not isinstance(name, str) or not name:
+        raise GmailError("an attachment with content needs a filename")
+    kind = kind.lower() if isinstance(kind, str) else ""
+    if not mime.MIME_TYPE.fullmatch(kind) or kind.startswith(("multipart/", "message/")):
+        kind = "application/octet-stream"  # a type that can't be written as one file
+    return mime.Attachment(name, kind, data)
+
+
+def _attached(session: Session, specs: Sequence[dict]) -> tuple[mime.Attachment, ...]:
+    """The files a call asks to attach, within the limits a forward has."""
+    if len(specs) > MAX_NEW_ATTACHMENTS:
+        raise GmailError(f"a message takes at most {MAX_NEW_ATTACHMENTS} attachments")
+    files: list[mime.Attachment] = []
+    for spec in specs:
+        files.append(_new_attachment(session, spec))
+        if sum(len(file.data) for file in files) > MAX_FORWARD_BYTES:
+            limit = MAX_FORWARD_BYTES // 1_000_000
+            raise GmailError(f"the attachments are over {limit} MB together: send them from Gmail")
+    return tuple(files)
+
+
+def _named(files: Sequence[mime.Attachment]) -> dict:
+    return {"attachments": [file.filename for file in files]} if files else {}
 
 
 def list_labels(session: Session) -> list[dict]:
@@ -520,9 +575,13 @@ def create_draft(
     quote_original: bool = True,
     *,
     include_signature: bool = False,
+    attachments: Sequence[dict] = (),
 ) -> dict:
     """Create a draft from this mailbox's address; with a message id, as a reply in its
     thread, with that message quoted after the body unless `quote_original` is false."""
+    if not to:
+        raise mime.DraftError("a message needs at least one To address")  # before any fetch
+    files = _attached(session, attachments)
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
@@ -540,6 +599,7 @@ def create_draft(
         original.in_reply_to,
         original.references,
         said.html,
+        files,
         from_name=session.name,
         inline=said.inline,
     )
@@ -554,6 +614,7 @@ def create_draft(
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
         **signed,
+        **_named(files),
     }
 
 
@@ -817,13 +878,16 @@ def send_message(
     quote_original: bool = True,
     *,
     include_signature: bool = False,
+    attachments: Sequence[dict] = (),
 ) -> dict:
     """Send a new message; with a message id, in that message's thread as a reply to it,
     with that message quoted after the body unless `quote_original` is false."""
     if not reply_to_message_id:
-        _sendable(to, body, html_body)
+        _sendable(to, body, html_body, attachments)
+        files = _attached(session, attachments)
         body, html_body, signed = _signed(session, body, html_body, include_signature)
-        return {**_send(session, to, subject, body, cc, bcc, RepliedTo(), html_body), **signed}
+        sent = _send(session, to, subject, body, cc, bcc, RepliedTo(), html_body, files)
+        return {**sent, **signed, **_named(files)}
     original = _replied_to(session, reply_to_message_id)
     subject = subject or mime.reply_subject(original.subject)
     return _send_reply(
@@ -838,13 +902,16 @@ def send_message(
         html_body,
         quote_original,
         include_signature,
+        attachments,
     )
 
 
-def _sendable(to: Sequence[str], body: str, html_body: str | None) -> None:
-    """Refuse a message with nothing of its own to say, or nobody to go to, before anything
-    is fetched for it: a signature or a quote alone isn't a message."""
-    if not body and not html_body:
+def _sendable(
+    to: Sequence[str], body: str, html_body: str | None, attachments: Sequence[dict] = ()
+) -> None:
+    """Refuse a message with nothing of its own to say or carry, or nobody to go to, before
+    anything is fetched for it: a signature or a quote alone isn't a message."""
+    if not body and not html_body and not attachments:
         raise GmailError("a message needs a body")
     if not to:
         raise mime.DraftError("a message needs at least one To address")
@@ -862,14 +929,16 @@ def _send_reply(
     html_body: str | None,
     quote_original: bool,
     include_signature: bool = False,
+    attachments: Sequence[dict] = (),
 ) -> dict:
-    _sendable(to, body, html_body)
+    _sendable(to, body, html_body, attachments)
+    files = _attached(session, attachments)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
     if quote_original:
         said = _quoting(session, message_id, original.size, body, html_body)
-    sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, inline=said.inline)
-    return {**sent, "quoted_original": quote_original, **signed}
+    sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, files, said.inline)
+    return {**sent, "quoted_original": quote_original, **signed, **_named(files)}
 
 
 def send_draft(session: Session, draft_id: str) -> dict:
@@ -941,6 +1010,7 @@ def reply(
     quote_original: bool = True,
     *,
     include_signature: bool = False,
+    attachments: Sequence[dict] = (),
 ) -> dict:
     """Send a reply in the message's thread, with the message quoted after the body unless
     `quote_original` is false. `to` and `cc`, when given, replace the recipients worked out
@@ -977,6 +1047,7 @@ def reply(
         html_body,
         quote_original,
         include_signature,
+        attachments,
     )
 
 

@@ -1,6 +1,6 @@
 # Plan: links, signatures, larger downloads and new attachments
 
-**Status:** in progress — Stage 4 of 5
+**Status:** in progress — Stage 5 of 5
 
 ## Goal
 
@@ -57,13 +57,13 @@ to 12 MB, and files attached to new mail and drafts.
 - [x] Raise `MAX_ATTACHMENT_BYTES` — files: `gmail.py`, `server.py`
 - Acceptance: a file just under 12 MB comes back and one just over is refused.
 
-## Stage 4 — New attachments   [current]
-- [ ] `attachments` on `create_draft`, `send_message` and `reply` — files: `gmail.py`,
+## Stage 4 — New attachments   [done]
+- [x] `attachments` on `create_draft`, `send_message` and `reply` — files: `gmail.py`,
   `server.py`
 - Acceptance: tests show both kinds of attachment byte for byte, and each limit refused
   before anything is sent.
 
-## Stage 5 — Docs, review and the owner's checks   [not started]
+## Stage 5 — Docs, review and the owner's checks   [current]
 - [ ] README, SECURITY.md, backlog
 - [ ] `minnel:code-reviewer` on the branch diff
 - [ ] Owner, after a redeploy: open a thread link and a draft link; send with
@@ -71,3 +71,9 @@ to 12 MB, and files attached to new mail and drafts.
   from a chat upload, and one from another message.
 
 ## Deviations and decisions
+- 2026-12-10, Stage 4 — the attachment argument is a pydantic model, so its `content` field
+  can be marked `format: byte` as the built-in connector's is. pydantic was already installed
+  as a dependency of `mcp`; it is now named in `pyproject.toml` at the locked version, 2.14.4
+  (MIT, read from its package metadata).
+- 2026-12-10, Stage 4 — a `message/*` or `multipart/*` type on a new attachment is sent as
+  `application/octet-stream`, as a forward does with a type it can't write back.
