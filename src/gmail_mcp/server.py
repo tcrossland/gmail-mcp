@@ -27,6 +27,16 @@ TOOL_NAMES = (
 )
 
 
+def addresses(value: list[str] | str | None) -> tuple[str, ...]:
+    """One address or a list of them, as a tuple. A bare string is one entry, not split on
+    commas, since a display name can hold a comma; a string is never iterated as characters."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        return (value,)
+    return tuple(value)
+
+
 def build_server(session: gmail.Session) -> MCPServer:
     alias, address = session.alias, session.address
 
@@ -81,18 +91,27 @@ def build_server(session: gmail.Session) -> MCPServer:
 
     @server.tool(annotations=DRAFT)
     def create_draft(
-        to: list[str],
+        to: list[str] | str,
         body: str,
         subject: str = "",
-        cc: list[str] | None = None,
-        bcc: list[str] | None = None,
+        cc: list[str] | str | None = None,
+        bcc: list[str] | str | None = None,
         reply_to_message_id: str | None = None,
     ) -> dict:
         """Create a draft in this mailbox, from this mailbox's address. It is not sent.
+        to, cc and bcc each take one address or a list of addresses.
         Give reply_to_message_id to draft a reply in that message's thread; the subject then
         defaults to 'Re: <original subject>'."""
         return labelled(
-            call(gmail.create_draft, to, subject, body, cc or (), bcc or (), reply_to_message_id)
+            call(
+                gmail.create_draft,
+                addresses(to),
+                subject,
+                body,
+                addresses(cc),
+                addresses(bcc),
+                reply_to_message_id,
+            )
         )
 
     @server.tool(annotations=READ)

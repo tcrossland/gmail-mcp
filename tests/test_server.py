@@ -171,3 +171,54 @@ def test_malformed_api_response_becomes_a_tool_error_naming_the_mailbox(make_ses
     )
     with pytest.raises(ToolError, match=r"\[work\] unexpected error: KeyError"):
         anyio.run(server.build_server(session).call_tool, "list_labels", {})
+
+
+def sent_message(fake):
+    import base64
+    import email
+    import email.policy
+
+    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
+    return email.message_from_bytes(
+        base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), policy=email.policy.default
+    )
+
+
+def test_create_draft_takes_one_address_as_a_string(make_session):
+    session, fake = make_session({("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {}}})
+    result = call(
+        server.build_server(session),
+        "create_draft",
+        {"to": "a@example.org", "cc": '"Smith, Jo" <jo@example.org>', "body": "hi"},
+    )
+
+    message = sent_message(fake)
+    assert message["To"] == "a@example.org"
+    assert message["Cc"] == '"Smith, Jo" <jo@example.org>'
+    assert result["draft_id"] == "d1"
+
+
+def test_create_draft_still_takes_lists(make_session):
+    session, fake = make_session({("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {}}})
+    call(
+        server.build_server(session),
+        "create_draft",
+        {"to": ["a@example.org", "b@example.org"], "bcc": ["c@example.org"], "body": "hi"},
+    )
+
+    message = sent_message(fake)
+    assert message["To"] == "a@example.org, b@example.org"
+    assert message["Bcc"] == "c@example.org"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, ()),
+        ("a@example.org", ("a@example.org",)),
+        (["a@example.org", "b@example.org"], ("a@example.org", "b@example.org")),
+        ([], ()),
+    ],
+)
+def test_addresses_never_splits_a_string_into_characters(value, expected):
+    assert server.addresses(value) == expected

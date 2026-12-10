@@ -396,6 +396,13 @@ scheduled tasks, which cannot see a local stdio server.
   keeps only the newest hash; stored values are checked on redeploy; `remove` doesn't fail
   on a project without billing. `uv sync --locked` ok; `uv run pytest` 132 passed;
   `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-10, Stage 2e — The first claude.ai test of the connectors: a chat called
+  `create_draft` before loading its schema and passed `to` as a single string, which failed
+  validation; the retry with a list worked. `create_draft` now takes one address or a list for
+  `to`, `cc` and `bcc`; a string is one entry, never split. The same test found that a chat in
+  auto mode creates drafts without asking, even with `create_draft` set to Needs approval;
+  manual mode asks. On the uncommitted tree on `d3ad193`: `uv sync --locked` ok;
+  `uv run pytest` 138 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell
