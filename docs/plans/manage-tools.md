@@ -73,6 +73,11 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [ ] Mark a test message as spam and back: it behaves as Gmail's own button does.
 - [ ] `update_draft` on a draft written in Gmail with formatting, and on one with an
       attachment: the first loses only formatting, the second is refused.
+- [ ] Opt out: `remote link --relink` without `--manage`. The service drops back to the eight
+      tools and `list_accounts` reports `can_change_mail: false`.
+- [ ] Opt in a mailbox linked with `gmail-mcp login`: `login --relink --manage`, then
+      `remote refresh-token` if it is deployed. Needs a mailbox linked locally; skip it, and
+      say so here, if none is.
 - Acceptance: every item holds.
 
 ---
