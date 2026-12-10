@@ -590,6 +590,23 @@ def _quoting(
     )
 
 
+def _within_limit(files: Sequence[mime.Attachment], said: Body) -> None:
+    """Refuse a quoting reply whose files, with the text and pictures of the original it
+    quotes, pass the limit either is held to alone."""
+    size = (
+        sum(len(file.data) for file in files)
+        + sum(len(picture.file.data) for picture in said.inline)
+        + len(said.text.encode())
+        + len((said.html or "").encode())
+    )
+    if files and size > MAX_FORWARD_BYTES:
+        limit = MAX_FORWARD_BYTES // 1_000_000
+        raise GmailError(
+            f"the attachments and the quoted original are over {limit} MB together: reply "
+            "with quote_original false, or attach fewer files"
+        )
+
+
 def create_draft(
     session: Session,
     to: Sequence[str],
@@ -616,6 +633,7 @@ def create_draft(
         subject = subject or mime.reply_subject(original.subject)
         if quote_original:
             said = _quoting(session, reply_to_message_id, original.size, body, html_body)
+            _within_limit(files, said)
     raw = mime.build_raw_message(
         session.address,
         to,
@@ -977,6 +995,7 @@ def _send_reply(
     said = Body(body, html_body)
     if quote_original:
         said = _quoting(session, message_id, original.size, body, html_body)
+        _within_limit(files, said)
     sent = _send(session, to, subject, said.text, cc, bcc, original, said.html, files, said.inline)
     return {**sent, "quoted_original": quote_original, **signed, **_named(files)}
 

@@ -19,7 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- One limit on a reply's files and its quoted original together — fix — value: M, effort: L — each is held to 10 MB on its own, so a reply can reach about 20 MB; untested whether Gmail accepts that as one request
 - Refuse a bad address, subject or reply id before fetching attachments and the signature — debt — value: L, effort: L — nothing is sent, but up to 20 files are fetched before the refusal
 - Say why a forward of a message with an unreadable From fails — fix — value: L, effort: L — it reports "unexpected error", where a quoting reply to the same message says what to do
 - Refuse an attachment name written as an encoded word — fix — value: L, effort: L — a mail program may decode `=?utf-8?b?…?=` to a name other than the one the result lists

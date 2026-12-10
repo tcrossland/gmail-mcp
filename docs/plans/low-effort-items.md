@@ -36,7 +36,7 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 - [x] `update_message_labels`, with tests and the tool-list docs
 
 ## Stage 2 — Fixes to writing mail   [current]
-- [ ] One limit on a reply's files and its quoted original together
+- [x] One limit on a reply's files and its quoted original together
 - [ ] Refuse a bad address, subject or reply id before fetching
 - [ ] Say why a forward of a message with an unreadable From fails
 - [ ] Refuse an attachment name written as an encoded word

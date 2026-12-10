@@ -1,0 +1,62 @@
+"""Checks the writing tools make before they fetch or send, and what their results list."""
+
+import email
+import email.policy
+from email.message import EmailMessage
+
+import pytest
+from conftest import API_PATH
+from mcp.server.mcpserver.exceptions import ToolError
+from test_new_attachments import given
+from test_send import DRAFTS, call, forwarding, raw_of
+
+from gmail_mcp import gmail, server
+
+FROM_MAILBOX = [{"message_id": "m5", "part_id": "1"}]
+SEND_AS = ("GET", f"{API_PATH}/settings/sendAs")
+SIGNED = {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "signature": "<b>Me</b>"}]}}
+ENCODED_WORD = "=?utf-8?b?aW52b2ljZS5wZGY=?="
+
+
+def with_picture(picture: bytes) -> dict:
+    """A message whose HTML shows one picture of these bytes."""
+    message = EmailMessage(policy=email.policy.SMTP)
+    message["From"] = "Ann Other <ann@example.org>"
+    message["To"] = "me@example.com"
+    message["Subject"] = "Lunch"
+    message["Date"] = "Thu, 10 Dec 2026 09:00:00 +0000"
+    message.set_content("See the logo.")
+    message.add_alternative('<p><img src="cid:logo"></p>', subtype="html")
+    message.get_payload()[-1].add_related(picture, maintype="image", subtype="png", cid="<logo>")
+    return raw_of(message)
+
+
+def fetched(fake) -> list[str]:
+    """What was read from the mailbox for a file or a signature."""
+    return [p for p in fake.paths() if "/messages/m5" in p or "/settings/sendAs" in p]
+
+
+# One limit on a reply's files and its quoted original together.
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("reply", {"message_id": "m1", "body": "Yes"}),
+        ("send_message", {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"}),
+        ("create_draft", {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"}),
+    ],
+)
+def test_files_and_a_quoted_original_share_one_limit(make_session, monkeypatch, tool, arguments):
+    monkeypatch.setattr(gmail, "MAX_FORWARD_BYTES", 3000)
+    session, fake = forwarding(make_session, with_picture(b"p" * 1500))
+    fake.routes.update(DRAFTS)
+    mcp_server = server.build_server(session, send=True)
+    files = {"attachments": [given(b"f" * 2000)]}  # each is under the limit on its own
+
+    with pytest.raises(ToolError, match="together.*quote_original false"):
+        call(mcp_server, tool, arguments | files)
+    assert not [p for p in fake.paths() if p.startswith("POST") and p != "POST /token"]
+
+    result = call(mcp_server, tool, arguments | files | {"quote_original": False})
+    assert result["attachments"] == ["notes.csv"]
