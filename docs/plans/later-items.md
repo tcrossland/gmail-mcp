@@ -112,6 +112,9 @@ to 12 MB, and files attached to new mail and drafts.
 - 2026-12-10, Stage 5 — the send check passed: one mailbox sent the other a message
   carrying 6.5 MB of files, and `reply` answered it with `quote_original` and
   `include_signature`. The sent reply's HTML holds the new text, the signature with its
-  bold kept, then the attribution line and the original in a blockquote. A chat upload
-  reached `attachments` in claude.ai only by the model writing the file's base64 out
-  itself, which took minutes for a small picture.
+  bold kept, then the attribution line and the original in a blockquote.
+- 2026-12-10, Stage 5 — the chat-upload check failed, as a limit of the route and not a
+  fault in the code: claude.ai gives a custom connector no way to take an uploaded file's
+  bytes, so the model has to write the base64 out in the call. It refused a 1.1 MB picture
+  outright, and for a 34 KB one (45,352 characters) the call overran the model's output
+  limit and no draft was made. A file already in the mailbox is the route that works.
