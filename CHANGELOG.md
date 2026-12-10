@@ -7,7 +7,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 ### Added
 
 - A local MCP server that reads and drafts in one Gmail mailbox per instance, with no tool
-  that sends mail. `create_draft` takes one address or a list for `to`, `cc` and `bcc`.
+  that sends mail unless the mailbox opts in. `create_draft` takes one address or a list for
+  `to`, `cc` and `bcc`.
   Setup: `docs/setup.md`.
 - `serve-http`, to run a mailbox's server on Cloud Run for claude.ai behind a bearer token.
   `gmail-mcp remote` deploys, rotates and removes it, from a terminal only, for aliases of up
@@ -17,8 +18,13 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `gmail-mcp logout --keep-grant` removes a mailbox's Keychain entries without revoking its
   token, so a deployed server carries on.
 - `--manage` on `login` and `remote link` opts a mailbox in to seventeen tools that label,
-  archive, trash, mark spam, manage labels and edit drafts. Other mailboxes keep the eight
-  tools. See "Tools that change mail" in the README.
+  archive, trash, mark spam, manage labels and edit drafts. Other mailboxes don't get them.
+  See "Tools that change mail" in the README.
+- `--send` on `login` and `remote link` opts a mailbox in to `send_message`, `reply` and
+  `forward`. See "Tools that send mail" in the README.
+- `download_attachment` reads an attachment of up to 5 MB, by the `part_id` that
+  `get_message` and `get_thread` now list.
+- `create_draft` and `update_draft` take an optional `html_body`.
 
 ### Changed
 

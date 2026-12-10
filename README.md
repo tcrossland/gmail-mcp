@@ -1,12 +1,12 @@
 # gmail-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that lets Claude read and draft mail in your
-own Gmail and Google Workspace mailboxes, and label, archive or trash it in the mailboxes
-where you allow that. Each mailbox gets its own server instance under a
-short alias, such as `work` or `home`, and every result names the mailbox it came from. It
-never sends mail, and no third party holds your Google tokens: the server runs in your own
-Google Cloud project for claude.ai, or on your Mac for Claude Code, and talks to the Gmail API
-directly.
+own Gmail and Google Workspace mailboxes. In the mailboxes where you allow it, Claude can
+also label, archive or trash mail, and send it. Each mailbox gets its own server instance
+under a short alias, such as `work` or `home`, and every result names the mailbox it came
+from. A mailbox sends nothing unless you opt it in, and no third party holds your Google
+tokens: the server runs in your own Google Cloud project for claude.ai, or on your Mac for
+Claude Code, and talks to the Gmail API directly.
 
 It is for one person who wants Claude to search, read and draft across several of their own
 mailboxes without handing their Google tokens to anyone but Google. The main use is from
@@ -15,23 +15,25 @@ Claude Code on a Mac can use the same mailboxes through a local server.
 
 ## What it can do
 
-Each instance has eight tools:
+Each instance has nine tools:
 
 | Tool | What it does |
 |---|---|
 | `list_accounts` | Names the mailbox and its address. |
 | `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`. |
-| `get_thread` | Reads every message in a thread as plain text, with attachment names. |
+| `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. |
 | `get_message` | Reads one message. |
 | `list_labels` | Lists the mailbox's labels. |
 | `create_draft` | Creates a draft, or a reply in an existing thread. It isn't sent. |
 | `list_drafts` | Lists drafts, newest first. |
 | `get_draft` | Reads one draft. |
+| `download_attachment` | Reads one attachment, up to 5 MB: text as text, a picture as a picture, any other file as itself. |
 
 By default there is no tool that sends, deletes, archives or labels mail. The OAuth grant
 holds two scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope
-that allows drafts without also allowing sending, so the guard against sending is that no code
-here sends. `tests/test_server.py` checks the tool list is exactly these eight, and
+that allows drafts without also allowing sending, so what stops such a mailbox sending is
+that the server gives it no tool that sends. `tests/test_server.py` checks the tool list is
+exactly these nine, `tests/test_send.py` that none of them reaches a send request, and
 `tests/test_oauth.py` that the scopes are these two.
 
 ### Tools that change mail
@@ -48,14 +50,14 @@ A mailbox you sign in with `--manage` gets seventeen more tools. Its grant then 
 | `mark_thread_spam`, `mark_message_spam` | Move to Spam, out of the inbox. |
 | `unmark_thread_spam`, `unmark_message_spam` | Move from Spam back to the inbox. |
 | `create_label`, `update_label`, `delete_label` | Create, rename or delete a label of your own. Deleting is permanent and takes the label off every message. |
-| `update_draft` | Replaces a draft's recipients, subject and body with plain text. It isn't sent. A draft with an attachment, a Reply-To or another From address is refused. |
+| `update_draft` | Replaces a draft's recipients, subject and body. It isn't sent. A draft with an attachment, a Reply-To or another From address is refused. |
 | `delete_draft` | Deletes a draft. Permanent: it doesn't go to Trash. |
 
-Still no tool sends mail, and none deletes a received or sent message for good: only a draft or
-a label. `gmail.modify` doesn't allow deleting mail without Trash. The grant could send, as
-before, but no code here does. The server reads the grant's scopes from Google each time it
-starts and offers these tools only when they are exactly the three, so there is no setting that
-turns them on without the sign-in. `list_accounts` reports `can_change_mail`.
+None of these tools sends mail, and none deletes a received or sent message for good: only a
+draft or a label. `gmail.modify` doesn't allow deleting mail without Trash. The server reads
+the grant's scopes from Google each time it starts and offers these tools only when the grant
+holds `gmail.modify` and nothing unexpected, so there is no setting that turns them on
+without the sign-in. `list_accounts` reports `can_change_mail`.
 
 Opting a mailbox in has a cost. Mail is text other people wrote, and a message can try to
 steer Claude into archiving or trashing other mail, deleting a label, or rewriting a draft you
@@ -63,6 +65,33 @@ wrote before you send it. Set these tools to **Always ask**, and leave a mailbox
 use it from chats that skip approval. To opt in or out, see
 [Letting a mailbox change mail](docs/remote.md#letting-a-mailbox-change-mail). The reasoning
 is in [ADR 0005](docs/design/0005-mail-changing-tools-opt-in-per-mailbox.md).
+
+### Tools that send mail
+
+A mailbox you sign in with `--send` gets three more tools. `--send` and `--manage` are
+separate choices, and a mailbox can have either, both or neither.
+
+| Tool | What it does |
+|---|---|
+| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply. |
+| `reply` | Replies to a message in its thread: to the sender, or to everyone with `reply_all`. The original's text isn't quoted. |
+| `forward` | Sends a message on with its text and attachments, after an optional note. A message over 10 MB is refused. |
+
+Each sends at once, from the mailbox's own address, as plain text with an optional HTML
+version. None can attach a new file, add your Gmail signature or send from another address.
+
+The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
+since `gmail.compose` can already send: the server reads it as the sign that you chose
+sending, and offers these tools only when it is there. `list_accounts` reports `can_send`.
+
+Sending is the one thing here that can't be undone. A message can try to steer Claude into
+mailing your mail to someone else, or sending in your name, and `forward` hands over a
+message and its attachments in one call. The server doesn't check who mail goes to: your
+approval of each call is the only guard. Set these tools to **Always ask**, read the
+recipients and the text each time, and leave a mailbox out if you use it from chats that
+skip approval. To opt in or out, see
+[Letting a mailbox send mail](docs/remote.md#letting-a-mailbox-send-mail). The reasoning is
+in [ADR 0006](docs/design/0006-sending-mail-opt-in-per-mailbox.md).
 
 ## How it keeps mail and tokens safe
 
@@ -83,10 +112,11 @@ On claude.ai:
   holds the token as part of the connector's settings, which makes it the one hosted service
   with access to the mail, and it can call the server's tools only, not the Gmail API.
 - **claude.ai's per-tool permissions are the controls.** Set the read tools to **Always
-  allow**, `create_draft` and any tool that changes mail to **Always ask**, and block the send
-  tools of any other mail connector. **Needs approval** is weaker: a chat in auto mode can
+  allow**, `create_draft` and any tool that changes or sends mail to **Always ask**, and block
+  the send tools of any other mail connector. **Needs approval** is weaker: a chat in auto mode can
   call such a tool without asking. Research mode and cloud scheduled tasks may call tools
-  unasked too. A draft made there still can't send itself, but you won't see it first.
+  unasked too. In a mailbox that can't send, a draft made there still can't send itself, but you won't see
+  it first.
   [The connector's settings](docs/remote.md#2-add-the-connector-in-claudeai) have the detail.
 
 In Claude Code:
@@ -133,14 +163,14 @@ The command line:
 
 | Command | What it does |
 |---|---|
-| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again; `--manage` adds the tools that change mail. |
+| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again; `--manage` adds the tools that change mail and `--send` the ones that send it. |
 | `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
 | `gmail-mcp remote rotate` | Replaces the service's bearer token. |
 | `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
 | `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
 | `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
 | `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
-| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token; `--manage` adds the tools that change mail. |
+| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token; `--manage` adds the tools that change mail and `--send` the ones that send it. |
 | `gmail-mcp status` | Checks the Keychain's token reaches the expected address. |
 | `gmail-mcp logout` | Revokes the token and removes it from the Keychain; `--forget-client` removes the client too, and `--keep-grant` leaves the token valid for a deployed server. |
 | `gmail-mcp serve` | Runs the MCP server over stdio. Claude Code starts it. |

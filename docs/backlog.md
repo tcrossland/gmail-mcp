@@ -19,7 +19,9 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 - (none)
 
 ## Later / maybe
-- (none)
+- Attach a new file to outgoing mail and drafts — feat — value: M, effort: M — needs a test of how claude.ai hands a file to a custom connector
+- Append the mailbox's Gmail signature when sending — feat — value: L, effort: M — needs the `gmail.settings.basic` scope, or a signature kept by the server
+- Allowed-recipient list for the sending tools — feat — value: M, effort: M — a server-side check on where mail goes, noted in ADR 0006
 
 ## Parked (with reason)
 - (none)

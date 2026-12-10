@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 5 of 7
+**Status:** in progress — Stage 6 of 7
 
 ## Goal
 
@@ -49,13 +49,13 @@ opted in still has no tool that sends. Decision: ADR 0006
 - Acceptance: the tool returns the attachment's bytes, refuses one over the cap, and makes
   only GET requests.
 
-## Stage 5 — docs   [current]
-- [ ] `README.md`, `docs/setup.md`, `docs/remote.md`, `CHANGELOG.md` (Unreleased), and two
+## Stage 5 — docs   [done]
+- [x] `README.md`, `docs/setup.md`, `docs/remote.md`, `CHANGELOG.md` (Unreleased), and two
       backlog items for what is out of scope.
 - Acceptance: a reader can opt a mailbox in and out from the docs alone, and the docs say
   what an opted-in mailbox risks.
 
-## Stage 6 — review   [not started]
+## Stage 6 — review   [current]
 - [ ] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
 - Acceptance: no Critical finding outstanding.
 
@@ -106,6 +106,8 @@ Written before the code they cover, and seen failing.
   server looks the attachment up, so it knows the size before fetching and the type without
   being told. Limits: 5 MB for a file, 100,000 characters for a text one. Both are guesses
   until Stage 7 shows what claude.ai does with a file.
+- 2026-12-10, Stage 5 — three backlog items, not two: an allowed-recipient list joins new
+  attachments and signatures.
 
 ## Decisions
 

@@ -183,7 +183,8 @@ before each draft:
   "mcp__gmail-<alias>__get_message",
   "mcp__gmail-<alias>__list_labels",
   "mcp__gmail-<alias>__list_drafts",
-  "mcp__gmail-<alias>__get_draft"
+  "mcp__gmail-<alias>__get_draft",
+  "mcp__gmail-<alias>__download_attachment"
 ],
 "ask": [
   "mcp__gmail-<alias>__create_draft"
@@ -236,6 +237,28 @@ Restart Claude Code sessions in the mail folder, then list each new tool under `
 ```
 
 To opt out, run the same command without `--manage` and remove those rules.
+
+### Tools that send mail
+
+To let Claude send, reply and forward from this mailbox, sign in with `--send`, keeping
+`--manage` if the mailbox has it. The tools and what opting in risks are under
+[Tools that send mail](../README.md#tools-that-send-mail).
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address> --relink --send
+```
+
+Tick every box on Google's consent screen. Restart Claude Code sessions in the mail folder,
+then add the three tools under `ask`, never `allow`:
+
+```json
+"mcp__gmail-<alias>__send_message",
+"mcp__gmail-<alias>__reply",
+"mcp__gmail-<alias>__forward"
+```
+
+Read the recipients and the text before approving each one: sent mail can't be recalled. To
+opt out, run the command without `--send` and remove those rules.
 
 ## Removing a mailbox
 

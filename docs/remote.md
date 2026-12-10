@@ -110,7 +110,7 @@ names that project for both mailboxes.
    `deploy` printed.
 3. Under the advanced settings, send the bearer token `deploy` printed as **Authorization:
    Bearer**. Changing it later means removing the connector and adding it again.
-4. On the connector's page, under **Permissions**, set the seven read tools to **Always
+4. On the connector's page, under **Permissions**, set the eight read tools to **Always
    allow** and `create_draft` to **Always ask**.
 5. If the built-in Gmail connector is connected, block its tools that send: `send_message`,
    `reply` and `forward`. A message this server returns could otherwise steer a chat into
@@ -125,8 +125,8 @@ risky. **Always ask** asks in auto mode too, so use it for any tool that writes.
 
 Research mode and cloud scheduled tasks, which run unattended, have also called tools set to
 **Needs approval** without asking. Whether **Always ask** stops them hasn't been tried here,
-so don't rely on it there. A draft created that way still can't send itself, but you won't
-see it before it's made.
+so don't rely on it there. In a mailbox that can't send, a draft created that way still
+can't send itself, but you won't see it before it's made.
 
 ## Updating the server
 
@@ -183,15 +183,40 @@ to **Always ask**: see [step 2](#2-add-the-connector-in-claudeai) for why not **
 approval**. The new tools appear there without removing and adding the connector again (seen
 2026-12-10).
 
-To opt out, run the same command without `--manage`. The server then starts with the eight
-read and draft tools. Every later `--relink` needs `--manage` again to keep the tools: a
-sign-in without it asks Google for the two scopes only.
+To opt out, run the same command without `--manage`. The server then starts without these
+tools. Every later `--relink` needs `--manage` again to keep them: a sign-in asks Google
+only for what its flags name.
 
 For a mailbox linked with `gmail-mcp login`, add `--manage` to `login --relink` instead, then
 copy the token to the service as the next section describes. The local server and the remote
 one share that token, so both get the tools or neither does. Giving each its own token with a
 different choice hasn't been tried and isn't supported: both would sit under one OAuth
 client, where revoking one can end the other.
+
+## Letting a mailbox send mail
+
+A mailbox signed in with `--send` also gets `send_message`, `reply` and `forward`, listed
+under [Tools that send mail](../README.md#tools-that-send-mail). Read what opting in risks
+there first: sent mail can't be recalled, and your approval of each call is the only check on
+where it goes.
+
+Sign in again with the flag, keeping `--manage` if the mailbox has it:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink --send
+```
+
+The sign-in asks for one more scope, `gmail.send`: tick every box on Google's consent
+screen. A service deployed before these tools existed needs the new code first, so run
+`remote deploy` as under [Updating the server](#updating-the-server).
+
+Then, in claude.ai, set the three tools to **Always ask** on the connector's page. Whether
+that setting holds in Research mode and cloud scheduled tasks hasn't been tried here, so
+don't use a mailbox that can send from either.
+
+To opt out, sign in again without `--send`. As with `--manage`, a mailbox linked with
+`gmail-mcp login` takes the flag on `login --relink`, and shares its choice with its
+deployed service.
 
 ## A mailbox also linked for Claude Code
 
