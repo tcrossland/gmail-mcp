@@ -215,8 +215,9 @@ screen. A service deployed before these tools existed needs the new code first, 
 Then, in claude.ai, set the three tools to **Always ask** on the connector's page. Each
 call then stops at a prompt listing its arguments. Answer with **Allow once**: the prompt
 also offers **Always allow** (seen 2026-12-10), which would let every later send through
-unasked. Whether **Always ask** holds in Research mode and cloud scheduled tasks hasn't been
-tried here, so don't use a mailbox that can send from either.
+unasked. A Research run leaves out a connector unless its tools are set to **Always allow**, so it
+can't send from one set this way (seen 2026-12-10). Cloud scheduled tasks haven't been
+tried here, so don't use a mailbox that can send from one.
 
 To opt out, sign in again without `--send`. As with `--manage`, a mailbox linked with
 `gmail-mcp login` takes the flag on `login --relink`, and shares its choice with its

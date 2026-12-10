@@ -162,6 +162,12 @@ Written before the code they cover, and seen failing.
   confirmed, is that the download's description escaped them where the listing didn't; the
   description now writes them plainly.
   The deployed services get that with their next deploy.
+- 2026-12-10, Stage 7 — Research mode. With the toggle on, a send asked in an ordinary
+  turn stopped at the approval prompt, also after a web search in the same turn. A full
+  research run (270 sources, 5 minutes) listed both of these connectors as "left out, not
+  set to Always allow", ended without trying the send, and no mail arrived. So a research
+  run can't reach a connector whose tools are on **Always ask**. A scheduled task is still
+  untried.
 
 ## Decisions
 
