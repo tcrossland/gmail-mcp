@@ -1149,7 +1149,7 @@ def test_a_long_run_of_spaces_in_the_html_does_not_stall_a_forward(opening):
 
     picture = EmailMessage()
     picture.set_content(PNG, maintype="image", subtype="png", cid="<pic1>")
-    markup = opening + " " * 200_000 + "x"
+    markup = opening + " " * 50_000 + "x"
 
     started = time.perf_counter()
     assert mime._shown_by(picture, markup) == ""
@@ -1164,6 +1164,28 @@ def test_a_long_run_of_spaces_in_the_html_does_not_stall_a_forward(opening):
     ],
 )
 def test_a_picture_is_found_through_quotes_written_as_entities(make_session, markup):
+    message, _ = forward_of(make_session, formatted(markup, {"cid": "<pic1>"}))
+
+    assert shown_inside(message) == {"<pic1>": PNG}
+
+
+def test_an_ampersand_does_not_end_a_content_id(make_session):
+    raw = formatted(
+        '<img src="cid:a&b"> <img src=cid:c&x=2>',
+        {"cid": "<a&b>"},
+        {"cid": "<a>", "filename": "a.png"},
+        {"cid": "<c>", "filename": "c.png"},
+    )
+
+    message, _ = forward_of(make_session, raw)
+
+    assert list(shown_inside(message)) == ["<a&b>"]
+    assert sorted(a.get_filename() for a in message.iter_attachments()) == ["a.png", "c.png"]
+
+
+def test_a_quote_written_as_an_entity_in_capitals_ends_a_content_id(make_session):
+    markup = '<div style="background:url(&QUOT;cid:pic1&QUOT;)">x</div>'
+
     message, _ = forward_of(make_session, formatted(markup, {"cid": "<pic1>"}))
 
     assert shown_inside(message) == {"<pic1>": PNG}

@@ -33,12 +33,13 @@ in to, to read a token, or to get past the bearer token of a deployed server.
 ## What it doesn't defend against
 
 - **A model steered by mail.** Text in a message can tell the model reading it to send, forward
-  or delete. The server can't tell such a call from one you asked for. Your approval of each
-  call in the client is the check, which is why sending and changing mail are off unless a
-  mailbox opts in. See "How it keeps mail and tokens safe" in the [README](README.md) and
+  or delete. The server can't tell such a call from one you asked for. The check is your
+  approval of each call, and it holds only if the client is set to ask every time, which is
+  not its default for every tool. Sending and changing mail are off unless a mailbox opts in.
+  See "How it keeps mail and tokens safe" in the [README](README.md) and
   "Letting a mailbox send mail" in [docs/remote.md](docs/remote.md).
-- **What a forward carries.** A forward passes the original's HTML and attachments on as they
-  came, links and remote pictures included. The recipient's mail program handles them as it
+- **What a forward carries.** A forward passes on the original's HTML unchanged, links and
+  remote pictures included, and its attachments. The recipient's mail program handles them as it
   would have handled the original.
 - **Your own Google Cloud project.** A deployed server is as safe as the project it runs in:
   who can read its secrets, deploy to it or see its logs is yours to control.

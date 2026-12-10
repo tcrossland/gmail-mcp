@@ -215,6 +215,10 @@ _QUOTE = r"""(?:(?:["']|&quot;|&\#39;)\s*)?"""
 _POINTS_AT = rf"""(?i:\b(?:src|background)\s*=\s*{_QUOTE}cid:|url\(\s*{_QUOTE}cid:)"""
 
 
+# What ends an id: a quote, plain or as an entity, a space, or the end of a url(...) or a tag.
+_ENDS = r"""(?=["'\s)>]|(?i:&quot;|&\#39;)|$)"""
+
+
 def _shown_by(part: EmailMessage, markup: str) -> str:
     """The Content-ID under which this HTML shows this part as a picture, or nothing."""
     if part.get_content_maintype() != "image":
@@ -223,7 +227,7 @@ def _shown_by(part: EmailMessage, markup: str) -> str:
     if not CONTENT_ID.fullmatch(content_id):
         return ""
     # The whole id, not the start of a longer one: a file must not be hidden as a picture.
-    shown = re.search(_POINTS_AT + re.escape(content_id) + r"""(?=["'\s)>&]|$)""", markup)
+    shown = re.search(_POINTS_AT + re.escape(content_id) + _ENDS, markup)
     return content_id if shown else ""
 
 

@@ -1,6 +1,6 @@
 ---
 name: forward-hotspots
-description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists), from the 2026-12-10 reviews at c774d05 and 96d5c5d
+description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists), from the 2026-12-10 reviews at c774d05, 96d5c5d and 3e52071
 metadata:
   type: project
 ---
@@ -22,14 +22,23 @@ Re-reviewed 2026-12-10 at 96d5c5d (`_POINTS_AT`, `inline_pictures` in `forward`'
 - Closed: a comment, plain `cid:x` text or another attribute no longer makes a picture; `CID:`
   matches; every part `_shown_by` accepts is named in `inline_pictures`, every other file in
   `attachments`. Visible text `src=cid:x ` and `data-src=` still count, but are reported.
-- Open at 96d5c5d: `_POINTS_AT` has `\s*["']?\s*` twice (after `=` and after `url(`). Two
-  whitespace runs either side of an optional quote backtrack quadratically: `src=` plus 20,000
-  spaces took 1.4 s a search, and `read_original` searches at least twice per image part with
-  a Content-ID. `(?:["']\s*)?` in place of `["']?\s*` matched the same 18 probe strings in
-  under 1 ms. Time any change to this pattern with `<img src=` + spaces and `url(` + spaces.
+- Was open at 96d5c5d, closed by 3e52071: `\s*["']?\s*` backtracked quadratically (20,000
+  spaces, 1.4 s a search). Time any change to this pattern with `<img src=` + spaces and
+  `url(` + spaces.
 - Not matched, so a nameless picture is dropped and a named one goes as a file:
-  `url(&quot;cid:x&quot;)` inside a double-quoted style, `cid&#58;x`, a percent-encoded id
+  `&#x27;`/`&#34;` quotes, `cid&#58;x`, a percent-encoded id
   (`cid:x%40y`, the RFC 2392 form), `srcset`, `poster`, `<object data>`. Fails towards
   reporting a file, never towards hiding one.
 - Owner's decisions, not findings: an attachment-marked image the HTML points at is a picture
   (reported); a nameless, unreferenced cid image is left out; a commented-out `<img>` counts.
+
+Re-reviewed 2026-12-10 at 3e52071 (`_QUOTE`, `&` in `_shown_by`'s boundary lookahead):
+- Timing closed: 20 hostile shapes of 200,000 units (mixed whitespace kinds, repeated `src=`,
+  `url( '`, `&quot;`, near-miss ids) each took under 0.13 s. The timing test has about 200x
+  headroom under its 1 s limit; the old pattern would take minutes, with no pytest timeout.
+- Open: bare `&` in the lookahead ends an id, and `CONTENT_ID` allows `&` inside one. With
+  parts `<a>` and `<a&b>`, `src=cid:a&b ` makes both pictures, against the comment "the whole
+  id, not the start of a longer one". Reported in `inline_pictures`, and the sender could
+  point at `a` anyway, so nothing is hidden. Narrower: `&quot;|&\#39;` in the lookahead (it
+  sits outside the `(?i:)` group, so mind case).
+- `src=&quot;cid:x&quot;` in text or an unquoted attribute counts too; reported.
