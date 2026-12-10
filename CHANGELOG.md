@@ -2,6 +2,8 @@
 
 All notable, user-facing changes. Format: Keep a Changelog; versions follow SemVer.
 
+No version has been released yet: everything so far is under Unreleased.
+
 ## [Unreleased]
 
 ### Added
