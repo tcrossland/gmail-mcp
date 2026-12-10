@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 2 of 7
+**Status:** in progress — Stage 3 of 7
 
 ## Goal
 
@@ -25,17 +25,17 @@ opted in still has no tool that sends. Decision: ADR 0006
 - [x] Check how the pinned MCP library returns binary content from a tool.
 - Acceptance: the ADR states the decision, what it amends, the risks and the alternatives.
 
-## Stage 2 — the opt-in and the gate   [current]
-- [ ] `oauth`: the send scope; the scopes a sign-in asks for and accepts, by flags; one
+## Stage 2 — the opt-in and the gate   [done]
+- [x] `oauth`: the send scope; the scopes a sign-in asks for and accepts, by flags; one
       function from the granted scopes to what the mailbox may do — files:
       `src/gmail_mcp/oauth.py`
-- [ ] `--send` on `login` and `remote link` — files: `src/gmail_mcp/cli.py`
-- [ ] `build_server` takes the capabilities; the instructions and `list_accounts` report
+- [x] `--send` on `login` and `remote link` — files: `src/gmail_mcp/cli.py`
+- [x] `build_server` takes the capabilities; the instructions and `list_accounts` report
       `can_send` — files: `src/gmail_mcp/server.py`, `src/gmail_mcp/remote.py`
 - Acceptance: each of the four flag combinations asks for and accepts exactly its scopes;
   the four scope sets register four tool sets, and anything else the eight.
 
-## Stage 3 — the sending tools   [not started]
+## Stage 3 — the sending tools   [current]
 - [ ] The message builder takes an HTML body and attachment parts — files:
       `src/gmail_mcp/mime.py`
 - [ ] `send_message`, `reply`, `forward`; `html_body` on `create_draft` and `update_draft`

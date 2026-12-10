@@ -358,19 +358,84 @@ def test_a_manage_sign_in_keeps_a_three_scope_grant_and_a_plain_one_revokes_it()
     assert fake.paths() == ["POST /token", "POST /revoke"]
 
 
+SEND_GRANT = " ".join((*oauth.SCOPES, oauth.SEND_SCOPE))
+BOTH_GRANT = " ".join((*oauth.SCOPES, oauth.MANAGE_SCOPE, oauth.SEND_SCOPE))
+NOTHING = oauth.Capabilities()
+
+
 @pytest.mark.parametrize(
     ("scope", "expected"),
     [
-        (" ".join(oauth.SCOPES), False),
-        (MANAGE_GRANT, True),
-        (" ".join(reversed(MANAGE_GRANT.split())), True),
-        (oauth.MANAGE_SCOPE, False),
-        (MANAGE_GRANT + " https://mail.google.com/", False),
-        ("", False),
+        (" ".join(oauth.SCOPES), NOTHING),
+        (MANAGE_GRANT, oauth.Capabilities(manage=True)),
+        (" ".join(reversed(MANAGE_GRANT.split())), oauth.Capabilities(manage=True)),
+        (SEND_GRANT, oauth.Capabilities(send=True)),
+        (BOTH_GRANT, oauth.Capabilities(manage=True, send=True)),
+        (" ".join(reversed(BOTH_GRANT.split())), oauth.Capabilities(manage=True, send=True)),
     ],
 )
-def test_only_exactly_the_three_scopes_count_as_a_manage_grant(scope, expected):
-    assert oauth.grants_manage(scope) is expected
+def test_a_grant_a_sign_in_can_produce_says_what_the_mailbox_may_do(scope, expected):
+    assert oauth.capabilities(scope) == expected
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        "",
+        oauth.MANAGE_SCOPE,
+        oauth.SEND_SCOPE,
+        "https://www.googleapis.com/auth/gmail.readonly " + oauth.SEND_SCOPE,
+        MANAGE_GRANT + " https://mail.google.com/",
+        SEND_GRANT + " https://mail.google.com/",
+        BOTH_GRANT + " https://www.googleapis.com/auth/gmail.settings.basic",
+    ],
+)
+def test_any_other_set_of_scopes_is_no_grant_this_server_knows(scope):
+    assert oauth.capabilities(scope) is None
+
+
+@pytest.mark.parametrize(
+    ("flags", "extra"),
+    [
+        ({}, set()),
+        ({"manage": True}, {oauth.MANAGE_SCOPE}),
+        ({"send": True}, {oauth.SEND_SCOPE}),
+        ({"manage": True, "send": True}, {oauth.MANAGE_SCOPE, oauth.SEND_SCOPE}),
+    ],
+)
+def test_a_sign_in_asks_for_and_accepts_exactly_the_scopes_of_its_flags(flags, extra):
+    wanted = set(oauth.SCOPES) | extra
+    request = oauth.new_auth_request(
+        CLIENT, "http://127.0.0.1:5555/", "me@example.com", token=fixed_tokens(), **flags
+    )
+    params = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request.url).query))
+    assert set(params["scope"].split()) == wanted
+
+    oauth.check_granted_scopes(" ".join(sorted(wanted)), **flags)
+    for other in {oauth.MANAGE_SCOPE, oauth.SEND_SCOPE} - extra:
+        with pytest.raises(oauth.AuthError, match="must not hold"):
+            oauth.check_granted_scopes(" ".join(sorted(wanted | {other})), **flags)
+    for scope in extra:
+        with pytest.raises(oauth.AuthError, match="didn't grant"):
+            oauth.check_granted_scopes(" ".join(sorted(wanted - {scope})), **flags)
+
+
+def test_a_send_sign_in_keeps_its_grant_and_a_plain_one_revokes_it():
+    fake = sign_in_fake("me@example.com", scope=SEND_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    refresh, _ = cli.complete_sign_in(
+        http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0, send=True
+    )
+    assert refresh == "rt"
+    assert "POST /revoke" not in fake.paths()
+
+    fake = sign_in_fake("me@example.com", scope=SEND_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+    assert fake.paths() == ["POST /token", "POST /revoke"]
 
 
 def test_a_refreshed_token_carries_the_scopes_google_reports():
@@ -401,6 +466,9 @@ def test_a_refreshed_token_carries_the_scopes_google_reports():
         ],
     ],
 )
-def test_manage_is_off_unless_the_sign_in_command_asks_for_it(argv):
-    assert cli.parser().parse_args(argv).manage is False
+def test_manage_and_send_are_off_unless_the_sign_in_command_asks_for_them(argv):
+    plain = cli.parser().parse_args(argv)
+    assert (plain.manage, plain.send) == (False, False)
     assert cli.parser().parse_args([*argv, "--manage"]).manage is True
+    only_send = cli.parser().parse_args([*argv, "--send"])
+    assert (only_send.manage, only_send.send) == (False, True)

@@ -27,14 +27,33 @@ SCOPES = (
 MANAGE_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 
 
-def scopes(manage: bool = False) -> tuple[str, ...]:
+# Asked for only when the owner signs a mailbox in with --send. gmail.compose can already
+# send, so this adds no power to the grant: it is the mark that the owner chose sending.
+SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
+
+
+def scopes(manage: bool = False, send: bool = False) -> tuple[str, ...]:
     """The scopes a sign-in asks for, and the only ones its grant may hold."""
-    return (*SCOPES, MANAGE_SCOPE) if manage else SCOPES
+    return (*SCOPES, *((MANAGE_SCOPE,) if manage else ()), *((SEND_SCOPE,) if send else ()))
 
 
-def grants_manage(granted: str) -> bool:
-    """Whether a grant's space-separated scopes are exactly those of a --manage sign-in."""
-    return set(granted.split()) == set(scopes(manage=True))
+@dataclass(frozen=True)
+class Capabilities:
+    """What the owner chose for a mailbox at sign-in, beyond reading and drafting."""
+
+    manage: bool = False
+    send: bool = False
+
+
+def capabilities(granted: str) -> Capabilities | None:
+    """What a grant's space-separated scopes allow, or None when they aren't exactly the
+    scopes of one of the four sign-ins."""
+    held = set(granted.split())
+    for manage in (False, True):
+        for send in (False, True):
+            if held == set(scopes(manage, send)):
+                return Capabilities(manage=manage, send=send)
+    return None
 
 
 class AuthError(Exception):
@@ -97,6 +116,7 @@ def new_auth_request(
     token: Callable[[int], str] = secrets.token_urlsafe,
     *,
     manage: bool = False,
+    send: bool = False,
 ) -> AuthRequest:
     """Build the consent URL with a fresh state and PKCE (S256) verifier."""
     state = token(32)
@@ -106,7 +126,7 @@ def new_auth_request(
         "client_id": client.client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(scopes(manage)),
+        "scope": " ".join(scopes(manage, send)),
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -132,10 +152,10 @@ def code_from_callback(query: str, expected_state: str) -> str:
     return code
 
 
-def check_granted_scopes(granted: str, manage: bool = False) -> None:
+def check_granted_scopes(granted: str, manage: bool = False, send: bool = False) -> None:
     """Refuse a grant that lacks a scope (Google's consent screen lets each be unticked) or
     carries any scope beyond those this sign-in asked for."""
-    wanted = set(scopes(manage))
+    wanted = set(scopes(manage, send))
     granted_set = set(granted.split())
     missing = wanted - granted_set
     if missing:

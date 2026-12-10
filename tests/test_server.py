@@ -242,6 +242,8 @@ def test_an_unexpected_error_is_logged_with_where_it_failed_but_not_its_message(
 
 
 MODIFY = "https://www.googleapis.com/auth/gmail.modify"
+SEND = "https://www.googleapis.com/auth/gmail.send"
+NOTHING = oauth.Capabilities()
 
 
 def granted(scope):
@@ -252,18 +254,23 @@ def granted(scope):
 @pytest.mark.parametrize(
     ("routes", "expected"),
     [
-        (granted(" ".join(oauth.SCOPES)), False),
-        (granted(" ".join((*oauth.SCOPES, MODIFY))), True),
-        (granted(" ".join((*oauth.SCOPES, MODIFY, "https://mail.google.com/"))), False),
-        (granted(None), False),
-        ({TOKEN_ROUTE: httpx2.Response(400, json={"error": "invalid_grant"})}, False),
+        (granted(" ".join(oauth.SCOPES)), NOTHING),
+        (granted(" ".join((*oauth.SCOPES, MODIFY))), oauth.Capabilities(manage=True)),
+        (granted(" ".join((*oauth.SCOPES, SEND))), oauth.Capabilities(send=True)),
+        (
+            granted(" ".join((*oauth.SCOPES, MODIFY, SEND))),
+            oauth.Capabilities(manage=True, send=True),
+        ),
+        (granted(" ".join((*oauth.SCOPES, MODIFY, "https://mail.google.com/"))), NOTHING),
+        (granted(" ".join((*oauth.SCOPES, SEND, "https://mail.google.com/"))), NOTHING),
+        (granted(SEND), NOTHING),
+        (granted(None), NOTHING),
+        ({TOKEN_ROUTE: httpx2.Response(400, json={"error": "invalid_grant"})}, NOTHING),
     ],
 )
-def test_the_mailbox_can_change_mail_only_on_exactly_the_three_scope_grant(
-    make_session, routes, expected
-):
+def test_the_mailbox_may_do_only_what_exactly_its_grant_says(make_session, routes, expected):
     session, _ = make_session(routes)
-    assert server.grant_manages(session) is expected
+    assert server.grant_capabilities(session) == expected
 
 
 def test_an_unreachable_google_at_start_up_means_read_and_draft_only(make_session):
@@ -271,25 +278,40 @@ def test_an_unreachable_google_at_start_up_means_read_and_draft_only(make_sessio
         raise httpx2.ConnectError("no route")
 
     session, _ = make_session({TOKEN_ROUTE: down})
-    assert server.grant_manages(session) is False
+    assert server.grant_capabilities(session) == NOTHING
 
 
 def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
     session, _ = make_session({})
     plain = server.build_server(session)
-    assert "cannot send, delete or label" in plain.instructions
+    assert "cannot send mail" in plain.instructions
+    assert "cannot delete or label" in plain.instructions
     assert call(plain, "list_accounts", {})["accounts"][0]["can_change_mail"] is False
 
     managing = server.build_server(session, manage=True)
-    assert "cannot send" in managing.instructions
-    assert "delete or label" not in managing.instructions
+    assert "cannot send mail" in managing.instructions
+    assert "cannot delete or label" not in managing.instructions
     assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True
+
+
+def test_a_server_says_whether_its_mailbox_can_send(make_session):
+    session, _ = make_session({})
+    for made in (server.build_server(session), server.build_server(session, manage=True)):
+        assert "cannot send" in made.instructions
+        assert call(made, "list_accounts", {})["accounts"][0]["can_send"] is False
+
+    sending = server.build_server(session, send=True)
+    assert "cannot send" not in sending.instructions
+    assert "can send" in sending.instructions
+    assert "cannot delete or label" in sending.instructions
+    account = call(sending, "list_accounts", {})["accounts"][0]
+    assert (account["can_send"], account["can_change_mail"]) == (True, False)
 
 
 def test_a_refresh_answer_that_makes_no_sense_means_read_and_draft_only(make_session):
     body = {"access_token": "at-1", "expires_in": "soon", "scope": ["a", "b"]}
     session, _ = make_session({TOKEN_ROUTE: body})
-    assert server.grant_manages(session) is False
+    assert server.grant_capabilities(session) == NOTHING
 
 
 THREE = " ".join((*oauth.SCOPES, MODIFY))
@@ -319,8 +341,8 @@ def serving(monkeypatch, scope):
     built = []
     real_build = server.build_server
 
-    def spy(session, manage=False):
-        made = real_build(session, manage)
+    def spy(session, manage=False, send=False):
+        made = real_build(session, manage, send)
         monkeypatch.setattr(made, "run", lambda *_a, **_k: None)
         built.append(made)
         return made
