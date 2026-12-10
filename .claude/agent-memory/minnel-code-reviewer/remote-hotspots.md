@@ -31,3 +31,16 @@ citing it.
   any status but 0/401 (403, 404, 5xx pass); rotate-before-deploy needs the Secret Manager
   API already enabled (deploy enables it later); keychain checks run only for secrets not
   already stored. Recheck each.
+
+- **`subprocess_runner` stderr relay (reviewed 2026-12-10, d64a7a0)**: Popen plus an `os.pipe()`
+  relayed by a thread (`_relay`). Measured weak spots: an `OSError` other than
+  `FileNotFoundError` from Popen (a non-executable path) leaks both pipe ends; an interrupt in
+  `communicate` no longer kills the child as `subprocess.run` did, and the non-daemon relay
+  thread keeps the interpreter alive until the child ends; `filter(None, fds)` would skip fd 0.
+  Sound, measured: 1.6 MB stderr + 2 MB stdout + 500 kB stdin without deadlock, no fd or thread
+  growth over 200 normal/127 calls, invalid bytes become U+FFFD, `\r` becomes a line break.
+  gcloud SDK facts read from the installed copy: `console_io.IsInteractive(error=True)` picks
+  the non-interactive trackers when stderr isn't a tty; they write a stage header with no
+  newline until the stage ends, so a line relay shows the stage only once it is over; the
+  metrics reporter is spawned with all three streams as PIPE (`AsyncPopenArgs`), so it does
+  not hold the relay's pipe. Recheck each.

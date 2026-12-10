@@ -1,5 +1,9 @@
 import dataclasses
+import os
 import pathlib
+import subprocess
+import sys
+import time
 
 import pytest
 
@@ -760,8 +764,6 @@ CHILD = (
 
 
 def test_a_command_s_progress_comes_through_a_pipe_so_it_is_plain_lines(capsys):
-    import sys
-
     said = []
     run = cloudrun.subprocess_runner(said.append)
 
@@ -773,8 +775,6 @@ def test_a_command_s_progress_comes_through_a_pipe_so_it_is_plain_lines(capsys):
 
 
 def test_a_quiet_command_shows_nothing_and_a_missing_program_is_127(capsys):
-    import sys
-
     said = []
     run = cloudrun.subprocess_runner(said.append)
 
@@ -783,3 +783,66 @@ def test_a_quiet_command_shows_nothing_and_a_missing_program_is_127(capsys):
     assert run(["no-such-program-gmail-mcp"], quiet=True).code == 127
     assert capsys.readouterr().err == ""
     assert said == ["$ no-such-program-gmail-mcp"]
+
+
+def open_descriptors() -> int:
+    return len(os.listdir("/dev/fd"))
+
+
+def test_a_program_that_cannot_start_raises_and_leaves_no_descriptor_open(tmp_path):
+    not_a_program = tmp_path / "data.txt"
+    not_a_program.write_text("x")
+    run = cloudrun.subprocess_runner(lambda _line: None)
+    before = open_descriptors()
+
+    for _ in range(5):
+        with pytest.raises(PermissionError):
+            run([str(not_a_program)])
+        assert run(["no-such-program-gmail-mcp"]).code == 127
+
+    assert open_descriptors() == before
+
+
+def test_progress_is_shown_as_it_arrives_not_only_at_the_end_of_a_line(monkeypatch):
+    """gcloud prints a stage's name, then a dot at a time, and ends the line when it is done."""
+    shown = []
+
+    class Recorder:
+        def write(self, text):
+            shown.append((text, time.monotonic()))
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(sys, "stderr", Recorder())
+    child = (
+        "import sys, time; sys.stderr.write('Building'); sys.stderr.flush(); time.sleep(0.6); "
+        "sys.stderr.write('.done\\n')"
+    )
+    cloudrun.subprocess_runner(lambda _line: None)([sys.executable, "-c", child])
+
+    assert "".join(text for text, _ in shown) == "Building.done\n"
+    assert shown[-1][1] - shown[0][1] > 0.3
+
+
+def test_an_interrupt_stops_the_command_and_does_not_wait_for_it(monkeypatch):
+    started = []
+    real_popen = subprocess.Popen
+
+    class Interrupted(real_popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            started.append(self)
+
+        def communicate(self, *_args, **_kwargs):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess, "Popen", Interrupted)
+    run = cloudrun.subprocess_runner(lambda _line: None)
+    began = time.monotonic()
+
+    with pytest.raises(KeyboardInterrupt):
+        run([sys.executable, "-c", "import time; time.sleep(30)"])
+
+    assert time.monotonic() - began < 5
+    assert started[0].poll() is not None

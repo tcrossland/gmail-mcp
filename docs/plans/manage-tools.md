@@ -66,7 +66,7 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
       refresh.
 - [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
       test draft.
-- [ ] The other mailbox still lists eight tools.
+- [ ] The other mailbox still lists eight tools (redeployed; to confirm in claude.ai).
 - [ ] Update a reply draft (changing its subject) and a draft that isn't a reply.
 - [ ] Try `label_message` with `trash` in lower case: the server refuses it.
 - [ ] Whether claude.ai shows the new tools without removing and re-adding the connector.
@@ -121,6 +121,14 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   token, 200 on `/health`). `list_accounts` through the connector then reported
   `can_change_mail: true`, so Google does send the grant's scopes on a refresh. The other
   mailbox, not yet redeployed, answered with the old code.
+- 2026-12-10, Stage 6 — alongside the plan, at the owner's request: `gmail-mcp remote` now
+  passes `gcloud`'s progress through a pipe, so it prints plain lines and no spinner. The
+  owner's redeploy of the second mailbox showed it: each stage on one line of dots, exit 0,
+  and that mailbox now runs the new code with eight tools. The reviewer found no Critical
+  issue and two Warnings, both fixed: an interrupt kills the command again, and a program
+  that can't start leaves no descriptor open. Progress is also relayed as it arrives, not a
+  line at a time. Checks on that tree (this commit): `uv sync --locked` ok; `uv run pytest`
+  285 passed; ruff check and format clean.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

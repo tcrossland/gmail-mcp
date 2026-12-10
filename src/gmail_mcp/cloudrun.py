@@ -6,6 +6,7 @@ values reach gcloud on stdin, never as arguments, and are never printed; the one
 a new bearer token, shown once for pasting into claude.ai.
 """
 
+import codecs
 import dataclasses
 import json
 import os
@@ -123,11 +124,15 @@ class Deployed:
 
 
 def _relay(read_fd: int) -> None:
-    """Copy a command's progress to our stderr, a line at a time."""
-    with open(read_fd, errors="replace") as lines:
-        for line in lines:
-            sys.stderr.write(line)
+    """Copy a command's progress to our stderr as it arrives. Not a line at a time: `gcloud`
+    names a stage, adds a dot while it runs, and ends the line only when the stage is done."""
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    with open(read_fd, "rb", buffering=0) as progress:
+        while chunk := progress.read(4096):
+            sys.stderr.write(decoder.decode(chunk))
             sys.stderr.flush()
+    sys.stderr.write(decoder.decode(b"", final=True))
+    sys.stderr.flush()
 
 
 def subprocess_runner(say: Callable[[str], None]) -> Runner:
@@ -150,18 +155,28 @@ def subprocess_runner(say: Callable[[str], None]) -> Runner:
                 stderr=subprocess.DEVNULL if quiet else write_fd,
                 text=True,
             )
-        except FileNotFoundError:  # no such program, as with `security` off macOS
-            for fd in filter(None, (read_fd, write_fd)):
-                os.close(fd)
-            return Result(127)
+        except OSError as error:
+            for fd in (read_fd, write_fd):
+                if fd is not None:
+                    os.close(fd)
+            if isinstance(error, FileNotFoundError):  # as with `security` off macOS
+                return Result(127)
+            raise
         relay = None
         if read_fd is not None:
-            os.close(write_fd)  # the command holds the only writing end now
+            os.close(write_fd)  # only the command, and anything it starts, can write now
             relay = threading.Thread(target=_relay, args=(read_fd,))
             relay.start()
-        stdout, _ = process.communicate(input)
-        if relay:
-            relay.join()
+        try:
+            with process:
+                try:
+                    stdout, _ = process.communicate(input)
+                except BaseException:  # an interrupt must not leave the command running
+                    process.kill()
+                    raise
+        finally:
+            if relay:
+                relay.join()
         return Result(process.returncode, stdout)
 
     return run
