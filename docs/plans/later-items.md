@@ -105,3 +105,7 @@ to 12 MB, and files attached to new mail and drafts.
   `signature_included: false` in both mailboxes, so either neither has a signature set or
   Gmail returns none for these addresses. Still the owner's: opening the links, the
   signature, a file from a chat upload, and the same calls as sends rather than drafts.
+- 2026-12-10, Stage 5 — the signature check passed in one mailbox once its owner chose a
+  signature under "For new emails use": the draft came back with `signature_included: true`
+  and the signature after a `-- ` line. A signature saved but not chosen there isn't
+  returned by Gmail, which the README now says.

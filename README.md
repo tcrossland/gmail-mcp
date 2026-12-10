@@ -93,8 +93,10 @@ together. A file is given in the call as base64, or named by the `message_id` an
 of an attachment already in the mailbox, which the server fetches itself. `update_draft`
 refuses a draft that has files.
 
-Every tool that writes mail takes `include_signature`, which adds the signature set in
-Gmail for the mailbox's address after the new text. It is off unless the call sets it.
+Every tool that writes mail takes `include_signature`, which adds a Gmail signature after
+the new text: the one chosen under "For new emails use" in Gmail's settings for the
+mailbox's address. A signature that is saved there but not chosen isn't added. It is off
+unless the call sets it.
 
 The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
 since `gmail.compose` can already send: the server reads it as the sign that you chose
