@@ -143,3 +143,7 @@ cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run 
 
 `uv tree --outdated` lists the packages with newer releases. After the update, restart Claude
 Code sessions in the mail folder so each server runs the new code.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
