@@ -849,7 +849,8 @@ def test_an_interrupt_stops_the_command_and_does_not_wait_for_it(monkeypatch):
 
 
 def test_a_deploy_limits_how_many_requests_an_instance_takes_at_once():
-    fake = deployed_fake()
+    fake = FakeCloud()
+    cloudrun.deploy(make_cloud(fake)[0])
 
     (deploy,) = fake.gcloud_calls("run", "deploy")
 
