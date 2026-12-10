@@ -116,3 +116,53 @@ def test_a_message_that_cannot_be_read_says_to_forward_it_from_gmail(make_sessio
         )
 
     assert sends(fake) == []
+
+
+# An attachment name written as an encoded word.
+
+
+@pytest.mark.parametrize(
+    "name",
+    [ENCODED_WORD, "=?UTF-8?Q?invoice=2Epdf?=", f"a {ENCODED_WORD} b", "=?iso-8859-1?q?x?=.pdf"],
+)
+def test_a_name_given_as_an_encoded_word_is_refused(make_session, name):
+    session, fake = make_session(ROUTES)
+
+    with pytest.raises(ToolError, match="encoded word.*filename"):
+        call(
+            server.build_server(session, send=True),
+            "send_message",
+            {"to": "a@example.org", "body": "x", "attachments": [given(b"data", name)]},
+        )
+
+    assert sends(fake) == []
+
+
+def test_a_mailbox_file_named_as_an_encoded_word_needs_another_name(make_session):
+    source = {"id": "m5", "payload": {"parts": [{**part_of(MAILBOX), "filename": ENCODED_WORD}]}}
+    session, fake = make_session({**ROUTES, **MAILBOX, ("GET", f"{API_PATH}/messages/m5"): source})
+    mcp_server = server.build_server(session, send=True)
+    message = {"to": "a@example.org", "body": "x"}
+
+    with pytest.raises(ToolError, match="encoded word.*filename"):
+        call(mcp_server, "send_message", message | {"attachments": FROM_MAILBOX})
+    assert sends(fake) == []
+
+    renamed = [{**FROM_MAILBOX[0], "filename": "invoice.pdf"}]
+    result = call(mcp_server, "send_message", message | {"attachments": renamed})
+    assert result["attachments"] == ["invoice.pdf"]
+
+
+def part_of(mailbox: dict) -> dict:
+    return mailbox[("GET", f"{API_PATH}/messages/m5")]["payload"]["parts"][0]
+
+
+@pytest.mark.parametrize("name", ["=?.pdf", "a=?b?=c.txt", "what?=.pdf", "=?utf-8?x?abc?=.pdf"])
+def test_a_name_that_only_resembles_an_encoded_word_is_kept(make_session, name):
+    session, _ = make_session(ROUTES)
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {"to": "a@example.org", "body": "x", "attachments": [given(b"data", name)]},
+    )
+    assert result["attachments"] == [name]

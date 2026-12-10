@@ -470,6 +470,16 @@ def usable_file_name(name: str) -> bool:
     )
 
 
+# RFC 2047's form for text outside ASCII in a header: =?charset?b-or-q?text?=
+ENCODED_WORD = re.compile(r"=\?[^?\s]+\?[bBqQ]\?[^?\s]*\?=")
+
+
+def holds_encoded_word(name: str) -> bool:
+    """Whether a file's name holds an encoded word, which a mail program may decode and
+    show as some other name."""
+    return bool(ENCODED_WORD.search(name))
+
+
 def _decode_part(part: dict) -> str:
     data = part.get("body", {}).get("data")
     if not data:

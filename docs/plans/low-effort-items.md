@@ -39,7 +39,7 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 - [x] One limit on a reply's files and its quoted original together
 - [x] Refuse a bad address, subject or reply id before fetching
 - [x] Say why a forward of a message with an unreadable From fails
-- [ ] Refuse an attachment name written as an encoded word
+- [x] Refuse an attachment name written as an encoded word
 - [ ] Refuse `quote_original` given with a `draft_id`
 - [ ] List the pictures a reply carried in its result
 

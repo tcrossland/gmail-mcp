@@ -449,6 +449,11 @@ def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
             "an attachment's name can't hold control characters or direction marks: give "
             "another in filename"
         )
+    if mime.holds_encoded_word(name):
+        raise GmailError(
+            "an attachment's name can't hold an encoded word (=?...?=), which a mail program "
+            "may show as another name: give another in filename"
+        )
     kind = kind.lower() if isinstance(kind, str) else ""
     if not mime.MIME_TYPE.fullmatch(kind) or kind.startswith(("multipart/", "message/")):
         kind = "application/octet-stream"  # a type that can't be written as one file
