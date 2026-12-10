@@ -28,7 +28,7 @@ each whole document into every turn).
   see `docs/setup.md`)
 - Run over HTTP: `GMAIL_MCP_TOKEN_SHA256=<sha256> uv run gmail-mcp serve-http --alias <alias>
   --email <address> --public-host 127.0.0.1:8080` (deployment: `docs/remote.md`)
-- Deploy to Cloud Run: `uv run gmail-mcp remote deploy|rotate|refresh-token|remove ...`, run by
+- Deploy to Cloud Run: `uv run gmail-mcp remote link|deploy|rotate|refresh-token|remove ...`, run by
   the owner only (it drives their `gcloud`); tests use a fake runner, `tests/test_cloudrun.py`
 
 ## Conventions

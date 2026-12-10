@@ -5,11 +5,12 @@ instance. Repeat these steps once per mailbox. In the commands, replace `<alias>
 name for the mailbox (lower-case letters, digits and hyphens) and `<address>` with its email
 address. To deploy the mailbox for claude.ai, keep the alias to 20 characters.
 
-Steps 1 to 3 link the mailbox and are needed however you use it. After them, continue with
-[remote.md](remote.md) to run its server on Cloud Run for claude.ai, with steps 4 and 5 here
-to use it from Claude Code on this Mac, or with both.
+Step 1 is needed however you use the mailbox. For claude.ai only, go from step 1 to
+[remote.md](remote.md), which signs in without the Keychain. Steps 2 to 5 set the mailbox up
+for Claude Code on this Mac; a mailbox set up that way can be deployed for claude.ai too.
 
-You need a Mac with [uv](https://docs.astral.sh/uv/) installed, and this repository cloned.
+You need [uv](https://docs.astral.sh/uv/) installed and this repository cloned, and for steps
+2 to 5 a Mac.
 
 ## 1. Create the OAuth client in Google Cloud
 
@@ -77,8 +78,8 @@ start for an address other than that one.
 cd /path/to/gmail-mcp && uv run gmail-mcp status --alias <alias> --email <address>
 ```
 
-The mailbox is now linked. For claude.ai, go on to [remote.md](remote.md). The two steps
-below are for Claude Code only.
+The mailbox is now linked on this Mac. To use it from claude.ai as well, go on to
+[remote.md](remote.md) and skip its linking section.
 
 ## 4. Make a mail folder
 

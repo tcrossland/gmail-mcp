@@ -1,6 +1,6 @@
 # Plan: sign in straight to Secret Manager   (approved 2026-12-10)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4, waiting on the owner's run
 
 ## Goal
 
@@ -37,16 +37,16 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
   browser opens before the token can be stored; `deploy` after `link` copies nothing from the
   Keychain; `logout --keep-grant` makes no request to Google.
 
-## Stage 3 — docs   [current]
-- [ ] `docs/remote.md`: the remote-only path, signing in again, the shared-token section
+## Stage 3 — docs   [done]
+- [x] `docs/remote.md`: the remote-only path, signing in again, the shared-token section
       scoped to mailboxes linked locally.
-- [ ] `docs/setup.md` and `README.md`: create the client, then either path; where tokens live;
+- [x] `docs/setup.md` and `README.md`: create the client, then either path; where tokens live;
       the command table.
-- [ ] `CLAUDE.md` commands, `CHANGELOG.md`.
+- [x] `CLAUDE.md` commands, `CHANGELOG.md`.
 - Acceptance: a reader can set up a remote-only mailbox from `docs/remote.md` without
-  touching the Keychain steps, and the docs say the path has been run on macOS only.
+  touching the Keychain steps, and the docs say the path is untried off macOS.
 
-## Stage 4 — a real run   [not started]
+## Stage 4 — a real run   [current]
 - [ ] The owner runs `gmail-mcp remote link --relink` for one mailbox, confirms its claude.ai
       connector still answers, and that the Keychain holds nothing new for the alias.
 - Acceptance: the connector's `list_accounts` names the mailbox after the relink.
@@ -58,6 +58,12 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
   missing now counts as a failed command, so `remote deploy` off macOS reports the missing
   Keychain entry and names `remote link` in place of a traceback; and `link` checks the
   endpoint after moving a deployed service to the new token.
+- 2026-12-10, Stage 3 — `docs/remote.md` gained an unnumbered "Link the mailbox" section ahead
+  of step 1, so the numbered steps the deploy command's output refers to keep their numbers.
+- 2026-12-10 — on the tree of the commit that added this entry, after Stage 3:
+  `uv sync --locked` ok; `uv run pytest` 169 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
+  `remote link` has run only against the fake runner.
 
 ## Decisions
 

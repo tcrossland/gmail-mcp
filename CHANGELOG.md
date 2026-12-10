@@ -12,6 +12,10 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `serve-http`, to run a mailbox's server on Cloud Run for claude.ai behind a bearer token.
   `gmail-mcp remote` deploys, rotates and removes it, from a terminal only, for aliases of up
   to 20 characters. Setup: `docs/remote.md`.
+- `gmail-mcp remote link` signs in and stores a mailbox's client and token in Secret Manager
+  only, with no Keychain entry; `--relink` signs in again. Setup: `docs/remote.md`.
+- `gmail-mcp logout --keep-grant` removes a mailbox's Keychain entries without revoking its
+  token, so a deployed server carries on.
 
 ### Changed
 

@@ -18,10 +18,8 @@ claude.ai has no API for it.
 
 ## Before you start
 
-- The mailbox is linked on your Mac: [setup.md](setup.md) steps 1 to 3 done, and
-  `gmail-mcp status` reports it. Steps 4 and 5 there, for Claude Code, aren't needed. The
-  remote server uses the same OAuth client and refresh token, copied from the Keychain into
-  Google Secret Manager.
+- The mailbox has its OAuth client: [setup.md](setup.md) step 1 done, and the JSON file it
+  downloads still to hand. The rest of that guide is for Claude Code.
 - The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) is installed and signed in
   as the mailbox's address, the account that created its Personal-mode project.
   `gmail-mcp remote` runs `gcloud` as that address whichever account is active, so other accounts can stay
@@ -40,6 +38,29 @@ gcloud auth login <address> --no-launch-browser
 - If the project has no billing account linked yet, you have one you can link: its ID is in
   `gcloud billing accounts list`. Docker isn't needed: Cloud Build builds the image from the
   repository's `Dockerfile`.
+
+## Link the mailbox
+
+For a mailbox used only from claude.ai, sign in straight to Secret Manager. Nothing is stored
+in the Keychain. Replace the placeholders, and leave out `--billing-account` if the project
+already has billing linked:
+
+```bash
+cd /path/to/gmail-mcp && uv sync --locked && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --client-file ~/Downloads/<client-file>.json --billing-account <billing-account-id> && rm ~/Downloads/<client-file>.json
+```
+
+It links the billing account if none is linked, enables Secret Manager and stores the OAuth
+client there, all before the browser opens. Then Google's consent screen opens: sign in as
+`<address>` and tick both boxes, read your email, and manage drafts and send email. The
+second is the only Gmail permission that allows drafts; this server has no code that sends.
+The command refuses a grant with a box unticked or for another account, stores the refresh
+token and the address it verified as two more secrets, and revokes a token it can't store.
+
+It needs a browser on the machine you run it on. It doesn't use the Keychain, so it isn't
+tied to macOS, but it hasn't been tried on another system.
+
+Skip this section for a mailbox already linked for Claude Code with `gmail-mcp login`:
+`deploy` copies that mailbox's client and token out of the Keychain.
 
 ## 1. Deploy
 
@@ -61,11 +82,11 @@ It prints a heading for each step:
   project. A budget alerts; it doesn't stop spending.
 - **Service account:** `gmail-mcp-<alias>`, which can read this mailbox's four secrets and
   nothing else.
-- **Secrets:** copies the OAuth client, the refresh token and the address from the Keychain
-  straight into Secret Manager, without showing them, and checks the address is `--email` and
-  the client is valid, for the copies and for any already stored. macOS asks whether `security` may read
-  each item: choose **Allow**, not **Always Allow**. It makes a bearer token, stores its
-  SHA-256 as the fourth secret and prints the token straight away.
+- **Secrets:** keeps the OAuth client, the refresh token and the address that `remote link`
+  stored, and checks the address is `--email` and the client is valid. Any of the three that
+  Secret Manager lacks it copies from the Keychain, without showing it; macOS then asks
+  whether `security` may read each item: choose **Allow**, not **Always Allow**. It makes a
+  bearer token, stores its SHA-256 as the fourth secret and prints the token straight away.
 - **Build role and deploy:** lets Cloud Build build the image and deploys it, which takes a
   few minutes. A Cloud Run service has two URLs; the server answers to the predictable one,
   `https://gmail-mcp-<alias>-<project-number>.<region>.run.app`, and to any URL the service
@@ -122,15 +143,36 @@ token (enabling Secret Manager if needed), and `deploy` then uses it.
 Rotating also means a revision from before the rotation can't start again, since its hash is
 destroyed: roll back by deploying, not by switching traffic to an old revision.
 
-## The refresh token is shared
+## Signing in again
 
-The local server and the remote one use the same refresh token. `gmail-mcp login --relink` or
-`logout` revokes it at Google, which stops both. After a relink, copy the new token to the
-service:
+For a mailbox linked with `remote link`:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink
+```
+
+It revokes the stored token before the browser opens, so the service fails from then until
+the new token is stored. It then moves the service to the new token, destroys the old
+version and checks the endpoint answers.
+
+## A mailbox also linked for Claude Code
+
+The local server and the remote one then use the same refresh token. `gmail-mcp login
+--relink` or `logout` revokes it at Google, which stops both. After a relink, copy the new
+token to the service:
 
 ```bash
 cd /path/to/gmail-mcp && uv run gmail-mcp remote refresh-token --alias <alias> --email <address> --project <project-id> --region <region>
 ```
+
+To stop using the mailbox from Claude Code but keep the deployed server, remove the Keychain
+entries without revoking the token:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias> --keep-grant --forget-client
+```
+
+From then on, sign in again with `remote link --relink`.
 
 ## Removing remote access
 
@@ -145,5 +187,7 @@ anything it couldn't delete; run it again to retry, since it skips what's alread
 leaves the project, which also holds the mailbox's OAuth client, Cloud Build's build
 permission, which other services in the project may use, and the built images in Artifact
 Registry; delete the images from the console's Artifact Registry page if you won't deploy
-again. Without `--yes` it asks you to type the alias first. The Keychain entries and any local
+again. Without `--yes` it asks you to type the alias first. Deleting the secrets doesn't
+revoke the token at Google: for a mailbox linked with `remote link`, remove the app at
+<https://myaccount.google.com/connections> as well. The Keychain entries and any local
 registration for Claude Code are unaffected.

@@ -10,8 +10,7 @@ directly.
 It is for one person who wants Claude to search, read and draft across several of their own
 mailboxes without handing their Google tokens to anyone but Google. The main use is from
 claude.ai, its mobile app and cloud scheduled tasks, through a server on Google Cloud Run.
-Claude Code on a Mac can use the same mailboxes through a local server. Linking a mailbox
-needs a Mac either way.
+Claude Code on a Mac can use the same mailboxes through a local server.
 
 ## What it can do
 
@@ -40,15 +39,15 @@ In both uses:
 
 - **One Google Cloud project and OAuth client per mailbox**, in Google's Personal mode, which
   accepts sign-in only from the account that created it.
-- **Sign-in only from the command line**, on your Mac. It refuses a grant with the wrong
-  scopes or the wrong account, and stores the token in the macOS Keychain, never in the
-  repository or a synced folder.
+- **Sign-in only from the command line**, on your own machine. It refuses a grant with the
+  wrong scopes or the wrong account, and the token never goes in the repository or a synced
+  folder.
 
 On claude.ai:
 
-- **Tokens in Secret Manager, in the mailbox's own project.** `gmail-mcp remote deploy` copies
-  them there from the Keychain. The Cloud Run service reads them through a service account
-  that can read that mailbox's secrets and nothing else.
+- **Tokens in Secret Manager, in the mailbox's own project**, and nowhere else:
+  `gmail-mcp remote link` writes them there as it signs in. The Cloud Run service reads them
+  through a service account that can read that mailbox's secrets and nothing else.
 - **A bearer token guards the public endpoint.** The server stores only its SHA-256. Anthropic
   holds the token as part of the connector's settings, which makes it the one hosted service
   with access to the mail, and it can call the read and draft tools only, not the Gmail API.
@@ -60,6 +59,8 @@ On claude.ai:
 
 In Claude Code:
 
+- **Tokens in the macOS Keychain.** A mailbox linked this way and also deployed has a copy
+  in Secret Manager.
 - **Mail tools in one sandboxed folder.** The servers are registered only in a dedicated
   folder. Claude Code sessions there run shell commands in a sandbox with no network access
   unless you approve a prompt, Google's hosts are refused outright, and every tool that could
@@ -76,59 +77,77 @@ model and costs, and
 
 ## Setting up
 
-You need a Mac, [uv](https://docs.astral.sh/uv/) and a Google account for each mailbox. uv
-installs Python 3.15 for the project. For claude.ai you also need the
+You need [uv](https://docs.astral.sh/uv/) and a Google account for each mailbox. uv installs
+Python 3.15 for the project. For claude.ai you also need the
 [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and a billing account; for
-Claude Code, [Claude Code](https://code.claude.com).
+Claude Code, a Mac and [Claude Code](https://code.claude.com).
 
 Each mailbox takes these steps, repeated under a new alias for each one:
 
-1. **Link the mailbox**, on your Mac: create its OAuth client, store it in the Keychain and
-   sign in. [docs/setup.md](docs/setup.md), steps 1 to 3.
-2. **Deploy it for claude.ai**: `gmail-mcp remote deploy` runs the server on Cloud Run in the
-   mailbox's own project, and you add it to claude.ai as a custom connector.
-   [docs/remote.md](docs/remote.md). It costs well under $1 a month for two mailboxes.
-3. **Or register it for Claude Code**: make the mail folder and register the local server.
-   [docs/setup.md](docs/setup.md), steps 4 and 5.
+1. **Create its OAuth client** in a Google Cloud project of its own.
+   [docs/setup.md](docs/setup.md), step 1.
+2. **For claude.ai**: `gmail-mcp remote link` signs in and stores the client and token in
+   Secret Manager, `gmail-mcp remote deploy` runs the server on Cloud Run, and you add it to
+   claude.ai as a custom connector. [docs/remote.md](docs/remote.md). It costs well under $1
+   a month for two mailboxes.
+3. **For Claude Code**: store the client in the Keychain, sign in, make the mail folder and
+   register the local server. [docs/setup.md](docs/setup.md), steps 2 to 5.
 
-Steps 2 and 3 are independent: do either, or both.
+Steps 2 and 3 are independent. For a mailbox used both ways, do step 3 and then deploy:
+`remote deploy` copies what it needs from the Keychain.
 
 The command line:
 
 | Command | What it does |
 |---|---|
-| `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
-| `gmail-mcp login` | Signs in to the mailbox in your browser. `--relink` replaces a linked token. |
-| `gmail-mcp status` | Checks the stored token reaches the expected address. |
-| `gmail-mcp logout` | Revokes the token and removes it; `--forget-client` removes the client too. |
-| `gmail-mcp remote` | `deploy`, `rotate`, `refresh-token` or `remove` a mailbox's Cloud Run service. |
+| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again. |
+| `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
+| `gmail-mcp remote rotate` | Replaces the service's bearer token. |
+| `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
+| `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
 | `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
-| `gmail-mcp serve` | Runs it over stdio. Claude Code starts it. |
+| `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
+| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token. |
+| `gmail-mcp status` | Checks the Keychain's token reaches the expected address. |
+| `gmail-mcp logout` | Revokes the token and removes it from the Keychain; `--forget-client` removes the client too, and `--keep-grant` leaves the token valid for a deployed server. |
+| `gmail-mcp serve` | Runs the MCP server over stdio. Claude Code starts it. |
 | `gmail-mcp new-bearer` | Makes a bearer token for `serve-http` and prints its SHA-256. |
 
 Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
-`--email`. Run `uv run gmail-mcp <command> --help` for the rest.
+`--email`; the `remote` commands also take `--project` and `--region`. Run
+`uv run gmail-mcp <command> --help` for the rest.
 
 ### Where tokens live
 
-On your Mac, in your login keychain under the service `gmail-mcp`: `<alias>/client` holds the
-OAuth client, `<alias>/refresh-token` the token, and `<alias>/address` the address the sign-in
-verified. Keychain Access shows them. A deployed mailbox has a copy of each in Secret Manager
-in its own project, beside the bearer token's SHA-256. The tokens are stored nowhere else.
+A mailbox linked with `remote link` keeps its secrets only in Secret Manager, in its own
+project: `gmail-mcp-<alias>-client` holds the OAuth client, `-refresh-token` the token,
+`-address` the address the sign-in verified and `-bearer-sha256` the bearer token's hash.
+
+A mailbox linked with `login` keeps them in your login keychain, under the service
+`gmail-mcp`: `<alias>/client`, `<alias>/refresh-token` and `<alias>/address`. Keychain Access
+shows them. If it is also deployed, Secret Manager holds a copy of each.
+
+The tokens are stored nowhere else.
 
 ### Revoking access
+
+For a mailbox linked with `login`:
 
 ```bash
 cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias>
 ```
 
-`logout` revokes the token at Google and deletes it from the Keychain. The deployed server
-and the local one share that token, so both stop working. To cut access from Google's side as
-well, remove the app at <https://myaccount.google.com/connections>, or delete the mailbox's
-Google Cloud project. To take a mailbox down completely, see
+`logout` revokes the token at Google and deletes it from the Keychain. A deployed server that
+shares the token stops working too.
+
+For a mailbox linked with `remote link`, remove the app at
+<https://myaccount.google.com/connections>, which works for any mailbox, or delete the
+mailbox's Google Cloud project.
+
+To take a mailbox down completely, see
 [Removing remote access](docs/remote.md#removing-remote-access) for the Cloud Run service and
-its secrets, and [Removing a mailbox](docs/setup.md#removing-a-mailbox) for the client, the
-local registration and its permission rules.
+its secrets, and [Removing a mailbox](docs/setup.md#removing-a-mailbox) for the Keychain
+entries, the local registration and its permission rules.
 
 ## Development
 

@@ -46,8 +46,8 @@ that the setup is tied to macOS: both now hold for local use only.
 
 - A remote-only mailbox leaves no token on the laptop. The token exists in the sign-in
   process's memory, on `gcloud`'s stdin, and in Secret Manager.
-- Remote-only setup needs a browser and the Google Cloud CLI, not the Keychain. It has been
-  run on macOS only.
+- Remote-only setup needs a browser and the Google Cloud CLI, not the Keychain. It hasn't
+  been tried off macOS.
 - The machine that signs in still sees the token for a moment, so it must be one the owner
   trusts, as before.
 - Signing in again is one command: `remote link --relink` revokes the old token, stores the
