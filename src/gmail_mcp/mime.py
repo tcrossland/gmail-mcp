@@ -474,8 +474,10 @@ def usable_file_name(name: str) -> bool:
     )
 
 
-# RFC 2047's form for text outside ASCII in a header: =?charset?b-or-q?text?=
-ENCODED_WORD = re.compile(r"=\?[^?\s]+\?[bBqQ]\?[^?\s]*\?=")
+# RFC 2047's form for text outside ASCII in a header: =?charset?b-or-q?text?=. This is the
+# looser pattern Python's email package decodes by when it writes a file's name, which takes
+# an empty charset and spaces in the text.
+ENCODED_WORD = re.compile(r"=\?[^?]*\?[bBqQ]\?.*?\?=")
 
 
 def holds_encoded_word(name: str) -> bool:

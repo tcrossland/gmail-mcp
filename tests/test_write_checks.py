@@ -63,6 +63,20 @@ def test_files_and_a_quoted_original_share_one_limit(make_session, monkeypatch, 
     assert result["attachments"] == ["notes.csv"]
 
 
+def test_the_quoted_text_counts_towards_the_limit(make_session, monkeypatch):
+    monkeypatch.setattr(gmail, "MAX_FORWARD_BYTES", 3000)
+    session, fake = forwarding(make_session, plain_original("word " * 400))
+
+    with pytest.raises(ToolError, match="together"):
+        call(
+            server.build_server(session, send=True),
+            "reply",
+            {"message_id": "m1", "body": "Yes", "attachments": [given(b"f" * 2000)]},
+        )
+
+    assert sends(fake) == []
+
+
 # A bad address, subject or reply id is refused before anything is fetched for the message.
 
 
@@ -100,6 +114,39 @@ def test_a_message_that_cannot_go_is_refused_before_a_file_or_signature_is_read(
     assert sends(fake) == []
 
 
+@pytest.mark.parametrize(
+    ("tool", "arguments", "says"),
+    [
+        ("forward", {"message_id": "m1", "to": "a@example.org", "cc": "no-at"}, "Cc"),
+        ("forward", {"message_id": "m1", "to": "no-at"}, "To"),
+        (
+            "update_draft",
+            {"draft_id": "d1", "to": "a@example.org", "body": "x", "bcc": "no"},
+            "Bcc",
+        ),
+        (
+            "update_draft",
+            {"draft_id": "d1", "to": "a@example.org", "body": "x", "subject": "a\nb"},
+            "Subject",
+        ),
+    ],
+)
+def test_a_forward_or_an_update_is_refused_before_the_signature_is_read(
+    make_session, tool, arguments, says
+):
+    session, fake = make_session({**ROUTES, **SIGNED})
+
+    with pytest.raises(ToolError, match=says):
+        call(
+            server.build_server(session, manage=True, send=True),
+            tool,
+            arguments | {"include_signature": True},
+        )
+
+    assert fetched(fake) == []
+    assert [p for p in fake.paths() if p.startswith(("POST", "PUT")) and p != "POST /token"] == []
+
+
 # A forward of a message that can't be read says so.
 
 
@@ -123,7 +170,15 @@ def test_a_message_that_cannot_be_read_says_to_forward_it_from_gmail(make_sessio
 
 @pytest.mark.parametrize(
     "name",
-    [ENCODED_WORD, "=?UTF-8?Q?invoice=2Epdf?=", f"a {ENCODED_WORD} b", "=?iso-8859-1?q?x?=.pdf"],
+    [
+        ENCODED_WORD,
+        "=?UTF-8?Q?invoice=2Epdf?=",
+        f"a {ENCODED_WORD} b",
+        "=?iso-8859-1?q?x?=.pdf",
+        "=?utf-8?q?in voice.exe?=",
+        "=??q?x.exe?=",
+        "=?utf-8?q?inv =E2=80=AEfdp.exe?=",
+    ],
 )
 def test_a_name_given_as_an_encoded_word_is_refused(make_session, name):
     session, fake = make_session(ROUTES)
