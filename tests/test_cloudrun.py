@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from gmail_mcp import cli, cloudrun, remote
+from gmail_mcp import cli, cloudrun, oauth, remote
 
 EMAIL = "me@example.com"
 TARGET = cloudrun.Target(alias="work", email=EMAIL, project="p1", region="europe-west1")
@@ -725,3 +725,28 @@ def test_remote_link_parses_its_options():
         "B1",
         True,
     )
+
+
+def refusing_sign_in(_client):
+    raise oauth.AuthError("Google refused the sign-in: access_denied")
+
+
+def test_a_refused_sign_in_after_a_revoke_says_the_mailbox_is_down_and_to_run_again():
+    fake = deployed_fake()
+    _, revoke, events = linker()
+    with pytest.raises(cloudrun.DeployError) as raised:
+        cloudrun.link(make_cloud(fake)[0], refusing_sign_in, revoke, relink=True)
+    message = str(raised.value)
+    assert "access_denied" in message
+    assert "already revoked" in message and "run the same command again" in message
+    assert events == [("revoke", "1//refresh")]
+    assert fake.enabled(f"{SERVICE}-refresh-token") == {1: "1//refresh"}
+
+
+def test_a_refused_first_sign_in_has_nothing_revoked_to_mention():
+    fake = FakeCloud(keychain={})
+    _, revoke, events = linker()
+    with pytest.raises(cloudrun.DeployError) as raised:
+        cloudrun.link(make_cloud(fake)[0], refusing_sign_in, revoke, client_json=CLIENT_JSON)
+    assert "access_denied" in str(raised.value) and "revoked" not in str(raised.value)
+    assert events == []

@@ -222,7 +222,7 @@ def cmd_status(args) -> None:
 def cmd_logout(args) -> None:
     refresh = store.load_refresh_token(args.alias)
     if args.keep_grant and refresh is not None:
-        print("Left the token still valid at Google: a deployed server that uses it carries on.")
+        print("Didn't revoke the token at Google: a deployed server that uses it carries on.")
     elif refresh is not None:
         with httpx2.Client(timeout=30) as http:
             revoked = oauth.revoke(http, refresh)
@@ -337,9 +337,12 @@ def cmd_remote(args) -> None:
             client_json = read_client_file(args.client_file) if args.client_file else None
 
             def sign_in(client: oauth.Client) -> tuple[str, str]:
-                request, query = _wait_for_redirect(
-                    lambda redirect: oauth.new_auth_request(client, redirect, args.email)
-                )
+                try:
+                    request, query = _wait_for_redirect(
+                        lambda redirect: oauth.new_auth_request(client, redirect, args.email)
+                    )
+                except SystemExit as timed_out:  # so `link` can say what a failure leaves
+                    raise oauth.AuthError(str(timed_out)) from None
                 with httpx2.Client(timeout=30) as http:
                     return complete_sign_in(
                         http, client, request, query, args.email, oauth.wall_clock()

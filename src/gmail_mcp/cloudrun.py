@@ -17,7 +17,7 @@ from typing import Protocol
 
 import httpx2
 
-from .oauth import Client, client_from_json
+from .oauth import AuthError, Client, client_from_json
 from .remote import HEALTH_PATH, MCP_PATH, SHA256_HEX, new_bearer_token
 
 SECRETS = ("client", "refresh-token", "address", "bearer-sha256")
@@ -654,7 +654,15 @@ def link(
                 "Google didn't confirm revoking the previous token (it may have expired "
                 "already); check myaccount.google.com/connections."
             )
-    token, address = sign_in(client_from_json(chosen))
+    try:
+        token, address = sign_in(client_from_json(chosen))
+    except AuthError as error:
+        if not old:
+            raise DeployError(str(error)) from None
+        raise DeployError(
+            f"{error}. The previous token is already revoked, so {t.alias} can't reach Gmail "
+            "until a sign-in succeeds: run the same command again"
+        ) from None
     try:
         check_value(t, "address", address)
         put_secret(c, "refresh-token", token)

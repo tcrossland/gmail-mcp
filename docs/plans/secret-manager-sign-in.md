@@ -1,6 +1,6 @@
 # Plan: sign in straight to Secret Manager   (approved 2026-12-10)
 
-**Status:** in progress — Stage 4 of 4, run; awaiting review and merge
+**Status:** in progress — all four stages done, not yet archived
 
 ## Goal
 
@@ -46,7 +46,7 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
 - Acceptance: a reader can set up a remote-only mailbox from `docs/remote.md` without
   touching the Keychain steps, and the docs say the path is untried off macOS.
 
-## Stage 4 — a real run   [current]
+## Stage 4 — a real run   [done]
 - [x] The owner runs `gmail-mcp remote link --relink` for one mailbox, confirms its claude.ai
       connector still answers, and that the Keychain holds nothing new for the alias.
       2026-12-10: run by the owner on a deployed mailbox, in 39 seconds. It kept the stored
@@ -55,6 +55,11 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
       calls only, none to `security`. Afterwards, through the claude.ai connector,
       `list_accounts` named the mailbox and `list_labels` returned its labels, so the new
       token reaches Gmail. The first-time path with `--client-file` is still unrun.
+      The owner then ran it on the second mailbox. The first attempt ended with Google's
+      `access_denied` after the old token was revoked, leaving the mailbox without a token;
+      `list_labels` returned `invalid_grant`. The same command run again succeeded, and
+      `list_labels` then returned the labels. `logout --keep-grant --forget-client` cleared
+      both mailboxes' Keychain entries.
 - Acceptance: the connector's `list_accounts` names the mailbox after the relink.
 
 ---
@@ -70,6 +75,11 @@ stays for mailboxes that Claude Code also uses. Decision: ADR 0004
   `uv sync --locked` ok; `uv run pytest` 169 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
   `remote link` has run only against the fake runner.
+- 2026-12-10, after Stage 4 — the failed run showed two messages wanting: a sign-in refused
+  after the revoke now says the mailbox is down until the command is run again, a timed-out
+  sign-in included, and `logout --keep-grant` says it didn't revoke the token, not that the
+  token is valid. On the tree of the commit that added this entry: `uv sync --locked` ok;
+  `uv run pytest` 171 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
 

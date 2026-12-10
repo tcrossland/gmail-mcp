@@ -308,4 +308,4 @@ def test_logout_keeping_the_grant_forgets_the_keychain_without_asking_google(mon
     cli.main(["logout", "--alias", "work", "--keep-grant", "--forget-client"])
 
     assert backend.items == {}
-    assert "still valid" in capsys.readouterr().out
+    assert "Didn't revoke the token" in capsys.readouterr().out
