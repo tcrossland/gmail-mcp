@@ -12,3 +12,18 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `serve-http`, to run a mailbox's server on Cloud Run for claude.ai behind a bearer token.
   `gmail-mcp remote` deploys, rotates and removes it, from a terminal only, for aliases of up
   to 20 characters. Setup: `docs/remote.md`.
+
+### Changed
+
+- `get_thread` returns at most 100,000 characters of bodies, newest messages first; older
+  bodies are marked `truncated`, and `get_message` still reads one.
+- `search_threads` and `list_drafts` fetch their results eight at a time.
+- An unexpected error in a tool is logged to stderr with where it failed.
+
+### Fixed
+
+- An HTML message with no `</head>` tag no longer reads as an empty body.
+- `gmail-mcp login` no longer stalls behind a browser connection that sends nothing.
+- `status` and `import-client` end a failure with one `error:` line, not a traceback.
+- A comma inside one `to`, `cc` or `bcc` entry is refused with a message saying how to fix it.
+- `gmail-mcp remote rotate` treats a service that never started as not deployed.
