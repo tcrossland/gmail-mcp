@@ -1,0 +1,73 @@
+# Plan: links, signatures, larger downloads and new attachments
+
+**Status:** in progress — Stage 1 of 5
+
+## Goal
+
+Close the four remaining gaps against the built-in Gmail connector: a link from each result
+to its page in Gmail, the mailbox's Gmail signature on outgoing mail, attachment downloads up
+to 12 MB, and files attached to new mail and drafts.
+
+## Out of scope
+
+- Inline pictures in new mail, and files added to a forward (it carries the original's).
+- Changing a draft that has files: `update_draft` still refuses one.
+- A check on who mail goes to. That item stays parked.
+
+## Facts checked (2026-12-10)
+
+- The built-in connector's `list_drafts` returns a draft's link as
+  `https://mail.google.com/mail/?authuser=<address>#all?compose=thread-f:<n>%2Bmsg-a:<draft id>`,
+  where `<n>` is the thread id read as a hexadecimal number and written in decimal (one draft
+  compared). It returned no link for a thread in the views tried, so the thread form used
+  here, `…?authuser=<address>#all/<thread id>`, is untested until the owner opens one.
+- The built-in connector downloads attachments up to 12 MB and takes new attachments as
+  `{filename, mimeType, content}` with `content` in base64, 25 MB together.
+- Not known: what claude.ai does with a 12 MB file from a custom connector, whether it can
+  hand a custom connector a file's bytes without the model writing them out, and whether
+  Gmail returns a signature for a primary address whose name comes from the Google account.
+
+## Decisions
+
+- Links are added in one place, to every result that names a thread or a draft, as
+  `view_url`. A message inside a thread result gets none of its own.
+- `include_signature`, off by default as in the built-in connector, on `create_draft`,
+  `update_draft`, `send_message`, `reply` and `forward`. The signature is read from the
+  send-as settings on each call that asks, and goes after the new text and before a quoted
+  or forwarded original. A mailbox with no signature sends without one and the result says so.
+- New attachments on `create_draft`, `send_message` and `reply`. Each is either base64
+  `content` with a `filename`, or a `message_id` and `part_id` naming a file already in this
+  mailbox, which the server fetches itself. Twenty files and 10 MB together, the limit a
+  forward already has.
+- No new scope and no new tool, so no invariant changes.
+
+---
+
+## Stage 1 — Link results to Gmail   [current]
+- [ ] `view_url` on every result naming a thread or a draft — files: `gmail.py`, `server.py`
+- Acceptance: tests show the link on reads, searches, drafts and sends, and none inside a
+  thread's messages.
+
+## Stage 2 — Gmail signature   [not started]
+- [ ] `include_signature` on the five tools — files: `gmail.py`, `mime.py`, `server.py`
+- Acceptance: tests show the signature after the text and before a quote, in both versions,
+  and a mailbox without one reported as such.
+
+## Stage 3 — Downloads up to 12 MB   [not started]
+- [ ] Raise `MAX_ATTACHMENT_BYTES` — files: `gmail.py`, `server.py`
+- Acceptance: a file just under 12 MB comes back and one just over is refused.
+
+## Stage 4 — New attachments   [not started]
+- [ ] `attachments` on `create_draft`, `send_message` and `reply` — files: `gmail.py`,
+  `server.py`
+- Acceptance: tests show both kinds of attachment byte for byte, and each limit refused
+  before anything is sent.
+
+## Stage 5 — Docs, review and the owner's checks   [not started]
+- [ ] README, SECURITY.md, backlog
+- [ ] `minnel:code-reviewer` on the branch diff
+- [ ] Owner, after a redeploy: open a thread link and a draft link; send with
+  `include_signature` from each mailbox; download a file between 5 and 12 MB; attach a file
+  from a chat upload, and one from another message.
+
+## Deviations and decisions
