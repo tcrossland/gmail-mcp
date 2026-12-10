@@ -284,11 +284,21 @@ def cmd_new_bearer(args) -> None:
 SOURCE = pathlib.Path(__file__).resolve().parents[2]
 
 
+def _ask(prompt: str) -> str:
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return ""
+
+
 def cmd_remote(args) -> None:
     import shutil
 
     from . import cloudrun
 
+    if not sys.stdin.isatty():
+        # The owner runs these from their own terminal; they act on Google Cloud as the owner.
+        raise SystemExit("gmail-mcp remote runs only in a terminal you type in")
     if shutil.which("gcloud") is None:
         raise SystemExit("gcloud isn't installed: https://cloud.google.com/sdk/docs/install")
     if not (SOURCE / "Dockerfile").is_file():
@@ -297,15 +307,15 @@ def cmd_remote(args) -> None:
     def say(line: str) -> None:
         print(line, flush=True)
 
-    target = cloudrun.Target(args.alias, args.email, args.project, args.region)
-    cloud = cloudrun.Cloud(
-        target,
-        run=cloudrun.subprocess_runner(say),
-        status=cloudrun.http_status,
-        say=say,
-        source=SOURCE,
-    )
     try:
+        target = cloudrun.Target(args.alias, args.email, args.project, args.region)
+        cloud = cloudrun.Cloud(
+            target,
+            run=cloudrun.subprocess_runner(say),
+            status=cloudrun.http_status,
+            say=say,
+            source=SOURCE,
+        )
         cloudrun.check_signed_in(cloud)
         if args.action == "deploy":
             cloudrun.deploy(cloud, args.billing_account)
@@ -318,7 +328,7 @@ def cmd_remote(args) -> None:
                 f"Delete {target.service}, its secrets, service account and budget in "
                 f"{target.project}? Type the alias to confirm: "
             )
-            if not args.yes and input(prompt).strip() != target.alias:
+            if not args.yes and _ask(prompt) != target.alias:
                 raise SystemExit("not confirmed; nothing deleted")
             if cloudrun.remove(cloud):
                 raise SystemExit(1)

@@ -57,3 +57,12 @@ or local settings, not Google's scopes, carry them.
   fallback) and reports already-missing resources as failures; budget `--filter-projects` uses
   the project ID, the API may want the number. `.gcloudignore` and `.dockerignore` limit the
   uploaded source to pyproject, uv.lock, README, src. Recheck each.
+
+- **cloudrun.py re-review (2026-12-10, uncommitted tree on 530af3f)**: the seven Warnings are
+  fixed (token shown first, builder binding kept, own_budgets by name+project ID/number, 421
+  logic sound because the bearer check runs before the host check). New weak spots: `remove`
+  and `rotate` treat any failed quiet describe (`service_url`, `exists`) as "not there", so a
+  permission or network error reads as "already gone" / "not deployed"; `check_token` accepts
+  any status but 0/401 (403, 404, 5xx pass); rotate-before-deploy needs the Secret Manager
+  API already enabled (deploy enables it later); keychain checks run only for secrets not
+  already stored. Recheck each.

@@ -11,9 +11,10 @@ The server has the same eight tools as the local one and no tool that sends mail
 public; a bearer token, which only you and claude.ai hold, is the guard. The server stores
 only the token's SHA-256.
 
-`gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it, signed in as the
-mailbox's address; it prints each `gcloud` command that changes something before running it.
-Adding the connector in claude.ai stays manual, since claude.ai has no API for it.
+`gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it in your own
+terminal, signed in as the mailbox's address; it won't run without a terminal. It prints each
+command before running it, apart from quiet checks of what already exists. Adding the
+connector in claude.ai stays manual, since claude.ai has no API for it.
 
 ## Before you start
 
@@ -67,8 +68,9 @@ It prints a heading for each step:
   few minutes. A Cloud Run service has two URLs; the server answers to the predictable one,
   `https://gmail-mcp-<alias>-<project-number>.<region>.run.app`, and to any URL the service
   already had, so a connector added with that one keeps working.
-- **Check:** a request without the token must get 401 and `/health` 200 within half a minute,
-  or it stops.
+- **Check:** a request without the token must get 401 and `/health` 200, and a new token must
+  be accepted. It retries while the new revision starts, for up to about two minutes, then
+  stops with what it got.
 
 At the end it prints the connector URL and the bearer token again. Keep the terminal open for
 step 2. If a run stops after printing the token and you didn't copy it, run `rotate` (below)
@@ -108,9 +110,14 @@ the host that exist, and deploys a new revision.
 cd /path/to/gmail-mcp && uv run gmail-mcp remote rotate --alias <alias> --email <address> --project <project-id> --region <region>
 ```
 
-This makes a new token, switches the service to it and destroys the old hash's versions, so
-the old token stops working at once. It prints the new token: remove the connector in
-claude.ai and add it again with it, as in step 2.
+This prints a new token before storing its hash, switches the service to a revision that
+reads the new hash, destroys the old hash, and checks the new token is accepted. Once
+`rotate` finishes, the old token no longer works. Remove the connector in claude.ai and add
+it again with the new token, as in step 2. Before a first deploy, `rotate` only stores the
+token, and `deploy` then uses it.
+
+Rotating also means a revision from before the rotation can't start again, since its hash is
+destroyed: roll back by deploying, not by switching traffic to an old revision.
 
 ## The refresh token is shared
 
@@ -130,9 +137,9 @@ Remove the connector in claude.ai, then:
 cd /path/to/gmail-mcp && uv run gmail-mcp remote remove --alias <alias> --email <address> --project <project-id> --region <region> --yes
 ```
 
-This deletes the service, its secrets, its service account, the build role and the budget,
-and lists anything it couldn't delete.
-It leaves the project, which also holds the mailbox's OAuth client, and the built images in
-Artifact Registry; delete those from the console's Artifact Registry page if you won't deploy
-again. Without `--yes` it asks you to type the alias first. Local access is
-unaffected.
+This deletes the service, its secrets, its service account and its budget, and lists
+anything it couldn't delete; run it again to retry, since it skips what's already gone. It
+leaves the project, which also holds the mailbox's OAuth client, Cloud Build's build
+permission, which other services in the project may use, and the built images in Artifact
+Registry; delete the images from the console's Artifact Registry page if you won't deploy
+again. Without `--yes` it asks you to type the alias first. Local access is unaffected.

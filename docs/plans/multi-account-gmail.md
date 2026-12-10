@@ -377,6 +377,16 @@ scheduled tasks, which cannot see a local stdio server.
   `uv sync --locked` ok; `uv run pytest` 106 passed (17 in `tests/test_cloudrun.py` against a
   fake `gcloud` and `security`); `uv run ruff check .` ok; `uv run ruff format --check .` ok.
   Not yet run against Google.
+- 2026-12-10, Stage 2 — Review of `530af3f` (Sonnet): no Critical. Fixed its seven Warnings:
+  `rotate` shows the token before storing its hash, works before a first deploy, and checks
+  the new token is accepted (deploy too); `remove` skips what's gone, keeps the project-wide
+  build permission and matches budgets by project; the guide's check time is corrected;
+  Keychain values are checked before storing. Also: aliases over 20 characters refused, bad
+  `gcloud` JSON reported, `remote` refuses to run without a terminal. Not taken: its claim
+  that `--filter-projects` needs the project number (Google's reference page gives the ID,
+  and the owner's deploy created a budget with it). On the uncommitted tree on `530af3f`:
+  `uv sync --locked` ok; `uv run pytest` 115 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell

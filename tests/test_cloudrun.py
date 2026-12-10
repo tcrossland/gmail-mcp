@@ -11,7 +11,7 @@ SERVICE = "gmail-mcp-work"
 PREDICTABLE = f"{SERVICE}-123456.europe-west1.run.app"
 HASHED = f"{SERVICE}-abc123-ew.a.run.app"
 KEYCHAIN = {
-    "work/client": '{"installed": {}}\n',
+    "work/client": '{"client_id": "cid", "client_secret": "cs"}\n',
     "work/refresh-token": "1//refresh\n",
     "work/address": f"{EMAIL}\n",
 }
@@ -34,6 +34,26 @@ class FakeCloud:
     keychain: dict[str, str] = dataclasses.field(default_factory=lambda: dict(KEYCHAIN))
     calls: list[tuple[list[str], str | None]] = dataclasses.field(default_factory=list)
     failing_deletes: set[str] = dataclasses.field(default_factory=set)
+    update_fails: bool = False
+
+    def status(self, method, url, token=None):
+        """Plays the deployed server: health, the bearer check, then the host check."""
+        if not self.service:
+            return 0
+        if url.endswith("/health"):
+            return 200
+        if token is None:
+            return 401
+        secret = f"{SERVICE}-bearer-sha256"
+        mount = next(m for m in self.service["mounts"].split(",") if secret in m)
+        version = mount.rsplit(":", 1)[1]
+        enabled = self.enabled(secret)
+        digest = enabled[max(enabled)] if version == "latest" else enabled.get(int(version))
+        if remote.token_sha256(token) != digest:
+            return 401
+        host = url.removeprefix("https://").split("/", 1)[0]
+        hosts = self.service["env"].split("GMAIL_MCP_PUBLIC_HOST=", 1)[1].split(",", 1)[0]
+        return 406 if host in hosts.split() else 421
 
     def __call__(self, argv, input=None, quiet=False):
         self.calls.append((argv, input))
@@ -62,8 +82,13 @@ class FakeCloud:
             case ["billing", "budgets", "create"]:
                 if self.budget_create_fails:
                     return fail
+                # the API keeps the project as its number
                 self.budgets.append(
-                    {"name": "billingAccounts/B1/budgets/42", "displayName": flags["display-name"]}
+                    {
+                        "name": "billingAccounts/B1/budgets/42",
+                        "displayName": flags["display-name"],
+                        "budgetFilter": {"projects": ["projects/123456"]},
+                    }
                 )
                 return ok
             case ["billing", "budgets", "delete", budget_id]:
@@ -109,7 +134,11 @@ class FakeCloud:
                 }
                 return ok
             case ["run", "services", "update", _]:
-                self.service["mounts"] = flags["update-secrets"]
+                if self.update_fails:
+                    return fail
+                name = flags["update-secrets"].split("=", 1)[0]
+                mounts = [m for m in self.service["mounts"].split(",") if not m.startswith(name)]
+                self.service["mounts"] = ",".join([*mounts, flags["update-secrets"]])
                 return ok
             case ["run", "services", "delete", _]:
                 return self.delete("service", lambda: setattr(self, "service", None))
@@ -138,17 +167,13 @@ class FakeCloud:
         return [argv for argv, _ in self.calls if argv[1 : 1 + len(prefix)] == list(prefix)]
 
 
-def healthy(method, url):
-    return 401 if url.endswith("/mcp") else 200
-
-
-def make_cloud(fake, status=healthy):
+def make_cloud(fake, status=None):
     said: list[str] = []
     sleeps: list[float] = []
     cloud = cloudrun.Cloud(
         TARGET,
         run=fake,
-        status=status,
+        status=status or fake.status,
         say=said.append,
         source=pathlib.Path("/src/gmail-mcp"),
         sleep=sleeps.append,
@@ -172,7 +197,7 @@ def test_first_deploy_creates_everything_and_shows_the_token_once_made():
     assert result.url == f"https://{PREDICTABLE}/mcp"
     assert result.budget
     assert fake.secrets[f"{SERVICE}-bearer-sha256"][1][0] == remote.token_sha256(result.token)
-    assert fake.secrets[f"{SERVICE}-client"][1][0] == '{"installed": {}}'
+    assert fake.secrets[f"{SERVICE}-client"][1][0] == '{"client_id": "cid", "client_secret": "cs"}'
     assert fake.secrets[f"{SERVICE}-address"][1][0] == EMAIL
     assert f"{SERVICE}@p1.iam.gserviceaccount.com" in fake.service_accounts
     assert f"GMAIL_MCP_PUBLIC_HOST={PREDICTABLE}," in fake.service["env"]
@@ -222,7 +247,10 @@ def test_an_empty_secret_is_copied_again():
     fake = deployed_fake()
     fake.secrets[f"{SERVICE}-client"][1] = ["", "ENABLED"]
     cloudrun.deploy(make_cloud(fake)[0])
-    assert fake.enabled(f"{SERVICE}-client") == {1: "", 2: '{"installed": {}}'}
+    assert fake.enabled(f"{SERVICE}-client") == {
+        1: "",
+        2: '{"client_id": "cid", "client_secret": "cs"}',
+    }
 
 
 def test_a_refused_keychain_read_stops_before_storing_or_deploying():
@@ -262,14 +290,16 @@ def test_a_failed_budget_warns_and_the_deploy_carries_on():
 
 
 def test_the_check_waits_for_a_new_revision():
-    answers = iter([0, 0, 401, 200])
+    fake = FakeCloud()
+    starting = iter([True, True])
 
-    def warming(method, url):
-        return next(answers, 401 if url.endswith("/mcp") else 200)
+    def warming(method, url, token=None):
+        return 0 if next(starting, False) else fake.status(method, url, token)
 
-    cloud, said, sleeps = make_cloud(FakeCloud(), status=warming)
+    cloud, said, sleeps = make_cloud(fake, status=warming)
     cloudrun.deploy(cloud)
     assert sleeps == [cloudrun.CHECK_PAUSE]
+    assert "Checked: the new token is accepted." in said
 
 
 def test_the_check_fails_after_its_attempts():
@@ -282,17 +312,43 @@ def test_the_check_fails_after_its_attempts():
 def test_rotate_pins_the_new_hash_and_destroys_the_old_one():
     fake = deployed_fake()
     old = fake.secrets[f"{SERVICE}-bearer-sha256"][1][0]
-    token = cloudrun.rotate(make_cloud(fake)[0])
+    cloud, said, _ = make_cloud(fake)
+    token = cloudrun.rotate(cloud)
 
     versions = fake.secrets[f"{SERVICE}-bearer-sha256"]
     assert versions[1] == [old, "DESTROYED"]
     assert versions[2] == [remote.token_sha256(token), "ENABLED"]
-    assert fake.service["mounts"] == f"/secrets/bearer-sha256/value={SERVICE}-bearer-sha256:2"
+    assert f"/secrets/bearer-sha256/value={SERVICE}-bearer-sha256:2" in fake.service["mounts"]
+    assert fake.status("POST", f"https://{PREDICTABLE}/mcp", token) == 406
+    assert "Checked: the new token is accepted." in said
 
 
-def test_rotate_needs_a_deployed_service():
-    with pytest.raises(cloudrun.DeployError, match="isn't deployed"):
-        cloudrun.rotate(make_cloud(FakeCloud())[0])
+def test_rotate_shows_the_token_before_anything_can_fail():
+    fake = deployed_fake()
+    fake.update_fails = True
+    cloud, said, _ = make_cloud(fake)
+    with pytest.raises(cloudrun.DeployError):
+        cloudrun.rotate(cloud)
+    stored = fake.enabled(f"{SERVICE}-bearer-sha256")[2]
+    shown = [line for line in said if remote.token_sha256(line) == stored]
+    assert len(shown) == 1
+
+
+def test_rotate_before_a_deploy_stores_a_token_for_it():
+    fake = FakeCloud()
+    cloud, said, _ = make_cloud(fake)
+    token = cloudrun.rotate(cloud)
+    assert fake.enabled(f"{SERVICE}-bearer-sha256") == {1: remote.token_sha256(token)}
+    assert not fake.gcloud_calls("run", "services", "update")
+    assert cloudrun.deploy(make_cloud(fake)[0]).token is None
+    assert fake.status("POST", f"https://{PREDICTABLE}/mcp", token) == 406
+
+
+def test_rotate_fails_if_the_server_refuses_its_host():
+    fake = deployed_fake()
+    fake.service["env"] = fake.service["env"].replace(PREDICTABLE, HASHED)
+    with pytest.raises(cloudrun.DeployError, match="doesn't answer to"):
+        cloudrun.rotate(make_cloud(fake)[0])
 
 
 def test_refresh_token_copies_the_keychain_and_switches_to_it():
@@ -307,13 +363,39 @@ def test_remove_deletes_what_deploy_made_and_reports_failures():
     fake = deployed_fake()
     fake.failing_deletes = {"service account"}
     cloud, said, _ = make_cloud(fake)
-    assert cloudrun.remove(cloud) == ["service account"]
+    account = f"{SERVICE}@p1.iam.gserviceaccount.com"
+    assert cloudrun.remove(cloud) == [account]
     assert fake.service is None
     assert not fake.secrets
     assert not fake.budgets
     assert fake.gcloud_calls("billing", "budgets", "delete")[0][4] == "42"
-    assert fake.gcloud_calls("projects", "remove-iam-policy-binding")
-    assert "except: service account" in said[-1]
+    assert not fake.gcloud_calls("projects", "remove-iam-policy-binding")
+    assert f"except: {account}" in said[-1]
+
+
+def test_remove_runs_again_after_a_partial_failure():
+    fake = deployed_fake()
+    fake.failing_deletes = {"service account"}
+    cloudrun.remove(make_cloud(fake)[0])
+    fake.failing_deletes = set()
+    fake.calls.clear()
+    cloud, said, _ = make_cloud(fake)
+    assert cloudrun.remove(cloud) == []
+    assert sum(line.endswith("already gone.") for line in said) == 5
+    deletes = [argv for argv, _ in fake.calls if "delete" in argv]
+    assert [argv[1:3] for argv in deletes] == [["iam", "service-accounts"]]
+
+
+def test_remove_leaves_another_projects_budget_of_the_same_name():
+    fake = deployed_fake()
+    other = {
+        "name": "billingAccounts/B1/budgets/99",
+        "displayName": SERVICE,
+        "budgetFilter": {"projects": ["projects/777"]},
+    }
+    fake.budgets.append(other)
+    cloudrun.remove(make_cloud(fake)[0])
+    assert fake.budgets == [other]
 
 
 def test_remote_commands_parse_their_options():
@@ -327,3 +409,39 @@ def test_remote_commands_parse_their_options():
         + ["--region", "r", "--yes"]
     )
     assert (args.action, args.yes) == ("remove", True)
+
+
+def test_a_keychain_address_that_isnt_the_mailbox_is_refused():
+    fake = FakeCloud()
+    fake.keychain["work/address"] = "someone@example.org\n"
+    with pytest.raises(cloudrun.DeployError, match="not me@example.com"):
+        cloudrun.deploy(make_cloud(fake)[0])
+    assert f"{SERVICE}-address" not in fake.secrets
+
+
+def test_a_keychain_client_that_isnt_valid_is_refused():
+    fake = FakeCloud()
+    fake.keychain["work/client"] = "not json"
+    with pytest.raises(cloudrun.DeployError, match="import-client"):
+        cloudrun.deploy(make_cloud(fake)[0])
+    assert not fake.secrets
+
+
+def test_an_alias_too_long_for_a_service_account_is_refused():
+    with pytest.raises(cloudrun.DeployError, match="longer than 20"):
+        cloudrun.Target(alias="a" * 21, email=EMAIL, project="p1", region="r")
+
+
+def test_output_that_isnt_json_is_a_deploy_error():
+    with pytest.raises(cloudrun.DeployError, match="JSON"):
+        cloudrun.Result(0, "Listed 0 items.").json()
+
+
+def test_remote_refuses_to_run_without_a_terminal(monkeypatch):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    args = cli.parser().parse_args(
+        ["remote", "deploy", "--alias", "work", "--email", EMAIL, "--project", "p1"]
+        + ["--region", "r"]
+    )
+    with pytest.raises(SystemExit, match="terminal"):
+        args.fn(args)

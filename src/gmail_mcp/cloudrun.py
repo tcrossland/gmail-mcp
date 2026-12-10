@@ -16,6 +16,7 @@ from collections.abc import Callable
 
 import httpx2
 
+from .oauth import client_from_json
 from .remote import HEALTH_PATH, MCP_PATH, new_bearer_token
 
 SECRETS = ("client", "refresh-token", "address", "bearer-sha256")
@@ -30,6 +31,9 @@ APIS = (
 SECRETS_DIR = "/secrets"
 CHECK_ATTEMPTS = 6
 CHECK_PAUSE = 5.0
+CHECK_TIMEOUT = 10.0
+# A service account ID is at most 30 characters, and this one is gmail-mcp-<alias>.
+MAX_ALIAS = 30 - len("gmail-mcp-")
 
 
 class DeployError(Exception):
@@ -46,14 +50,17 @@ class Result:
         return self.code == 0
 
     def json(self):
-        return json.loads(self.stdout or "null")
+        try:
+            return json.loads(self.stdout or "null")
+        except json.JSONDecodeError:
+            raise DeployError("gcloud printed something other than the JSON asked for") from None
 
 
 # run(argv, input=None, quiet=False) -> Result. `quiet` hides stderr, for reads that may
 # fail because something doesn't exist yet.
 Runner = Callable[..., Result]
-# status(method, url) -> HTTP status, or 0 if no answer came.
-Status = Callable[[str, str], int]
+# status(method, url, token=None) -> HTTP status, or 0 if no answer came.
+Status = Callable[..., int]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -62,6 +69,10 @@ class Target:
     email: str
     project: str
     region: str
+
+    def __post_init__(self):
+        if len(self.alias) > MAX_ALIAS:
+            raise DeployError(f"alias {self.alias!r} is longer than {MAX_ALIAS} characters")
 
     @property
     def service(self) -> str:
@@ -117,9 +128,10 @@ def subprocess_runner(say: Callable[[str], None]) -> Runner:
     return run
 
 
-def http_status(method: str, url: str) -> int:
+def http_status(method: str, url: str, token: str | None = None) -> int:
+    headers = {"authorization": f"Bearer {token}"} if token else {}
     try:
-        return httpx2.request(method, url, timeout=20).status_code
+        return httpx2.request(method, url, headers=headers, timeout=CHECK_TIMEOUT).status_code
     except httpx2.HTTPError:
         return 0
 
@@ -217,12 +229,23 @@ def put_secret(c: Cloud, name: str, value: str) -> None:
 
 
 def keychain(c: Cloud, name: str) -> str:
-    """Read the mailbox's entry from the Keychain; macOS asks the owner first."""
-    account = f"{c.target.alias}/{name}"
+    """Read the mailbox's entry from the Keychain, which asks the owner first, and check it."""
+    t = c.target
+    account = f"{t.alias}/{name}"
     read = c.run(["security", "find-generic-password", "-s", "gmail-mcp", "-a", account, "-w"])
     value = read.stdout.rstrip("\n") if read.ok else ""
     if not value:
         raise DeployError(f"couldn't read {account} from the Keychain; was the prompt allowed?")
+    if name == "address" and value.strip().casefold() != t.email.strip().casefold():
+        raise DeployError(f"the Keychain's address for {t.alias} is {value!r}, not {t.email}")
+    if name == "client":
+        try:
+            client_from_json(value)
+        except ValueError, KeyError, TypeError:
+            raise DeployError(
+                f"the Keychain's OAuth client for {t.alias} isn't valid; "
+                "run `gmail-mcp import-client` again"
+            ) from None
     return value
 
 
@@ -290,15 +313,42 @@ def ensure_billing(c: Cloud, billing_account: str | None) -> str:
             )
         gcloud(c, "billing", "projects", "link", project, f"--billing-account={billing_account}")
         return billing_account
-    return info["billingAccountName"].removeprefix("billingAccounts/")
+    account = info.get("billingAccountName", "").removeprefix("billingAccounts/")
+    if not account:
+        raise DeployError(f"gcloud didn't say which billing account {project} uses")
+    return account
 
 
-def ensure_budget(c: Cloud, billing_account: str) -> bool:
+def own_budgets(c: Cloud, billing_account: str, number: str) -> list[str] | None:
+    """IDs of the budgets named after this service and scoped to its project; None if the
+    list couldn't be read. Matching the project too keeps another project's budget of the
+    same name safe from `remove`."""
+    t = c.target
+    listed = gcloud(
+        c,
+        "billing",
+        "budgets",
+        "list",
+        f"--billing-account={billing_account}",
+        f"--billing-project={t.project}",
+        "--format=json",
+        check=False,
+    )
+    if not listed.ok:
+        return None
+    scopes = {f"projects/{t.project}", f"projects/{number}"}
+    return [
+        budget["name"].rsplit("/", 1)[1]
+        for budget in listed.json() or []
+        if budget.get("displayName") == t.service
+        and scopes & set((budget.get("budgetFilter") or {}).get("projects") or [])
+    ]
+
+
+def ensure_budget(c: Cloud, billing_account: str, number: str) -> bool:
     """A budget of 2 a month in the billing account's currency; warn rather than stop."""
     t = c.target
-    common = (f"--billing-account={billing_account}", f"--billing-project={t.project}")
-    listed = gcloud(c, "billing", "budgets", "list", *common, "--format=json", check=False)
-    if listed.ok and any(b.get("displayName") == t.service for b in listed.json() or []):
+    if own_budgets(c, billing_account, number):
         c.say(f"Budget {t.service} exists.")
         return True
     created = gcloud(
@@ -306,7 +356,8 @@ def ensure_budget(c: Cloud, billing_account: str) -> bool:
         "billing",
         "budgets",
         "create",
-        *common,
+        f"--billing-account={billing_account}",
+        f"--billing-project={t.project}",
         f"--display-name={t.service}",
         "--budget-amount=2",
         f"--filter-projects=projects/{t.project}",
@@ -397,19 +448,45 @@ def deploy_service(c: Cloud, hosts: list[str]) -> None:
     )
 
 
-def check_endpoint(c: Cloud, host: str) -> None:
-    """No token must get 401 and the health route 200; a new revision may take a moment."""
-    wanted = {("POST", MCP_PATH): 401, ("GET", HEALTH_PATH): 200}
-    seen: dict[tuple[str, str], int] = {}
+def wait_for(c: Cloud, probe: Callable[[], bool]) -> bool:
+    """Try the probe until it passes, pausing between tries while a new revision starts."""
     for attempt in range(CHECK_ATTEMPTS):
-        seen = {key: c.status(key[0], f"https://{host}{key[1]}") for key in wanted}
-        if seen == wanted:
-            c.say(f"Checked https://{host}: no token gets 401, {HEALTH_PATH} gets 200.")
-            return
+        if probe():
+            return True
         if attempt < CHECK_ATTEMPTS - 1:
             c.sleep(CHECK_PAUSE)
-    got = ", ".join(f"{m} {path} {code or 'no answer'}" for (m, path), code in seen.items())
-    raise DeployError(f"https://{host} answered {got}; expected 401 and 200")
+    return False
+
+
+def check_endpoint(c: Cloud, host: str) -> None:
+    """No token must get 401 and the health route 200."""
+    wanted = {("POST", MCP_PATH): 401, ("GET", HEALTH_PATH): 200}
+    seen: dict[tuple[str, str], int] = {}
+
+    def answers() -> bool:
+        seen.update({key: c.status(key[0], f"https://{host}{key[1]}") for key in wanted})
+        return seen == wanted
+
+    if not wait_for(c, answers):
+        got = ", ".join(f"{m} {path} {code or 'no answer'}" for (m, path), code in seen.items())
+        raise DeployError(f"https://{host} answered {got}; expected 401 and 200")
+    c.say(f"Checked https://{host}: no token gets 401, {HEALTH_PATH} gets 200.")
+
+
+def check_token(c: Cloud, host: str, token: str) -> None:
+    """The new token must get past the bearer check, and the server must answer the host."""
+    url = f"https://{host}{MCP_PATH}"
+    seen: list[int] = []
+
+    def accepted() -> bool:
+        seen.append(c.status("POST", url, token))
+        return seen[-1] not in (0, 401)
+
+    if not wait_for(c, accepted):
+        raise DeployError(f"{url} still refuses the new token ({seen[-1] or 'no answer'})")
+    if seen[-1] == 421:
+        raise DeployError(f"{url} took the token but doesn't answer to {host}")
+    c.say("Checked: the new token is accepted.")
 
 
 # --- commands ----------------------------------------------------------------------------
@@ -422,15 +499,15 @@ def deploy(c: Cloud, billing_account: str | None = None) -> Deployed:
     c.say("Billing is linked.")
     c.say("== APIs")
     gcloud(c, "services", "enable", *APIS)
+    number = project_number(c)
     c.say("== Budget")
-    budget = ensure_budget(c, account)
+    budget = ensure_budget(c, account, number)
     c.say("== Service account")
     ensure_service_account(c)
     c.say(t.service_account)
     c.say("== Secrets")
     token = ensure_secrets(c)
     c.say("== Build role")
-    number = project_number(c)
     gcloud(
         c,
         "projects",
@@ -447,6 +524,8 @@ def deploy(c: Cloud, billing_account: str | None = None) -> Deployed:
     deploy_service(c, hosts)
     c.say("== Check")
     check_endpoint(c, host)
+    if token:
+        check_token(c, host, token)
     url = f"https://{host}{MCP_PATH}"
     c.say("== Done")
     c.say(f"Connector URL: {url}")
@@ -465,12 +544,17 @@ def require_service(c: Cloud) -> str:
 
 
 def rotate(c: Cloud) -> str:
-    require_service(c)
+    """A new bearer token. Shown before its hash is stored, so no failure can lose it."""
     token, digest = new_bearer_token()
-    put_secret(c, "bearer-sha256", digest)
-    switch_secret(c, "bearer-sha256")
-    check_endpoint(c, predictable_host(c, project_number(c)))
     show_token(c, token)
+    put_secret(c, "bearer-sha256", digest)
+    if not service_url(c):
+        c.say("The service isn't deployed yet; `gmail-mcp remote deploy` will use this token.")
+        return token
+    switch_secret(c, "bearer-sha256")
+    host = predictable_host(c, project_number(c))
+    check_endpoint(c, host)
+    check_token(c, host, token)
     c.say("Remove the connector in claude.ai and add it again with it, then clear the terminal.")
     return token
 
@@ -482,42 +566,64 @@ def refresh_token(c: Cloud) -> None:
 
 
 def remove(c: Cloud) -> list[str]:
-    """Delete everything deploy made but the project; return what couldn't be deleted."""
+    """Delete what deploy made for this mailbox; return what couldn't be deleted.
+
+    Safe to run again: what's already gone is skipped. Cloud Build's build permission stays,
+    since every service in the project builds through it.
+    """
     t = c.target
     failed: list[str] = []
 
-    def attempt(what: str, *args: str) -> None:
-        if not gcloud(c, *args, check=False).ok:
+    def exists(*args: str) -> bool:
+        return gcloud(c, *args, check=False, quiet=True).ok
+
+    def delete(what: str, present: bool, *args: str) -> None:
+        if not present:
+            c.say(f"{what}: already gone.")
+        elif not gcloud(c, *args, check=False).ok:
             failed.append(what)
 
-    number = project_number(c)
-    found = gcloud(c, "billing", "projects", "describe", t.project, "--format=json", check=False)
-    account = ((found.json() or {}).get("billingAccountName") or "").removeprefix(
-        "billingAccounts/"
+    delete(
+        t.service,
+        service_url(c) is not None,
+        "run",
+        "services",
+        "delete",
+        t.service,
+        f"--region={t.region}",
     )
-    attempt("service", "run", "services", "delete", t.service, f"--region={t.region}")
     for name in SECRETS:
-        attempt(t.secret(name), "secrets", "delete", t.secret(name))
-    attempt("service account", "iam", "service-accounts", "delete", t.service_account)
-    attempt(
-        "build role",
-        "projects",
-        "remove-iam-policy-binding",
-        t.project,
-        f"--member={builder_member(number)}",
-        "--role=roles/run.builder",
-        "--condition=None",
+        secret = t.secret(name)
+        delete(secret, exists("secrets", "describe", secret), "secrets", "delete", secret)
+    delete(
+        t.service_account,
+        exists("iam", "service-accounts", "describe", t.service_account),
+        "iam",
+        "service-accounts",
+        "delete",
+        t.service_account,
     )
-    if account:
-        common = (f"--billing-account={account}", f"--billing-project={t.project}")
-        listed = gcloud(c, "billing", "budgets", "list", *common, "--format=json", check=False)
-        for budget in (listed.json() or []) if listed.ok else []:
-            if budget.get("displayName") == t.service:
-                budget_id = budget["name"].rsplit("/", 1)[1]
-                attempt("budget", "billing", "budgets", "delete", budget_id, *common)
+    found = gcloud(c, "billing", "projects", "describe", t.project, "--format=json", check=False)
+    info = (found.json() or {}) if found.ok else {}
+    account = info.get("billingAccountName", "").removeprefix("billingAccounts/")
+    budgets = own_budgets(c, account, project_number(c)) if account else None
+    if budgets is None:
+        failed.append("budget (couldn't list budgets)")
+    for budget_id in budgets or []:
+        delete(
+            f"budget {t.service}",
+            True,
+            "billing",
+            "budgets",
+            "delete",
+            budget_id,
+            f"--billing-account={account}",
+            f"--billing-project={t.project}",
+        )
     c.say(
         "Removed"
         + (f", except: {', '.join(failed)}" if failed else "")
-        + ". The project, its OAuth client and the images in Artifact Registry stay."
+        + ". The project, its OAuth client, Cloud Build's build permission and the images in"
+        " Artifact Registry stay."
     )
     return failed
