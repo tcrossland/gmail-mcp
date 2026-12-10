@@ -196,10 +196,21 @@ to steer Claude into copying one mailbox's content into a draft in another.
 ### Tools that change mail
 
 To let Claude also label, archive, trash and mark mail as spam, manage labels and edit drafts
-in this mailbox, sign in with `--manage`: add it to the `login` command in step 3, with
-`--relink` for a mailbox already linked. The tools and what opting in risks are under
-[Tools that change mail](../README.md#tools-that-change-mail). Restart Claude Code sessions in
-the mail folder, then list each new tool under `ask`, never `allow`:
+in this mailbox, sign in with `--manage`. The tools and what opting in risks are under
+[Tools that change mail](../README.md#tools-that-change-mail). For a mailbox already linked
+(leave out `--relink` for a new one):
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address> --relink --manage
+```
+
+Tick all three boxes on Google's consent screen. If the mailbox is also deployed for
+claude.ai, this revokes the token its service uses, and copying the new one there gives
+claude.ai the same tools: see
+[Letting a mailbox change mail](remote.md#letting-a-mailbox-change-mail) before you do.
+
+Restart Claude Code sessions in the mail folder, then list each new tool under `ask`, never
+`allow`:
 
 ```json
 "ask": [
@@ -224,7 +235,7 @@ the mail folder, then list each new tool under `ask`, never `allow`:
 ]
 ```
 
-To opt out, run `login --relink` without `--manage` and remove those rules.
+To opt out, run the same command without `--manage` and remove those rules.
 
 ## Removing a mailbox
 

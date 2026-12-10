@@ -7,9 +7,9 @@ claude.ai as a custom connector. Repeat it once per mailbox. The reasoning, the 
 and the costs (well under $1 a month for two mailboxes) are in
 [ADR 0003](design/0003-remote-access-on-cloud-run.md).
 
-The server has the same eight tools as the local one for Claude Code and no tool that sends
-mail. Its URL is public; a bearer token, which only you and claude.ai hold, is the guard. The
-server stores only the token's SHA-256.
+The server has the same tools as the local one for Claude Code and no tool that sends mail.
+Its URL is public; a bearer token, which only you and claude.ai hold, is the guard. The server
+stores only the token's SHA-256.
 
 `gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it in your own
 terminal, signed in as the mailbox's address; it won't run without a terminal. It prints each
@@ -175,14 +175,18 @@ again, as under [Updating the server](#updating-the-server). Add `--manage` to t
 
 Then, in claude.ai, open the connector's page and set every new tool under **Tool
 permissions** to **Needs approval**. If the tools don't appear, remove the connector and add
-it again.
+it again. That needs the bearer token, which `deploy` showed only once:
+[rotate it](#rotating-the-bearer-token) to get a new one.
 
 To opt out, run the same command without `--manage`. The server then starts with the eight
 read and draft tools. Every later `--relink` needs `--manage` again to keep the tools: a
 sign-in without it asks Google for the two scopes only.
 
 For a mailbox linked with `gmail-mcp login`, add `--manage` to `login --relink` instead, then
-copy the token to the service as the next section describes.
+copy the token to the service as the next section describes. The local server and the remote
+one share that token, so both get the tools or neither does. To opt in only one of them, give
+the remote server a token of its own: follow
+[A mailbox also linked for Claude Code](#a-mailbox-also-linked-for-claude-code) to the end.
 
 ## A mailbox also linked for Claude Code
 

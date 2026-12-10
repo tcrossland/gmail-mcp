@@ -53,6 +53,10 @@ This amends ADR 0001's tool set and scopes for a mailbox that opts in.
   mislabelling mail (hiding a security alert, say), deleting a label, or rewriting a draft
   the owner wrote before they send it. Where claude.ai skips approval, the owner doesn't see
   the call first.
+- Updating a draft rebuilds it as plain text from the mailbox's own address, so formatting is
+  lost. A draft with an attachment or another From address is refused, not stripped.
+- A mailbox linked for Claude Code and also deployed shares one token, so it is opted in for
+  both or neither unless the deployed server is given a token of its own.
 - Trash and Spam keep mail for 30 days, and a label change can be reversed. A deleted draft
   or label can't be brought back, and a deleted label's messages lose it for good.
 - A stolen refresh token for an opted-in mailbox can also trash and relabel mail. It could

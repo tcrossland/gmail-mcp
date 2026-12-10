@@ -1,6 +1,6 @@
 # Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
 
-**Status:** in progress — Stage 5 of 6
+**Status:** in progress — Stage 6 of 6
 
 ## Goal
 
@@ -57,14 +57,17 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - [x] Check whether the sandboxed mail folder's settings (ADR 0002) list tools by name.
 - Acceptance: a reader can opt a mailbox in and out from the docs alone; links resolve.
 
-## Stage 5 — review   [current]
-- [ ] `minnel:code-reviewer` on the branch diff; findings fixed.
+## Stage 5 — review   [done]
+- [x] `minnel:code-reviewer` on the branch diff; findings fixed.
 
-## Stage 6 — first real run (owner)   [not started]
+## Stage 6 — first real run (owner)   [current]
 - [ ] `remote link --relink --manage` on one mailbox.
 - [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
       test draft.
 - [ ] The other mailbox still lists eight tools.
+- [ ] Update a reply draft (changing its subject) and a draft that isn't a reply.
+- [ ] Try `label_message` with `trash` in lower case: the server refuses it.
+- [ ] Whether claude.ai shows the new tools without removing and re-adding the connector.
 - Acceptance: all three hold, and marking spam behaves as Gmail's own button does.
 
 ---
@@ -82,6 +85,16 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   `uv run pytest` 262 passed; `uv run ruff check .` all checks passed;
   `uv run ruff format --check .` 41 files already formatted; a link and anchor check of the
   README, guides, ADRs, plan, backlog and changelog found 0 problems.
+- 2026-12-10, Stage 5 — the review found no Critical issue and six Warnings, all fixed: tests
+  for the gate's wiring in `serve` and `serve-http`; an empty answer is accepted only from a
+  delete; `update_draft` refuses a draft with an attachment or another From address;
+  `unlabel_*` are marked destructive; the guides cover a token shared with the deployed server
+  and re-adding the connector. Also taken: TRASH and SPAM refused in any case, and any failure
+  reading the grant means the eight tools. Not taken: a retry in `grant_manages`, a fallback
+  id in results, printing the mode in `status`, renaming `server.addresses`.
+- 2026-12-10, Stage 5 — checks on the fixed tree (this commit): `uv sync --locked` ok;
+  `uv run pytest` 274 passed; `uv run ruff check .` all checks passed;
+  `uv run ruff format --check .` 42 files already formatted; links and anchors 0 problems.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

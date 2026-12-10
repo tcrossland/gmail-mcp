@@ -1,6 +1,7 @@
 # ADR 0003 — Remote access on Cloud Run, with a bearer token per mailbox
 
 **Status:** accepted   **Date:** 2026-12-09
+<!-- amended by ADR 0005: a mailbox that opts in has more tools and a third scope -->
 
 ## Context
 

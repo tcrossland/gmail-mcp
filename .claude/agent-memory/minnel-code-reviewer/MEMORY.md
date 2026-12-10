@@ -3,3 +3,4 @@
 - [Claude Code sandbox settings](claude-code-sandbox-settings.md) — 2.1.334 schema facts for checking ADR 0002's mail folder
 - [CI hotspots](ci-hotspots.md) — ci.yml pins: verifying action SHAs, uv's checksum in setup-uv, Linux wheels, no local rehearsal
 - [Remote hotspots](remote-hotspots.md) — weak spots in the HTTP server and cloudrun.py / `gmail-mcp remote`
+- [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate, untested wiring, update_draft losses, shared token
