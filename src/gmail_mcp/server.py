@@ -152,7 +152,8 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
 
     @server.tool(annotations=READ)
     def list_accounts() -> dict:
-        """The mailbox this server reads and drafts in, and whether it can also change mail."""
+        """The mailbox this server reads and drafts in, and whether it can also change mail
+        or send it."""
         account = {
             "alias": alias,
             "address": address,
@@ -399,7 +400,8 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
     ) -> dict:
         """Send an email from this mailbox's address, at once. It can't be recalled, so only
         send what the owner asked for, to the people they named.
-        Either give draft_id alone, to send a draft as it stands, or give the message: to, cc
+        Either give draft_id alone, to send a draft as it stands (the owner sees only the id
+        before approving, so show them the draft from get_draft first), or give the message: to, cc
         and bcc each take one address or a list; body is plain text, not Markdown, and
         html_body an optional formatted version.
         Give reply_to_message_id to send it in that message's thread; the subject then
@@ -435,11 +437,13 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         html_body: str | None = None,
     ) -> dict:
         """Send a reply to a message, in its thread, at once. It can't be recalled.
-        It goes to the sender, or to the message's Reply-To address. With reply_all it also
-        goes to everyone else the message went to, as Cc. Give to or cc to choose the
-        recipients yourself. body is plain text, not Markdown, and html_body an optional
-        formatted version. The original's text isn't quoted in the reply. The result lists
-        who it went to."""
+        It goes to the address the message is from. With reply_all it also goes to everyone
+        else the message went to, as Cc; the owner doesn't see that list before approving,
+        so tell them who is on it first. Give to or cc to choose the recipients yourself.
+        A message with a Reply-To address, or one this mailbox sent, is refused until to
+        names who the reply goes to. body is plain text, not Markdown, and html_body an
+        optional formatted version. The original's text isn't quoted. The result lists who
+        it went to."""
         return labelled(
             call(
                 gmail.reply,

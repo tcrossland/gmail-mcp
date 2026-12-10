@@ -12,6 +12,7 @@ import base64
 import email.utils
 import re
 import threading
+from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -21,7 +22,7 @@ import httpx2
 from . import mime, oauth
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
-SUMMARY_HEADERS = ("From", "To", "Cc", "Subject", "Date")
+SUMMARY_HEADERS = ("From", "Reply-To", "To", "Cc", "Subject", "Date")
 MAX_RESULTS_CAP = 50
 # A thread's bodies together. Past this, older messages come back cut short or empty, each
 # marked truncated; `get_message` still reads one of them up to its own limit.
@@ -123,7 +124,10 @@ def message_summary(message: dict) -> dict:
         "thread_id": message.get("threadId"),
         "labels": message.get("labelIds", []),
         "snippet": message.get("snippet", ""),
-        **{name.lower(): headers.get(name.lower(), "") for name in SUMMARY_HEADERS},
+        **{
+            name.lower().replace("-", "_"): headers.get(name.lower(), "")
+            for name in SUMMARY_HEADERS
+        },
     }
 
 
@@ -456,6 +460,14 @@ def delete_label(session: Session, label_id: str) -> dict:
     return {"deleted_label": {"id": old.get("id"), "name": old.get("name")}, "permanent": True}
 
 
+def _from_this_mailbox(session: Session, headers: dict[str, str]) -> bool:
+    """Whether a draft's From, if it has one, is this mailbox's address and no other."""
+    if "from" not in headers:
+        return True
+    senders = email.utils.getaddresses([_unfold(headers["from"]) or ""])
+    return [address.casefold() for _, address in senders] == [session.address.casefold()]
+
+
 def update_draft(
     session: Session,
     draft_id: str,
@@ -485,13 +497,11 @@ def update_draft(
         )
     if "reply-to" in headers:
         raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
-    if "from" in headers:
-        senders = email.utils.getaddresses([_unfold(headers["from"]) or ""])
-        if [address.casefold() for _, address in senders] != [session.address.casefold()]:
-            raise GmailError(
-                "this draft's From isn't this mailbox's address alone, and an update would "
-                "replace it: edit it in Gmail"
-            )
+    if not _from_this_mailbox(session, headers):
+        raise GmailError(
+            "this draft's From isn't this mailbox's address alone, and an update would "
+            "replace it: edit it in Gmail"
+        )
     subject = subject or _unfold(headers.get("subject")) or ""
     raw = mime.build_raw_message(
         session.address,
@@ -582,9 +592,32 @@ def send_message(
 
 
 def send_draft(session: Session, draft_id: str) -> dict:
-    """Send a draft as it stands. Gmail removes it from Drafts."""
-    message = session.request("POST", "/drafts/send", json={"id": _id(draft_id)})
-    return _sent(session, message, draft_id=draft_id)
+    """Send a draft as it stands, and say who it went to. Gmail removes it from Drafts.
+
+    A draft written in Gmail can have another From address; one that does is refused, so
+    nothing this server sends comes from an address other than the mailbox's own.
+    """
+    draft = session.request(
+        "GET",
+        f"/drafts/{_id(draft_id)}",
+        params={"format": "metadata", "metadataHeaders": ["From", "To", "Cc", "Bcc", "Subject"]},
+    )
+    headers = {
+        name: _unfold(value) or ""
+        for name, value in mime.headers_of(draft.get("message", {}).get("payload", {})).items()
+    }
+    if not _from_this_mailbox(session, headers):
+        raise GmailError("this draft's From isn't this mailbox's address alone: send it from Gmail")
+    message = session.request("POST", "/drafts/send", json={"id": draft_id})
+    return _sent(
+        session,
+        message,
+        draft_id=draft_id,
+        to=_addresses(headers.get("to")),
+        cc=_addresses(headers.get("cc")),
+        bcc=_addresses(headers.get("bcc")),
+        subject=headers.get("subject", ""),
+    )
 
 
 def _addresses(*values: str | None) -> list[str]:
@@ -626,12 +659,26 @@ def reply(
     html_body: str | None = None,
 ) -> dict:
     """Send a reply in the message's thread. `to` and `cc`, when given, replace the
-    recipients worked out from the original."""
+    recipients worked out from the original.
+
+    The caller's arguments are all the owner sees before approving, so a reply that would go
+    anywhere but the address in From (a Reply-To, or the recipients of a message this mailbox
+    sent) is refused until `to` names where it should go.
+    """
     original = _replied_to(session, message_id)
     default_to, default_cc = reply_recipients(original.headers, session.address, reply_all)
-    to, cc = list(to) or default_to, list(cc) or default_cc
     if not to:
-        raise GmailError("there is nobody to reply to: give the recipients in `to`")
+        if not default_to:
+            raise GmailError("there is nobody to reply to: give the recipients in `to`")
+        senders = {address.casefold() for address in _addresses(original.headers.get("from"))}
+        if {address.casefold() for address in default_to} != senders:
+            raise GmailError(
+                f"this reply would go to {', '.join(default_to)}, not to the address the "
+                "message is from: give `to` to say who gets it"
+            )
+    to = list(to) or default_to
+    going_to = {address.casefold() for address in _addresses(*to)}
+    cc = list(cc) or [address for address in default_cc if address.casefold() not in going_to]
     subject = mime.reply_subject(original.subject)
     return _send(session, to, subject, body, cc, bcc, original, html_body)
 
@@ -655,9 +702,10 @@ def forward(
 ) -> dict:
     """Send the message on to someone else, in its thread, with its text and attachments
     after `body`. An image shown inside the original's HTML isn't carried."""
-    about = _replied_to(session, message_id)
-    if about.size > MAX_FORWARD_BYTES:
-        raise _too_large(about.size)
+    listed = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
+    size = listed.get("sizeEstimate") or 0
+    if size > MAX_FORWARD_BYTES:
+        raise _too_large(size)
     if not to:
         raise GmailError("a forward needs at least one To address")
     encoded = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "raw"})
@@ -666,14 +714,21 @@ def forward(
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large(len(raw))
     original = mime.read_original(raw)
+    carried = Counter(attachment.filename for attachment in original.attachments)
+    left_behind = Counter(mime.listed_files(listed.get("payload", {}))) - carried
+    if left_behind:
+        raise GmailError(
+            f"a forward would leave behind {', '.join(sorted(left_behind))}, which couldn't be "
+            "read out of the message: forward it from Gmail"
+        )
     sent = _send(
         session,
         to,
-        mime.forward_subject(original.subject or about.subject),
-        mime.forwarded_text(body, original),
+        mime.forward_subject(_unfold(original.subject) or ""),
+        mime.forwarded_text(body or mime.html_to_text(html_body or ""), original),
         cc,
         bcc,
-        RepliedTo(thread_id=about.thread_id),
+        RepliedTo(thread_id=listed.get("threadId")),
         mime.forwarded_html(html_body, original) if html_body else None,
         original.attachments,
     )

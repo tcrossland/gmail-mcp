@@ -51,6 +51,7 @@ class Attachment:
     filename: str
     mime_type: str
     data: bytes
+    charset: str | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,8 @@ def build_raw_message(
             subtype=subtype,
             filename=_clean_header("an attachment's name", attachment.filename),
         )
+        if attachment.charset:
+            message.get_payload()[-1].set_param("charset", attachment.charset)
     return base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
 
 
@@ -118,12 +121,24 @@ def forward_subject(subject: str) -> str:
 
 
 MIME_TYPE = re.compile(r"[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
+CHARSET = re.compile(r"[A-Za-z0-9._:-]{1,40}")
+
+
+def _file_parts(part: EmailMessage):
+    """Every part of a message that is a file, wherever it sits: mail programs nest them
+    differently. An attached message is one file, and its own attachments stay inside it."""
+    kind = part.get_content_maintype()
+    if kind == "multipart":
+        for inner in part.iter_parts():
+            yield from _file_parts(inner)
+    elif kind == "message" or part.get_filename() or part.get_content_disposition() == "attachment":
+        yield part
 
 
 def _attachment(part: EmailMessage, index: int) -> Attachment:
-    """One attached part with its bytes as they were sent. An attached message goes as a
-    file, and a type that can't be written back becomes a plain binary one."""
-    if part.get_content_maintype() in ("message", "multipart"):
+    """One file with its bytes as they were sent. An attached message goes as a file, and a
+    type that can't be written back becomes a plain binary one."""
+    if part.get_content_maintype() == "message":
         inner = part.get_payload()
         data = inner[0].as_bytes() if isinstance(inner, list) and inner else part.as_bytes()
         return Attachment(
@@ -133,19 +148,29 @@ def _attachment(part: EmailMessage, index: int) -> Attachment:
     kind = part.get_content_type()
     if not MIME_TYPE.fullmatch(kind):
         kind = "application/octet-stream"
-    return Attachment(part.get_filename() or f"attachment-{index}", kind, data)
+    charset = part.get_content_charset() if kind.startswith("text/") else None
+    if charset and not CHARSET.fullmatch(charset):
+        charset = None
+    return Attachment(part.get_filename() or f"attachment-{index}", kind, data, charset)
+
+
+def _text_of(part: EmailMessage) -> str:
+    try:
+        return part.get_content()
+    except LookupError, UnicodeError:  # a charset Python doesn't know
+        return (part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
 
 
 def read_original(raw: bytes) -> Original:
-    """The headers, text and attachments of a whole message, for forwarding it. An image
-    shown inside an HTML body isn't an attachment and isn't carried."""
+    """The headers, text and files of a whole message, for forwarding it. An image shown
+    inside an HTML body is carried only if the message gives it a file name."""
     message = email.message_from_bytes(raw, policy=email.policy.default)
     plain = message.get_body(preferencelist=("plain",))
     if plain is not None:
-        text = plain.get_content()
+        text = _text_of(plain)
     else:
         markup = message.get_body(preferencelist=("html",))
-        text = html_to_text(markup.get_content()) if markup is not None else ""
+        text = html_to_text(_text_of(markup)) if markup is not None else ""
     return Original(
         sender=str(message.get("From", "")),
         date=str(message.get("Date", "")),
@@ -154,9 +179,17 @@ def read_original(raw: bytes) -> Original:
         cc=str(message.get("Cc", "")),
         text=text,
         attachments=tuple(
-            _attachment(part, index) for index, part in enumerate(message.iter_attachments(), 1)
+            _attachment(part, index) for index, part in enumerate(_file_parts(message), 1)
         ),
     )
+
+
+def listed_files(part: dict) -> list[str]:
+    """The file names Gmail lists for a message, not looking inside an attached message."""
+    names = [part["filename"]] if part.get("filename") else []
+    if (part.get("mimeType") or "").startswith("message/"):
+        return names
+    return names + [name for inner in part.get("parts", []) for name in listed_files(inner)]
 
 
 def forwarded_text(comment: str, original: Original) -> str:

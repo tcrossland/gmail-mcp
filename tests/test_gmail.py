@@ -81,6 +81,7 @@ def test_search_returns_latest_message_headers_per_thread(make_session):
                 "labels": [],
                 "snippet": "hi",
                 "from": "a@example.org",
+                "reply_to": "",
                 "to": "",
                 "cc": "",
                 "subject": "New",

@@ -54,6 +54,20 @@ ROUTES = {
     ("GET", f"{API_PATH}/messages/m1"): message_route,
     ("POST", f"{API_PATH}/messages/send"): SENT,
     ("POST", f"{API_PATH}/drafts/send"): SENT,
+    ("GET", f"{API_PATH}/drafts/d1"): {
+        "id": "d1",
+        "message": {
+            "id": "m8",
+            "payload": {
+                "headers": [
+                    {"name": "From", "value": "Me <me@example.com>"},
+                    {"name": "To", "value": "Ann <ann@example.org>, bob@example.org"},
+                    {"name": "Bcc", "value": "hidden@example.org"},
+                    {"name": "Subject", "value": "Ready to go"},
+                ]
+            },
+        },
+    },
 }
 
 # Each send tool: its arguments, then the one request that sends.
@@ -280,6 +294,23 @@ def test_sending_a_draft_sends_that_draft_and_nothing_else(make_session):
     assert result["sent"] is True
     assert result["draft_id"] == "d1"
     assert (result["message_id"], result["thread_id"]) == ("m9", "t1")
+    assert result["to"] == ["ann@example.org", "bob@example.org"]
+    assert result["cc"] == []
+    assert result["bcc"] == ["hidden@example.org"]
+    assert result["subject"] == "Ready to go"
+
+
+@pytest.mark.parametrize(
+    "sender", ["Someone Else <other@example.com>", "me@example.com, other@example.com", "nonsense"]
+)
+def test_a_draft_from_another_address_is_not_sent(make_session, sender):
+    draft = {"id": "d1", "message": {"payload": {"headers": [{"name": "From", "value": sender}]}}}
+    session, fake = make_session({**ROUTES, ("GET", f"{API_PATH}/drafts/d1"): draft})
+    with pytest.raises(ToolError, match="From isn't this mailbox's address"):
+        anyio.run(
+            server.build_server(session, send=True).call_tool, "send_message", {"draft_id": "d1"}
+        )
+    assert sends(fake) == []
 
 
 @pytest.mark.parametrize(
@@ -336,28 +367,60 @@ def with_headers(**changes):
     return {("GET", f"{API_PATH}/messages/m1"): {**ORIGINAL, "payload": {"headers": headers}}}
 
 
-def test_a_reply_honours_reply_to(make_session):
+def test_a_reply_that_would_not_go_to_the_sender_is_refused_and_says_where(make_session):
+    """The approval prompt shows no recipients, so a Reply-To can't redirect a reply unseen."""
     session, fake = make_session({**ROUTES, **with_headers(Reply_To="list@example.org")})
 
-    call(server.build_server(session, send=True), "reply", {"message_id": "m1", "body": "Yes"})
-
-    message, _ = sent_message(fake)
-    assert message["To"] == "list@example.org"
-
-
-def test_a_reply_to_ones_own_message_goes_to_its_recipients(make_session):
-    routes = {**ROUTES, **with_headers(From="Me <ME@example.com>", To="bob@example.org")}
-    session, fake = make_session(routes, address="me@example.com")
+    with pytest.raises(ToolError, match=r"list@example\.org.*give `to`"):
+        anyio.run(
+            server.build_server(session, send=True).call_tool,
+            "reply",
+            {"message_id": "m1", "body": "Yes"},
+        )
+    assert sends(fake) == []
 
     call(
         server.build_server(session, send=True),
         "reply",
-        {"message_id": "m1", "body": "And another thing", "reply_all": True},
+        {"message_id": "m1", "body": "Yes", "to": "list@example.org"},
     )
+    message, _ = sent_message(fake)
+    assert message["To"] == "list@example.org"
 
+
+def test_a_reply_to_ones_own_message_needs_its_recipients_named(make_session):
+    routes = {**ROUTES, **with_headers(From="Me <ME@example.com>", To="bob@example.org")}
+    session, fake = make_session(routes, address="me@example.com")
+    arguments = {"message_id": "m1", "body": "And another thing", "reply_all": True}
+
+    with pytest.raises(ToolError, match=r"bob@example\.org.*give `to`"):
+        anyio.run(server.build_server(session, send=True).call_tool, "reply", arguments)
+    assert sends(fake) == []
+
+    call(server.build_server(session, send=True), "reply", {**arguments, "to": "bob@example.org"})
     message, _ = sent_message(fake)
     assert message["To"] == "bob@example.org"
     assert message["Cc"] == "cat@example.org"
+
+
+def test_a_reply_to_all_never_copies_someone_it_already_goes_to(make_session):
+    session, fake = make_session(ROUTES)
+
+    call(
+        server.build_server(session, send=True),
+        "reply",
+        {"message_id": "m1", "body": "Yes", "reply_all": True, "to": "BOB@example.org"},
+    )
+
+    message, _ = sent_message(fake)
+    assert message["To"] == "BOB@example.org"
+    assert message["Cc"] == "cat@example.org"
+
+
+def test_reading_a_message_shows_its_reply_to(make_session):
+    session, _ = make_session(with_headers(Reply_To="list@example.org"))
+    result = call(server.build_server(session), "get_message", {"message_id": "m1"})
+    assert result["reply_to"] == "list@example.org"
 
 
 def test_a_reply_can_name_its_own_recipients(make_session):
@@ -502,3 +565,228 @@ def test_no_tool_of_a_mailbox_that_did_not_opt_in_reaches_a_send_endpoint(make_s
     call(mcp_server, "create_draft", {"to": "a@example.org", "body": "x"})
 
     assert sends(fake) == []
+
+
+def raw_of(message) -> dict:
+    data = message if isinstance(message, bytes) else message.as_bytes()
+    return {"id": "m1", "threadId": "t1", "raw": base64.urlsafe_b64encode(data).decode()}
+
+
+def forwarding(make_session, raw: dict, full: dict | None = None):
+    def route(request):
+        if request.url.params.get("format") == "raw":
+            return raw
+        return {**ORIGINAL, "payload": {**ORIGINAL["payload"], **(full or {})}}
+
+    return make_session({**ROUTES, ("GET", f"{API_PATH}/messages/m1"): route})
+
+
+APPLE_MAIL = b"""From: Ann <ann@example.org>
+To: me@example.com
+Subject: Contract
+Date: Thu, 10 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Please sign.
+--alt
+Content-Type: multipart/mixed; boundary="mix"
+
+--mix
+Content-Type: text/html; charset=utf-8
+
+<p>Please sign.</p>
+--mix
+Content-Type: application/pdf; name="doc.pdf"
+Content-Disposition: attachment; filename="doc.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjc=
+--mix--
+--alt--
+""".replace(b"\n", b"\r\n")
+
+NESTED = b"""From: Ann <ann@example.org>
+To: me@example.com
+Subject: Two files
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: text/plain
+
+Both attached.
+--outer
+Content-Type: multipart/mixed; boundary="inner"
+
+--inner
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="one.pdf"
+Content-Transfer-Encoding: base64
+
+b25l
+--inner
+Content-Type: text/csv; charset=iso-8859-1
+Content-Disposition: attachment; filename="two.csv"
+Content-Transfer-Encoding: base64
+
+Y2Fm6Q==
+--inner--
+--outer--
+""".replace(b"\n", b"\r\n")
+
+
+def test_a_forward_carries_a_file_from_a_message_laid_out_as_apple_mail_does(make_session):
+    session, fake = forwarding(make_session, raw_of(APPLE_MAIL))
+
+    result = call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org"},
+    )
+
+    message, _ = sent_message(fake)
+    files = {a.get_filename(): a.get_payload(decode=True) for a in message.iter_attachments()}
+    assert files == {"doc.pdf": b"%PDF-1.7"}
+    assert result["attachments"] == ["doc.pdf"]
+    assert "Please sign." in message.get_body(("plain",)).get_content()
+
+
+def test_a_forward_carries_every_file_of_a_nested_message_with_its_charset(make_session):
+    session, fake = forwarding(make_session, raw_of(NESTED))
+
+    result = call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org"},
+    )
+
+    message, _ = sent_message(fake)
+    files = {a.get_filename(): a for a in message.iter_attachments()}
+    assert result["attachments"] == ["one.pdf", "two.csv"]
+    assert files["one.pdf"].get_payload(decode=True) == b"one"
+    assert files["two.csv"].get_payload(decode=True) == b"caf\xe9"
+    assert files["two.csv"].get_content_type() == "text/csv"
+    assert files["two.csv"].get_content_charset() == "iso-8859-1"
+    assert files["two.csv"].get_content() == "café"
+
+
+def test_a_forward_carries_an_attached_message_as_one_file(make_session):
+    inner = EmailMessage(policy=email.policy.SMTP)
+    inner["Subject"] = "Inner"
+    inner.set_content("inner text")
+    inner.add_attachment(b"x", maintype="application", subtype="pdf", filename="inner.pdf")
+    outer = EmailMessage(policy=email.policy.SMTP)
+    outer["From"] = "ann@example.org"
+    outer["Subject"] = "See attached mail"
+    outer.set_content("outer text")
+    outer.add_attachment(inner, filename="inner.eml")
+    session, fake = forwarding(make_session, raw_of(outer))
+
+    result = call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org"},
+    )
+
+    message, _ = sent_message(fake)
+    (file,) = message.iter_attachments()
+    assert result["attachments"] == ["inner.eml"]
+    assert b"inner text" in file.get_payload(decode=True)
+    assert b"inner.pdf" in file.get_payload(decode=True)
+
+
+def test_a_forward_that_would_leave_a_file_behind_is_refused(make_session):
+    """Gmail lists a file this server didn't find in the message: nothing is sent."""
+    listed = {"parts": [{"partId": "1", "filename": "lost.pdf", "mimeType": "application/pdf"}]}
+    session, fake = forwarding(make_session, raw_of(APPLE_MAIL), listed)
+
+    with pytest.raises(ToolError, match=r"lost\.pdf.*forward it from Gmail"):
+        anyio.run(
+            server.build_server(session, send=True).call_tool,
+            "forward",
+            {"message_id": "m1", "to": "a@example.org"},
+        )
+    assert sends(fake) == []
+
+
+def test_the_html_of_a_forward_shows_the_original_as_text_not_markup(make_session):
+    hostile = EmailMessage(policy=email.policy.SMTP)
+    hostile["From"] = "ann@example.org"
+    hostile["Subject"] = "</pre><script>alert(1)</script>"
+    hostile.set_content("</pre><img src=x onerror=alert(2)> & more")
+    session, fake = forwarding(make_session, raw_of(hostile))
+
+    call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org", "html_body": "<b>FYI</b>"},
+    )
+
+    message, _ = sent_message(fake)
+    markup = message.get_body(("html",)).get_content()
+    assert markup.startswith("<b>FYI</b>")
+    assert "<script>" not in markup
+    assert "<img" not in markup
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in markup
+    assert "&amp; more" in markup
+    plain = message.get_body(("plain",)).get_content()
+    assert plain.startswith("FYI")
+
+
+def test_a_forward_refuses_an_attachment_name_that_would_add_a_header(make_session):
+    raw = APPLE_MAIL.replace(
+        b'Content-Disposition: attachment; filename="doc.pdf"',
+        b"Content-Disposition: attachment; filename*=utf-8''a%0D%0AX-Evil%3A%20y.pdf",
+    )
+    session, fake = forwarding(make_session, raw_of(raw))
+
+    with pytest.raises(ToolError, match=r"\[work\]"):
+        anyio.run(
+            server.build_server(session, send=True).call_tool,
+            "forward",
+            {"message_id": "m1", "to": "a@example.org"},
+        )
+    assert sends(fake) == []
+
+
+def test_a_forward_is_not_marked_as_a_reply(make_session):
+    session, fake = make_session(ROUTES)
+
+    call(server.build_server(session, send=True), "forward", {"message_id": "m1", "to": "a@b.org"})
+
+    message, body = sent_message(fake)
+    assert body["threadId"] == "t1"
+    assert message["In-Reply-To"] is None
+    assert message["References"] is None
+
+
+def test_a_forward_of_text_in_an_unknown_charset_still_goes(make_session):
+    raw = APPLE_MAIL.replace(b"text/plain; charset=utf-8", b"text/plain; charset=x-unknown-zz")
+    session, fake = forwarding(make_session, raw_of(raw))
+
+    call(server.build_server(session, send=True), "forward", {"message_id": "m1", "to": "a@b.org"})
+
+    message, _ = sent_message(fake)
+    assert "Please sign." in message.get_body(("plain",)).get_content()
+
+
+@pytest.mark.parametrize("header", ["Subject", "Message-ID", "References"])
+def test_a_reply_to_a_message_with_a_broken_header_adds_no_header(make_session, header):
+    routes = {
+        **ROUTES,
+        **with_headers(**{header.replace("-", "_"): "x\r\n y\x00\nBcc: e@evil.test"}),
+    }
+    session, fake = make_session(routes)
+
+    try:
+        call(server.build_server(session, send=True), "reply", {"message_id": "m1", "body": "Yes"})
+    except ToolError as error:
+        assert "[work]" in str(error)
+        assert sends(fake) == []
+    else:
+        message, _ = sent_message(fake)
+        assert message["Bcc"] is None
