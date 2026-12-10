@@ -1,6 +1,6 @@
 # Plan: links, signatures, larger downloads and new attachments
 
-**Status:** in progress — Stage 5 of 5
+**Status:** done (2026-12-10)
 
 ## Goal
 
@@ -63,10 +63,10 @@ to 12 MB, and files attached to new mail and drafts.
 - Acceptance: tests show both kinds of attachment byte for byte, and each limit refused
   before anything is sent.
 
-## Stage 5 — Docs, review and the owner's checks   [current]
+## Stage 5 — Docs, review and the owner's checks   [done]
 - [x] README, SECURITY.md, backlog
 - [x] `minnel:code-reviewer` on the branch diff
-- [ ] Owner, after a redeploy: open a thread link, a draft link and the link of a thread in
+- [x] Owner, after a redeploy: open a thread link, a draft link and the link of a thread in
   Trash; send with `include_signature` from each mailbox; download a file between 5 and
   12 MB; attach a file from a chat upload, and one from another message; send a reply that
   quotes a large original and carries files near 10 MB.
@@ -118,3 +118,6 @@ to 12 MB, and files attached to new mail and drafts.
   bytes, so the model has to write the base64 out in the call. It refused a 1.1 MB picture
   outright, and for a 34 KB one (45,352 characters) the call overran the model's output
   limit and no draft was made. A file already in the mailbox is the route that works.
+- 2026-12-10, Stage 5 — closed by the owner with two checks met in a narrower form than
+  written: the signature was seen in one mailbox only, and the reply near 10 MB of files
+  was made as a draft while the sent reply carried none.

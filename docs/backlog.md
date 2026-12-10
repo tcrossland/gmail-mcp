@@ -14,7 +14,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- `docs/plans/later-items.md` — links, signatures, larger downloads and new attachments
+- (none — no active plan)
 
 ## Next
 
