@@ -155,6 +155,35 @@ It revokes the stored token before the browser opens, so the service fails from 
 the new token is stored. It then moves the service to the new token, destroys the old
 version and checks the endpoint answers.
 
+## Letting a mailbox change mail
+
+A mailbox signed in with `--manage` also gets the tools that label, archive, trash, mark spam,
+manage labels and edit drafts, listed under
+[Tools that change mail](../README.md#tools-that-change-mail). Read what opting in risks
+there first. The sign-in asks for one more scope, `gmail.modify`: tick every box on Google's
+consent screen.
+
+For a mailbox linked with `remote link`, sign in again with the flag:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink --manage
+```
+
+A service deployed before these tools existed needs the new code as well: run `remote deploy`
+again, as under [Updating the server](#updating-the-server). Add `--manage` to the first
+`remote link` to opt a new mailbox in from the start.
+
+Then, in claude.ai, open the connector's page and set every new tool under **Tool
+permissions** to **Needs approval**. If the tools don't appear, remove the connector and add
+it again.
+
+To opt out, run the same command without `--manage`. The server then starts with the eight
+read and draft tools. Every later `--relink` needs `--manage` again to keep the tools: a
+sign-in without it asks Google for the two scopes only.
+
+For a mailbox linked with `gmail-mcp login`, add `--manage` to `login --relink` instead, then
+copy the token to the service as the next section describes.
+
 ## A mailbox also linked for Claude Code
 
 The local server and the remote one then use the same refresh token. `gmail-mcp login

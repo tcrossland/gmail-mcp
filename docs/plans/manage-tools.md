@@ -1,6 +1,6 @@
 # Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
 
-**Status:** in progress — Stage 4 of 6
+**Status:** in progress — Stage 5 of 6
 
 ## Goal
 
@@ -50,14 +50,14 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   expected call, names the mailbox in results and errors, and rejects a bad id before any
   request; no tool in either mode sends, or deletes a message or thread.
 
-## Stage 4 — docs   [current]
-- [ ] `README.md`: both tool lists, what opting in risks, approval advice for the new tools.
-- [ ] `docs/setup.md`, `docs/remote.md`: `--manage`, and turning it off.
-- [ ] `CHANGELOG.md`, Unreleased.
-- [ ] Check whether the sandboxed mail folder's settings (ADR 0002) list tools by name.
+## Stage 4 — docs   [done]
+- [x] `README.md`: both tool lists, what opting in risks, approval advice for the new tools.
+- [x] `docs/setup.md`, `docs/remote.md`: `--manage`, and turning it off.
+- [x] `CHANGELOG.md`, Unreleased.
+- [x] Check whether the sandboxed mail folder's settings (ADR 0002) list tools by name.
 - Acceptance: a reader can opt a mailbox in and out from the docs alone; links resolve.
 
-## Stage 5 — review   [not started]
+## Stage 5 — review   [current]
 - [ ] `minnel:code-reviewer` on the branch diff; findings fixed.
 
 ## Stage 6 — first real run (owner)   [not started]
@@ -76,6 +76,8 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - 2026-12-10, Stage 3 — seventeen tools, not fifteen: the plan's table listed seventeen and
   miscounted. `update_label` and `delete_label` ask Gmail for the label's type first and refuse
   a system label, at the cost of one extra request.
+- 2026-12-10, Stage 4 — the mail folder's settings do list tools by name, so `docs/setup.md`
+  gained the `ask` rules for the new tools.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

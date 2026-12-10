@@ -193,6 +193,39 @@ before each draft:
 Read each draft before approving it. Email is text other people wrote, and a message can try
 to steer Claude into copying one mailbox's content into a draft in another.
 
+### Tools that change mail
+
+To let Claude also label, archive, trash and mark mail as spam, manage labels and edit drafts
+in this mailbox, sign in with `--manage`: add it to the `login` command in step 3, with
+`--relink` for a mailbox already linked. The tools and what opting in risks are under
+[Tools that change mail](../README.md#tools-that-change-mail). Restart Claude Code sessions in
+the mail folder, then list each new tool under `ask`, never `allow`:
+
+```json
+"ask": [
+  "mcp__gmail-<alias>__create_draft",
+  "mcp__gmail-<alias>__label_thread",
+  "mcp__gmail-<alias>__unlabel_thread",
+  "mcp__gmail-<alias>__label_message",
+  "mcp__gmail-<alias>__unlabel_message",
+  "mcp__gmail-<alias>__trash_thread",
+  "mcp__gmail-<alias>__untrash_thread",
+  "mcp__gmail-<alias>__trash_message",
+  "mcp__gmail-<alias>__untrash_message",
+  "mcp__gmail-<alias>__mark_thread_spam",
+  "mcp__gmail-<alias>__unmark_thread_spam",
+  "mcp__gmail-<alias>__mark_message_spam",
+  "mcp__gmail-<alias>__unmark_message_spam",
+  "mcp__gmail-<alias>__create_label",
+  "mcp__gmail-<alias>__update_label",
+  "mcp__gmail-<alias>__delete_label",
+  "mcp__gmail-<alias>__update_draft",
+  "mcp__gmail-<alias>__delete_draft"
+]
+```
+
+To opt out, run `login --relink` without `--manage` and remove those rules.
+
 ## Removing a mailbox
 
 ```bash
