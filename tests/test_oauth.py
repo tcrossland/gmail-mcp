@@ -291,3 +291,21 @@ def test_import_client_refuses_a_bad_file_with_one_line(tmp_path, text):
 def test_import_client_says_when_the_file_cant_be_read(tmp_path):
     with pytest.raises(SystemExit, match="error: can't read"):
         cli.main(["import-client", "--alias", "work", "--file", str(tmp_path / "missing.json")])
+
+
+def test_logout_keeping_the_grant_forgets_the_keychain_without_asking_google(monkeypatch, capsys):
+    backend = MemoryBackend(
+        {
+            ("gmail-mcp", "work/client"): oauth.client_to_json(CLIENT),
+            ("gmail-mcp", "work/refresh-token"): "rt-shared",
+            ("gmail-mcp", "work/address"): "me@example.com",
+        }
+    )
+    monkeypatch.setattr(cli.store.keyring, "get_password", backend.get_password)
+    monkeypatch.setattr(cli.store.keyring, "delete_password", backend.delete_password)
+    monkeypatch.setattr(cli.httpx2, "Client", lambda **_kwargs: pytest.fail("reached Google"))
+
+    cli.main(["logout", "--alias", "work", "--keep-grant", "--forget-client"])
+
+    assert backend.items == {}
+    assert "still valid" in capsys.readouterr().out

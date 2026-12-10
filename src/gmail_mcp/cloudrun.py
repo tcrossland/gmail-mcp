@@ -17,7 +17,7 @@ from typing import Protocol
 
 import httpx2
 
-from .oauth import client_from_json
+from .oauth import Client, client_from_json
 from .remote import HEALTH_PATH, MCP_PATH, SHA256_HEX, new_bearer_token
 
 SECRETS = ("client", "refresh-token", "address", "bearer-sha256")
@@ -60,6 +60,12 @@ class Result:
 # run(argv, input=None, quiet=False) -> Result. `quiet` hides stderr, for reads that may
 # fail because something doesn't exist yet.
 Runner = Callable[..., Result]
+
+
+# What `link` needs from the sign-in code: a browser sign-in for an OAuth client, returning
+# (refresh token, verified address), and a revocation that says whether Google confirmed it.
+SignIn = Callable[[Client], tuple[str, str]]
+Revoke = Callable[[str], bool]
 
 
 class Status(Protocol):
@@ -120,14 +126,17 @@ def subprocess_runner(say: Callable[[str], None]) -> Runner:
         if not quiet:
             say("$ " + shlex.join(argv))
         # argv is built here from fixed words and the owner's own options, never from mail.
-        done = subprocess.run(  # noqa: S603
-            argv,
-            input=input,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL if quiet else None,
-            text=True,
-            check=False,
-        )
+        try:
+            done = subprocess.run(  # noqa: S603
+                argv,
+                input=input,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL if quiet else None,
+                text=True,
+                check=False,
+            )
+        except FileNotFoundError:  # no such program, as with `security` off macOS
+            return Result(127)
         return Result(done.returncode, done.stdout)
 
     return run
@@ -257,7 +266,10 @@ def keychain(c: Cloud, name: str) -> str:
     read = c.run(["security", "find-generic-password", "-s", "gmail-mcp", "-a", account, "-w"])
     value = read.stdout.rstrip("\n") if read.ok else ""
     if not value:
-        raise DeployError(f"couldn't read {account} from the Keychain; was the prompt allowed?")
+        raise DeployError(
+            f"couldn't read {account} from the Keychain; was the prompt allowed? For a mailbox "
+            "that isn't linked on this machine, run `gmail-mcp remote link` first"
+        )
     check_value(t, name, value)
     return value
 
@@ -299,6 +311,12 @@ def switch_secret(c: Cloud, name: str) -> int:
         gcloud(c, "secrets", "versions", "destroy", str(old), f"--secret={t.secret(name)}")
     c.say(f"The service now reads version {newest} of {t.secret(name)}; older ones are destroyed.")
     return newest
+
+
+def keep_newest(c: Cloud, name: str) -> None:
+    """Destroy every enabled version of the secret but the newest."""
+    for old in enabled_versions(c, name)[:-1]:
+        gcloud(c, "secrets", "versions", "destroy", str(old), f"--secret={c.target.secret(name)}")
 
 
 def show_token(c: Cloud, token: str) -> None:
@@ -569,7 +587,6 @@ def require_service(c: Cloud) -> str:
 
 def rotate(c: Cloud) -> str:
     """A new bearer token, shown before its hash is stored, so no failure can lose it."""
-    t = c.target
     # A service with no URL never started, so it counts as not deployed, as in require_service.
     deployed = bool(service_url(c))
     if not deployed:
@@ -578,16 +595,7 @@ def rotate(c: Cloud) -> str:
     show_token(c, token)
     put_secret(c, "bearer-sha256", digest)
     if not deployed:
-        versions = enabled_versions(c, "bearer-sha256")
-        for old in versions[:-1]:
-            gcloud(
-                c,
-                "secrets",
-                "versions",
-                "destroy",
-                str(old),
-                f"--secret={t.secret('bearer-sha256')}",
-            )
+        keep_newest(c, "bearer-sha256")
         c.say("The service isn't deployed yet; `gmail-mcp remote deploy` will use this token.")
         return token
     switch_secret(c, "bearer-sha256")
@@ -596,6 +604,83 @@ def rotate(c: Cloud) -> str:
     check_token(c, host, token)
     c.say("Remove the connector in claude.ai and add it again with it, then clear the terminal.")
     return token
+
+
+def link(
+    c: Cloud,
+    sign_in: SignIn,
+    revoke: Revoke,
+    client_json: str | None = None,
+    billing_account: str | None = None,
+    relink: bool = False,
+) -> None:
+    """Sign in and keep the mailbox's secrets in Secret Manager only; the Keychain isn't used.
+
+    Everything that could fail without a sign-in runs first, so the browser opens only once
+    the token can be stored. A token that then can't be stored is revoked.
+    """
+    t = c.target
+    c.say("== Billing and Secret Manager")
+    ensure_billing(c, billing_account)
+    gcloud(c, "services", "enable", "secretmanager.googleapis.com")
+
+    c.say("== OAuth client")
+    stored_client = (secret_value(c, "client") or "").strip()
+    chosen = (client_json or "").strip() or stored_client
+    if not chosen:
+        raise DeployError(
+            f"no OAuth client for {t.alias} in Secret Manager: pass --client-file with the "
+            "JSON file Google offered when the client was created"
+        )
+    check_value(t, "client", chosen)
+    old = (secret_value(c, "refresh-token") or "").strip()
+    if old and not relink:
+        raise DeployError(
+            f"{t.alias} already has a token in Secret Manager. To sign in again, pass --relink: "
+            "it revokes the current token first, so the service fails until the new one is stored"
+        )
+    changed = []
+    if chosen != stored_client:
+        put_secret(c, "client", chosen)
+        changed.append("client")
+    c.say(f"{t.secret('client')}: {'stored' if changed else 'kept'}.")
+
+    c.say("== Sign-in")
+    if old:
+        if revoke(old):
+            c.say("Revoked the previous token at Google.")
+        else:
+            c.say(
+                "Google didn't confirm revoking the previous token (it may have expired "
+                "already); check myaccount.google.com/connections."
+            )
+    token, address = sign_in(client_from_json(chosen))
+    try:
+        check_value(t, "address", address)
+        put_secret(c, "refresh-token", token)
+        changed.append("refresh-token")
+        if address.strip() != (secret_value(c, "address") or "").strip():
+            put_secret(c, "address", address.strip())
+            changed.append("address")
+    except DeployError as error:
+        outcome = (
+            "the new token was revoked"
+            if revoke(token)
+            else "Google didn't confirm revoking the new token: check "
+            "myaccount.google.com/connections"
+        )
+        raise DeployError(f"{error}; {outcome}") from None
+    c.say(f"{t.secret('refresh-token')}: stored.")
+
+    if service_url(c):
+        for name in changed:
+            switch_secret(c, name)
+        check_endpoint(c, predictable_host(c, project_number(c)))
+        c.say(f"Linked {t.alias} ({t.email}); the service reads the new token.")
+    else:
+        for name in changed:
+            keep_newest(c, name)
+        c.say(f"Linked {t.alias} ({t.email}). Next: `gmail-mcp remote deploy`.")
 
 
 def refresh_token(c: Cloud) -> None:

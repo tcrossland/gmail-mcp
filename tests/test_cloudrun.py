@@ -564,3 +564,164 @@ def test_rotate_treats_a_service_that_never_started_as_not_deployed():
     assert any("isn't deployed yet" in line for line in said)
     with pytest.raises(cloudrun.DeployError, match="isn't deployed"):
         cloudrun.refresh_token(cloud)
+
+
+CLIENT_JSON = '{"client_id": "cid", "client_secret": "cs"}'
+
+
+def linker(refresh="1//linked", address=EMAIL, revoked=True):
+    """A fake sign-in and revoke that record, in order, what they were asked to do."""
+    events: list[tuple[str, str]] = []
+
+    def sign_in(client):
+        events.append(("sign-in", client.client_id))
+        return refresh, address
+
+    def revoke(old):
+        events.append(("revoke", old))
+        return revoked
+
+    return sign_in, revoke, events
+
+
+def secret_arguments(fake):
+    return " ".join(word for argv, _ in fake.calls for word in argv)
+
+
+def test_link_stores_the_secrets_in_secret_manager_and_never_reads_the_keychain():
+    fake = FakeCloud(keychain={})
+    cloud, said, _ = make_cloud(fake)
+    sign_in, revoke, events = linker()
+
+    cloudrun.link(cloud, sign_in, revoke, client_json=CLIENT_JSON)
+
+    assert fake.enabled(f"{SERVICE}-client") == {1: CLIENT_JSON}
+    assert fake.enabled(f"{SERVICE}-refresh-token") == {1: "1//linked"}
+    assert fake.enabled(f"{SERVICE}-address") == {1: EMAIL}
+    assert events == [("sign-in", "cid")]
+    assert not [argv for argv, _ in fake.calls if argv[0] == "security"]
+    assert "1//linked" not in secret_arguments(fake) and '"cs"' not in secret_arguments(fake)
+    assert not fake.gcloud_calls("run", "deploy")
+    assert not fake.gcloud_calls("run", "services", "update")
+    assert any("remote deploy" in line for line in said)
+
+
+def test_link_stores_the_client_before_the_browser_opens():
+    fake = FakeCloud(keychain={})
+    order = []
+    sign_in, revoke, _ = linker()
+
+    def watched(client):
+        order.append(sorted(fake.secrets))
+        return sign_in(client)
+
+    cloudrun.link(make_cloud(fake)[0], watched, revoke, client_json=CLIENT_JSON)
+    assert order == [[f"{SERVICE}-client"]]
+
+
+def test_link_without_a_client_stops_before_sign_in():
+    fake = FakeCloud(keychain={})
+    sign_in, revoke, events = linker()
+    with pytest.raises(cloudrun.DeployError, match="--client-file"):
+        cloudrun.link(make_cloud(fake)[0], sign_in, revoke)
+    assert events == []
+
+
+def test_link_with_unreadable_billing_stops_before_sign_in():
+    fake = FakeCloud(keychain={}, billing=None)
+    sign_in, revoke, events = linker()
+    with pytest.raises(cloudrun.DeployError, match="billing"):
+        cloudrun.link(make_cloud(fake)[0], sign_in, revoke, client_json=CLIENT_JSON)
+    assert events == [] and not fake.secrets
+
+
+def test_link_refuses_to_replace_a_stored_token_without_relink():
+    fake = deployed_fake()
+    sign_in, revoke, events = linker()
+    with pytest.raises(cloudrun.DeployError, match="--relink"):
+        cloudrun.link(make_cloud(fake)[0], sign_in, revoke)
+    assert events == []
+    assert fake.enabled(f"{SERVICE}-refresh-token") == {1: "1//refresh"}
+
+
+def test_relink_revokes_the_old_token_first_and_moves_the_service_to_the_new_one():
+    fake = deployed_fake()
+    cloud, said, _ = make_cloud(fake)
+    sign_in, revoke, events = linker(refresh="1//relinked")
+
+    cloudrun.link(cloud, sign_in, revoke, relink=True)
+
+    assert events == [("revoke", "1//refresh"), ("sign-in", "cid")]
+    versions = fake.secrets[f"{SERVICE}-refresh-token"]
+    assert versions[1][1] == "DESTROYED" and versions[2] == ["1//relinked", "ENABLED"]
+    assert f"{SERVICE}-refresh-token:2" in fake.service["mounts"]
+    assert len(fake.secrets[f"{SERVICE}-client"]) == 1
+    assert len(fake.secrets[f"{SERVICE}-address"]) == 1
+    assert not [argv for argv, _ in fake.calls if argv[0] == "security"]
+    assert any("Checked" in line for line in said)
+
+
+def test_relink_before_a_deploy_keeps_only_the_new_token():
+    fake = FakeCloud(keychain={})
+    sign_in, revoke, _ = linker(refresh="1//first")
+    cloudrun.link(make_cloud(fake)[0], sign_in, revoke, client_json=CLIENT_JSON)
+    sign_in, revoke, events = linker(refresh="1//second")
+
+    cloudrun.link(make_cloud(fake)[0], sign_in, revoke, relink=True)
+
+    assert events == [("revoke", "1//first"), ("sign-in", "cid")]
+    assert fake.enabled(f"{SERVICE}-refresh-token") == {2: "1//second"}
+    assert not fake.gcloud_calls("run", "services", "update")
+
+
+def test_a_token_that_cant_be_stored_is_revoked():
+    fake = deployed_fake()
+    fake.broken = {"secrets versions add"}
+    sign_in, revoke, events = linker(refresh="1//lost")
+    with pytest.raises(cloudrun.DeployError, match="was revoked"):
+        cloudrun.link(make_cloud(fake)[0], sign_in, revoke, relink=True)
+    assert events[-1] == ("revoke", "1//lost")
+
+
+def test_a_sign_in_for_another_address_is_not_stored():
+    fake = FakeCloud(keychain={})
+    sign_in, revoke, events = linker(address="someone@example.org")
+    with pytest.raises(cloudrun.DeployError, match="not me@example.com"):
+        cloudrun.link(make_cloud(fake)[0], sign_in, revoke, client_json=CLIENT_JSON)
+    assert f"{SERVICE}-refresh-token" not in fake.secrets
+    assert events[-1] == ("revoke", "1//linked")
+
+
+def test_deploy_after_link_copies_nothing_from_the_keychain():
+    fake = FakeCloud(keychain={})
+    sign_in, revoke, _ = linker()
+    cloudrun.link(make_cloud(fake)[0], sign_in, revoke, client_json=CLIENT_JSON)
+
+    deployed = cloudrun.deploy(make_cloud(fake)[0])
+
+    assert deployed.token
+    assert not [argv for argv, _ in fake.calls if argv[0] == "security"]
+    assert fake.enabled(f"{SERVICE}-refresh-token") == {1: "1//linked"}
+
+
+def test_a_secret_in_neither_place_names_remote_link():
+    with pytest.raises(cloudrun.DeployError, match="gmail-mcp remote link"):
+        cloudrun.deploy(make_cloud(FakeCloud(keychain={}))[0])
+
+
+def test_a_missing_program_is_a_failed_command_not_a_crash():
+    run = cloudrun.subprocess_runner(lambda _line: None)
+    assert not run(["gmail-mcp-no-such-program"], quiet=True).ok
+
+
+def test_remote_link_parses_its_options():
+    args = cli.parser().parse_args(
+        ["remote", "link", "--alias", "work", "--email", EMAIL, "--project", "p1"]
+        + ["--region", "r", "--client-file", "c.json", "--billing-account", "B1", "--relink"]
+    )
+    assert (args.action, args.client_file, args.billing_account, args.relink) == (
+        "link",
+        "c.json",
+        "B1",
+        True,
+    )

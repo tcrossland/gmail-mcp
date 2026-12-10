@@ -89,13 +89,17 @@ def _wait_for_redirect(
     return request, received["query"]
 
 
-def cmd_import_client(args) -> None:
+def read_client_file(path: str) -> str:
+    """The OAuth client from Google's JSON file, as the JSON this project stores."""
     try:
-        text = pathlib.Path(args.file).read_text()
+        text = pathlib.Path(path).read_text()
     except (OSError, UnicodeError) as error:
-        raise SystemExit(f"error: can't read {args.file}: {error}") from None
-    client = oauth.parse_client_json(text)
-    store.save_client(args.alias, oauth.client_to_json(client))
+        raise SystemExit(f"error: can't read {path}: {error}") from None
+    return oauth.client_to_json(oauth.parse_client_json(text))
+
+
+def cmd_import_client(args) -> None:
+    store.save_client(args.alias, read_client_file(args.file))
     print(f"Stored the OAuth client for '{args.alias}' in the Keychain. Delete {args.file} now.")
 
 
@@ -217,7 +221,9 @@ def cmd_status(args) -> None:
 
 def cmd_logout(args) -> None:
     refresh = store.load_refresh_token(args.alias)
-    if refresh is not None:
+    if args.keep_grant and refresh is not None:
+        print("Left the token still valid at Google: a deployed server that uses it carries on.")
+    elif refresh is not None:
         with httpx2.Client(timeout=30) as http:
             revoked = oauth.revoke(http, refresh)
         print(
@@ -327,6 +333,25 @@ def cmd_remote(args) -> None:
         cloudrun.check_signed_in(cloud)
         if args.action == "deploy":
             cloudrun.deploy(cloud, args.billing_account)
+        elif args.action == "link":
+            client_json = read_client_file(args.client_file) if args.client_file else None
+
+            def sign_in(client: oauth.Client) -> tuple[str, str]:
+                request, query = _wait_for_redirect(
+                    lambda redirect: oauth.new_auth_request(client, redirect, args.email)
+                )
+                with httpx2.Client(timeout=30) as http:
+                    return complete_sign_in(
+                        http, client, request, query, args.email, oauth.wall_clock()
+                    )
+
+            def revoke(token: str) -> bool:
+                with httpx2.Client(timeout=30) as http:
+                    return oauth.revoke(http, token)
+
+            cloudrun.link(cloud, sign_in, revoke, client_json, args.billing_account, args.relink)
+            if args.client_file:
+                say(f"Delete {args.client_file} now.")
         elif args.action == "rotate":
             cloudrun.rotate(cloud)
         elif args.action == "refresh-token":
@@ -363,9 +388,14 @@ def parser() -> argparse.ArgumentParser:
         "--relink", action="store_true", help="revoke the current token and sign in again"
     )
     command("status", cmd_status, "check the stored token works for the expected address")
-    command(
-        "logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False
-    ).add_argument("--forget-client", action="store_true", help="also remove the OAuth client")
+    command("logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False)
+    logout = commands.choices["logout"]
+    logout.add_argument("--forget-client", action="store_true", help="also remove the OAuth client")
+    logout.add_argument(
+        "--keep-grant",
+        action="store_true",
+        help="remove the Keychain entries without revoking the token, for a deployed mailbox",
+    )
     command("serve", cmd_serve, "run the MCP server over stdio")
     env = os.environ.get
     http_serve = commands.add_parser(
@@ -394,11 +424,12 @@ def parser() -> argparse.ArgumentParser:
     command("new-bearer", cmd_new_bearer, "make a bearer token for serve-http", email=False)
     remote = commands.add_parser(
         "remote",
-        help="deploy the server to Cloud Run for claude.ai, rotate its token or remove it",
+        help="link a mailbox and run its server on Cloud Run for claude.ai",
         description="Runs gcloud as --email, in --project. Steps: docs/remote.md.",
     )
     actions = remote.add_subparsers(required=True)
     for name, help_text in (
+        ("link", "sign in and keep the mailbox's secrets in Secret Manager, not the Keychain"),
         ("deploy", "set up or update the service; safe to run again"),
         ("rotate", "make a new bearer token and switch the service to it"),
         ("refresh-token", "copy the Keychain's refresh token to the service, after a relink"),
@@ -410,9 +441,14 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--project", required=True, help="the mailbox's Google Cloud project ID")
         sub.add_argument("--region", required=True, help="the Cloud Run region")
         sub.set_defaults(fn=cmd_remote, action=name)
-        if name == "deploy":
+        if name in ("deploy", "link"):
             sub.add_argument(
                 "--billing-account", help="billing account ID to link, if the project has none"
+            )
+        if name == "link":
+            sub.add_argument("--client-file", help="the OAuth client's JSON file, the first time")
+            sub.add_argument(
+                "--relink", action="store_true", help="revoke the stored token and sign in again"
             )
         if name == "remove":
             sub.add_argument("--yes", action="store_true", help="don't ask before deleting")
