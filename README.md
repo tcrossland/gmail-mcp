@@ -31,8 +31,8 @@ By default there is no tool that sends, deletes, archives or labels mail. You op
 in to more when you sign it in:
 
 - **`--manage` adds eighteen tools that change mail**: label, archive, trash, mark as spam,
-  manage labels, and edit or delete drafts. None deletes a received or sent message for
-  good.
+  manage labels, and edit or delete drafts. Deleting a draft or a label is permanent; none
+  deletes a received or sent message for good.
 - **`--send` adds `send_message`, `reply` and `forward`.** Each sends at once, from the
   mailbox's own address.
 
@@ -46,8 +46,8 @@ attachments.
 
 ## How it keeps mail and tokens safe
 
-- **One Google Cloud project and OAuth client per mailbox**, which accepts sign-in only from
-  the account that created it.
+- **One Google Cloud project and OAuth client per mailbox**, in Google's Personal mode, which
+  accepts sign-in only from the account that created it.
 - **Sign-in only from the command line**, on your own machine. The server has no sign-in
   tool, and a grant with the wrong scopes or the wrong account is refused.
 - **On claude.ai, tokens live in Secret Manager** in the mailbox's own project. A bearer
@@ -56,13 +56,15 @@ attachments.
   hosted service with access to the mail, and it can call the server's tools only, not the
   Gmail API.
 - **claude.ai's per-tool permissions are the controls.** Set the read tools to **Always
-  allow** and every tool that drafts, changes or sends to **Always ask**.
+  allow** and every tool that drafts, changes or sends to **Always ask**. **Needs approval**
+  is weaker: a chat in auto mode or a scheduled task can call the tool unasked, and a tool
+  added by a later deploy starts on it.
   [The connector's settings](docs/remote.md#2-add-the-connector-in-claudeai) have the detail.
 - **In Claude Code, tokens live in the macOS Keychain**, and the mail tools are registered
-  only in one sandboxed folder, where each draft and each change waits for your approval. A
+  only in one sandboxed folder, where each draft, change and send waits for your approval. A
   session there can still read a token from the Keychain, but it has no route out of the
   machine without your approval. [docs/setup.md](docs/setup.md#4-make-a-mail-folder) has the
-  detail.
+  detail, and [ADR 0002](docs/design/0002-read-mail-in-a-sandboxed-folder.md) the reasoning.
 
 [SECURITY.md](SECURITY.md) says what the server defends against and what it doesn't, and how
 to report a vulnerability. The reasoning is in the [design decisions](docs/design/), which
