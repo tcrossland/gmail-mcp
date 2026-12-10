@@ -78,6 +78,10 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
   a system label, at the cost of one extra request.
 - 2026-12-10, Stage 4 — the mail folder's settings do list tools by name, so `docs/setup.md`
   gained the `ask` rules for the new tools.
+- 2026-12-10, Stage 5 — checks run on 398f13e before the review: `uv sync --locked` ok;
+  `uv run pytest` 262 passed; `uv run ruff check .` all checks passed;
+  `uv run ruff format --check .` 41 files already formatted; a link and anchor check of the
+  README, guides, ADRs, plan, backlog and changelog found 0 problems.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
