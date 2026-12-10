@@ -10,11 +10,11 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # Actions are pinned to the commit of a reviewed release; the comment names the tag.
@@ -24,6 +24,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.13"
+          # SHA-256 of uv-x86_64-unknown-linux-gnu.tar.gz in the uv 0.13.13 release.
+          checksum: "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
+          require-checksums: true
           enable-cache: false
       - name: Install from the lockfile
         run: uv sync --locked
