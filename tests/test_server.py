@@ -1,10 +1,11 @@
 import json
 
 import anyio
+import httpx2
 import pytest
-from conftest import API_PATH
+from conftest import API_PATH, TOKEN_ROUTE
 
-from gmail_mcp import server
+from gmail_mcp import oauth, server
 
 FORBIDDEN = (
     "send",
@@ -238,3 +239,48 @@ def test_an_unexpected_error_is_logged_with_where_it_failed_but_not_its_message(
     assert "[work] unexpected KeyError in list_labels" in logged
     assert "gmail.py" in logged
     assert "secret-id" not in logged
+
+
+MODIFY = "https://www.googleapis.com/auth/gmail.modify"
+
+
+def granted(scope):
+    body = {"access_token": "at-1", "expires_in": 3600}
+    return {TOKEN_ROUTE: body if scope is None else {**body, "scope": scope}}
+
+
+@pytest.mark.parametrize(
+    ("routes", "expected"),
+    [
+        (granted(" ".join(oauth.SCOPES)), False),
+        (granted(" ".join((*oauth.SCOPES, MODIFY))), True),
+        (granted(" ".join((*oauth.SCOPES, MODIFY, "https://mail.google.com/"))), False),
+        (granted(None), False),
+        ({TOKEN_ROUTE: httpx2.Response(400, json={"error": "invalid_grant"})}, False),
+    ],
+)
+def test_the_mailbox_can_change_mail_only_on_exactly_the_three_scope_grant(
+    make_session, routes, expected
+):
+    session, _ = make_session(routes)
+    assert server.grant_manages(session) is expected
+
+
+def test_an_unreachable_google_at_start_up_means_read_and_draft_only(make_session):
+    def down(_request):
+        raise httpx2.ConnectError("no route")
+
+    session, _ = make_session({TOKEN_ROUTE: down})
+    assert server.grant_manages(session) is False
+
+
+def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
+    session, _ = make_session({})
+    plain = server.build_server(session)
+    assert "cannot send, delete or label" in plain.instructions
+    assert call(plain, "list_accounts", {})["accounts"][0]["can_change_mail"] is False
+
+    managing = server.build_server(session, manage=True)
+    assert "cannot send" in managing.instructions
+    assert "delete or label" not in managing.instructions
+    assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True

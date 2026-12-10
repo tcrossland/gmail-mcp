@@ -1,6 +1,6 @@
 # Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
 
-**Status:** in progress — Stage 2 of 6
+**Status:** in progress — Stage 3 of 6
 
 ## Goal
 
@@ -26,20 +26,20 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - Acceptance: the ADR states the decision, what it amends in ADR 0001, the risks and the
   alternatives.
 
-## Stage 2 — the opt-in and the gate   [current]
-- [ ] `oauth`: the manage scope; the scopes a sign-in asks for and accepts, by mode;
+## Stage 2 — the opt-in and the gate   [done]
+- [x] `oauth`: the manage scope; the scopes a sign-in asks for and accepts, by mode;
       `refresh_access_token` also returns the scopes Google reports — files:
       `src/gmail_mcp/oauth.py`
-- [ ] `--manage` on `login` and `remote link` — files: `src/gmail_mcp/cli.py`,
+- [x] `--manage` on `login` and `remote link` — files: `src/gmail_mcp/cli.py`,
       `src/gmail_mcp/cloudrun.py`
-- [ ] The server reads the grant at start-up and `build_server` takes the answer; the
+- [x] The server reads the grant at start-up and `build_server` takes the answer; the
       server's instructions and `list_accounts` say which mode it is in — files:
       `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`, `src/gmail_mcp/remote.py`
 - Acceptance: a sign-in without `--manage` asks for two scopes and refuses a grant holding
   `gmail.modify`; with it, asks for three and refuses a grant missing one; a two-scope grant,
   a failed refresh, missing scopes or an unknown scope all register exactly the eight tools.
 
-## Stage 3 — the tools   [not started]
+## Stage 3 — the tools   [current]
 - [ ] `label_thread`, `unlabel_thread`, `label_message`, `unlabel_message`: refuse TRASH and
       SPAM, which have their own tools.
 - [ ] `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message`.
@@ -70,6 +70,8 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 ---
 
 ## Deviations
+- 2026-12-10, Stage 2 — `cloudrun.py` needed no change: `remote link` takes its sign-in as a
+  function, so `--manage` is passed where `cli.py` builds it.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

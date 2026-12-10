@@ -23,6 +23,18 @@ SCOPES = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.compose",
 )
+# Asked for only when the owner signs a mailbox in with --manage: labels, Trash and Spam.
+MANAGE_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
+
+
+def scopes(manage: bool = False) -> tuple[str, ...]:
+    """The scopes a sign-in asks for, and the only ones its grant may hold."""
+    return (*SCOPES, MANAGE_SCOPE) if manage else SCOPES
+
+
+def grants_manage(granted: str) -> bool:
+    """Whether a grant's space-separated scopes are exactly those of a --manage sign-in."""
+    return set(granted.split()) == set(scopes(manage=True))
 
 
 class AuthError(Exception):
@@ -47,6 +59,7 @@ class AuthRequest:
 class AccessToken:
     token: str = field(repr=False)
     expires_at: float
+    scope: str = ""
 
 
 def parse_client_json(text: str) -> Client:
@@ -82,6 +95,8 @@ def new_auth_request(
     redirect_uri: str,
     login_hint: str,
     token: Callable[[int], str] = secrets.token_urlsafe,
+    *,
+    manage: bool = False,
 ) -> AuthRequest:
     """Build the consent URL with a fresh state and PKCE (S256) verifier."""
     state = token(32)
@@ -91,7 +106,7 @@ def new_auth_request(
         "client_id": client.client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(scopes(manage)),
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -117,17 +132,18 @@ def code_from_callback(query: str, expected_state: str) -> str:
     return code
 
 
-def check_granted_scopes(granted: str) -> None:
+def check_granted_scopes(granted: str, manage: bool = False) -> None:
     """Refuse a grant that lacks a scope (Google's consent screen lets each be unticked) or
-    carries any scope beyond the two this server uses."""
+    carries any scope beyond those this sign-in asked for."""
+    wanted = set(scopes(manage))
     granted_set = set(granted.split())
-    missing = set(SCOPES) - granted_set
+    missing = wanted - granted_set
     if missing:
         raise AuthError(
             "sign-in didn't grant " + ", ".join(sorted(missing)) + "; tick every box on Google's "
             "consent screen and sign in again"
         )
-    extra = granted_set - set(SCOPES)
+    extra = granted_set - wanted
     if extra:
         raise AuthError(
             "sign-in granted scopes this server must not hold: " + ", ".join(sorted(extra))
@@ -191,7 +207,12 @@ def refresh_access_token(
             "refresh_token": refresh_token,
         },
     )
-    return AccessToken(body["access_token"], now + float(body.get("expires_in", 0)))
+    scope = body.get("scope", "")
+    return AccessToken(
+        body["access_token"],
+        now + float(body.get("expires_in", 0)),
+        scope if isinstance(scope, str) else "",
+    )
 
 
 def revoke(http: httpx2.Client, token: str) -> bool:

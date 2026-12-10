@@ -309,3 +309,98 @@ def test_logout_keeping_the_grant_forgets_the_keychain_without_asking_google(mon
 
     assert backend.items == {}
     assert "Didn't revoke the token" in capsys.readouterr().out
+
+
+MANAGE_GRANT = " ".join((*oauth.SCOPES, oauth.MANAGE_SCOPE))
+
+
+def test_a_manage_sign_in_asks_for_modify_as_well_and_nothing_else():
+    request = oauth.new_auth_request(
+        CLIENT, "http://127.0.0.1:5555/", "me@example.com", token=fixed_tokens(), manage=True
+    )
+    params = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request.url).query))
+
+    assert set(params["scope"].split()) == {
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.compose",
+        "https://www.googleapis.com/auth/gmail.modify",
+    }
+
+
+def test_a_plain_sign_in_refuses_a_grant_that_holds_modify():
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        oauth.check_granted_scopes(MANAGE_GRANT)
+
+
+def test_a_manage_sign_in_refuses_a_grant_without_modify_and_accepts_one_with_it():
+    with pytest.raises(oauth.AuthError, match=r"didn't grant .*gmail\.modify"):
+        oauth.check_granted_scopes(" ".join(oauth.SCOPES), manage=True)
+    oauth.check_granted_scopes(MANAGE_GRANT, manage=True)
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        oauth.check_granted_scopes(MANAGE_GRANT + " https://mail.google.com/", manage=True)
+
+
+def test_a_manage_sign_in_keeps_a_three_scope_grant_and_a_plain_one_revokes_it():
+    fake = sign_in_fake("me@example.com", scope=MANAGE_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    refresh, _ = cli.complete_sign_in(
+        http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0, manage=True
+    )
+    assert refresh == "rt"
+    assert "POST /revoke" not in fake.paths()
+
+    fake = sign_in_fake("me@example.com", scope=MANAGE_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+    assert fake.paths() == ["POST /token", "POST /revoke"]
+
+
+@pytest.mark.parametrize(
+    ("scope", "expected"),
+    [
+        (" ".join(oauth.SCOPES), False),
+        (MANAGE_GRANT, True),
+        (" ".join(reversed(MANAGE_GRANT.split())), True),
+        (oauth.MANAGE_SCOPE, False),
+        (MANAGE_GRANT + " https://mail.google.com/", False),
+        ("", False),
+    ],
+)
+def test_only_exactly_the_three_scopes_count_as_a_manage_grant(scope, expected):
+    assert oauth.grants_manage(scope) is expected
+
+
+def test_a_refreshed_token_carries_the_scopes_google_reports():
+    fake = FakeGoogle({("POST", "/token"): {"access_token": "at", "scope": MANAGE_GRANT}})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    assert oauth.refresh_access_token(http, CLIENT, "rt", 0.0).scope == MANAGE_GRANT
+
+    fake = FakeGoogle({("POST", "/token"): {"access_token": "at"}})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    assert oauth.refresh_access_token(http, CLIENT, "rt", 0.0).scope == ""
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["login", "--alias", "work", "--email", "me@example.com"],
+        [
+            "remote",
+            "link",
+            "--alias",
+            "work",
+            "--email",
+            "me@example.com",
+            "--project",
+            "p",
+            "--region",
+            "r",
+        ],
+    ],
+)
+def test_manage_is_off_unless_the_sign_in_command_asks_for_it(argv):
+    assert cli.parser().parse_args(argv).manage is False
+    assert cli.parser().parse_args([*argv, "--manage"]).manage is True

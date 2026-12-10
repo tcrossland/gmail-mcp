@@ -110,6 +110,7 @@ def complete_sign_in(
     query: str,
     expected_email: str,
     now: float,
+    manage: bool = False,
 ) -> tuple[str, str]:
     """Check the redirect, exchange the code, and confirm which account signed in.
 
@@ -129,7 +130,7 @@ def complete_sign_in(
         return oauth.AuthError(f"{reason}: {outcome}")
 
     try:
-        oauth.check_granted_scopes(grant.scope)
+        oauth.check_granted_scopes(grant.scope, manage)
     except oauth.AuthError as error:
         raise refuse(str(error)) from None
     try:
@@ -175,18 +176,19 @@ def cmd_login(args) -> None:
     if message:
         print(message, file=sys.stderr)
     request, query = _wait_for_redirect(
-        lambda redirect: oauth.new_auth_request(client, redirect, args.email)
+        lambda redirect: oauth.new_auth_request(client, redirect, args.email, manage=args.manage)
     )
     with httpx2.Client(timeout=30) as http:
         try:
             refresh, signed_in = complete_sign_in(
-                http, client, request, query, args.email, oauth.wall_clock()
+                http, client, request, query, args.email, oauth.wall_clock(), args.manage
             )
         except oauth.AuthError as error:
             raise SystemExit(str(error)) from None
     store.save_refresh_token(args.alias, refresh)
     store.save_address(args.alias, signed_in)
-    print(f"Linked '{args.alias}' ({signed_in}).")
+    can = ", with tools that change mail" if args.manage else ""
+    print(f"Linked '{args.alias}' ({signed_in}){can}.")
 
 
 def check_stored_address(alias: str, email: str, backend=store.keyring) -> None:
@@ -240,12 +242,12 @@ def cmd_logout(args) -> None:
 
 
 def cmd_serve(args) -> None:
-    from .server import build_server
+    from .server import build_server, grant_manages
 
     check_stored_address(args.alias, args.email)
     http = httpx2.Client(timeout=30)
     session = _session(args, http)
-    build_server(session).run("stdio")
+    build_server(session, grant_manages(session)).run("stdio")
 
 
 def bearer_sha256(secrets_dir: str | None, environ) -> str:
@@ -266,6 +268,7 @@ def cmd_serve_http(args) -> None:
     import uvicorn
 
     from .remote import build_http_app
+    from .server import grant_manages
 
     backend = store.SecretFileBackend(args.secrets_dir) if args.secrets_dir else store.keyring
     expected = bearer_sha256(args.secrets_dir, os.environ)
@@ -278,7 +281,10 @@ def cmd_serve_http(args) -> None:
     session = _session(args, httpx2.Client(timeout=30), backend)
     try:
         app = build_http_app(
-            session, public_hosts=public_hosts(args.public_host), expected_sha256=expected
+            session,
+            public_hosts=public_hosts(args.public_host),
+            expected_sha256=expected,
+            manage=grant_manages(session),
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
@@ -295,6 +301,7 @@ def cmd_new_bearer(args) -> None:
     print(digest)
 
 
+MANAGE_HELP = "also ask for gmail.modify, so the mailbox gets the tools that change mail"
 SOURCE = pathlib.Path(__file__).resolve().parents[2]
 
 
@@ -339,13 +346,15 @@ def cmd_remote(args) -> None:
             def sign_in(client: oauth.Client) -> tuple[str, str]:
                 try:
                     request, query = _wait_for_redirect(
-                        lambda redirect: oauth.new_auth_request(client, redirect, args.email)
+                        lambda redirect: oauth.new_auth_request(
+                            client, redirect, args.email, manage=args.manage
+                        )
                     )
                 except SystemExit as timed_out:  # so `link` can say what a failure leaves
                     raise oauth.AuthError(str(timed_out)) from None
                 with httpx2.Client(timeout=30) as http:
                     return complete_sign_in(
-                        http, client, request, query, args.email, oauth.wall_clock()
+                        http, client, request, query, args.email, oauth.wall_clock(), args.manage
                     )
 
             def revoke(token: str) -> bool:
@@ -387,9 +396,11 @@ def parser() -> argparse.ArgumentParser:
     command(
         "import-client", cmd_import_client, "store a Desktop app client JSON", email=False
     ).add_argument("--file", required=True)
-    command("login", cmd_login, "sign in to the mailbox in the browser").add_argument(
+    login = command("login", cmd_login, "sign in to the mailbox in the browser")
+    login.add_argument(
         "--relink", action="store_true", help="revoke the current token and sign in again"
     )
+    login.add_argument("--manage", action="store_true", help=MANAGE_HELP)
     command("status", cmd_status, "check the stored token works for the expected address")
     command("logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False)
     logout = commands.choices["logout"]
@@ -453,6 +464,7 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--relink", action="store_true", help="revoke the stored token and sign in again"
             )
+            sub.add_argument("--manage", action="store_true", help=MANAGE_HELP)
         if name == "remove":
             sub.add_argument("--yes", action="store_true", help="don't ask before deleting")
     return root

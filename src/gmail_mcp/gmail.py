@@ -53,6 +53,13 @@ class Session:
                 )
             return self._token.token
 
+    def granted_scope(self) -> str:
+        """The scopes Google reports for this mailbox's grant, space-separated; empty if it
+        reported none."""
+        self.access_token()
+        with self._lock:
+            return self._token.scope if self._token else ""
+
     def request(self, method: str, path: str, **kwargs) -> dict:
         headers = {"Authorization": f"Bearer {self.access_token()}"}
         response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
