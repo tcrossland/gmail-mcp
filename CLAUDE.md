@@ -3,7 +3,7 @@
 Multi-account Gmail access for Claude through an MCP server, local for Claude Code or on the
 owner's own Cloud Run for claude.ai: read and draft in several
 Gmail and Google Workspace mailboxes, each under an alias, with no hosted third party holding
-access to the mail. It never sends mail.
+the Google tokens. It never sends mail.
 
 ## Invariants
 
