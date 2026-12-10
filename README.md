@@ -19,7 +19,7 @@ Each instance has nine tools:
 
 | Tool | What it does |
 |---|---|
-| `list_accounts` | Names the mailbox and its address. |
+| `list_accounts` | Names the mailbox, its address and the server's version. |
 | `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. |
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
@@ -30,6 +30,11 @@ Each instance has nine tools:
 | `download_attachment` | Reads one attachment, up to 12 MB: text as text, a picture as a picture, any other file as itself. |
 
 Each result that names a thread or a draft has a `view_url` that opens it in Gmail.
+
+When Gmail refuses a request as one too many (HTTP 429), the server waits and tries again,
+up to twice. It does the same for a read that meets a server error at Google. A request that
+changes mail is not repeated after a server error, since it may have gone through, and a
+request that sends mail is never repeated.
 
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
@@ -179,6 +184,17 @@ Python 3.15 for the project. For claude.ai you also need the
 [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and a billing account; for
 Claude Code, a Mac and [Claude Code](https://code.claude.com).
 
+Clone the repository at a release tag, listed on its
+[tags page](https://github.com/tcrossland/gmail-mcp/tags):
+
+```bash
+git clone --depth 1 --branch <tag> https://github.com/tcrossland/gmail-mcp.git
+```
+
+Every command in these guides runs from that clone, and `remote deploy` builds the server's
+image from the clone's `Dockerfile`. There is no package to install: the `gmail-mcp` project
+on PyPI is someone else's and unrelated to this one.
+
 Each mailbox takes these steps, repeated under a new alias for each one:
 
 1. **Create its OAuth client** in a Google Cloud project of its own.
@@ -212,7 +228,8 @@ The command line:
 
 Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
 `--email`; the `remote` commands also take `--project` and `--region`. Run
-`uv run gmail-mcp <command> --help` for the rest.
+`uv run gmail-mcp <command> --help` for the rest, and `uv run gmail-mcp --version` for the
+version.
 
 ### Where tokens live
 
@@ -260,10 +277,15 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+```bash
+uv run ty check src
+```
+
 The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
 touch the Keychain. CI runs the same commands on every pull request and on each push to `main`,
 and builds the `Dockerfile`'s image.
-Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
+says how a change is made and reviewed.
 
 ### Updating the pinned dependencies
 
@@ -277,7 +299,7 @@ backend `uv_build`, and `uv.lock` pins the rest with hashes. To move one:
 3. Update the lockfile, then run the tests and checks:
 
 ```bash
-cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check .
+cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run ty check src
 ```
 
 uv itself is pinned in the `Dockerfile` and in `.github/workflows/ci.yml`: move both with

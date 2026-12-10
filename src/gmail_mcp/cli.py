@@ -13,6 +13,7 @@ import threading
 import urllib.parse
 import webbrowser
 from collections.abc import Callable
+from importlib.metadata import version
 
 import httpx2
 
@@ -67,7 +68,7 @@ def _wait_for_redirect(
             self.end_headers()
             self.wfile.write(message)
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     # One thread per connection: a browser can open a connection it never uses, and the
@@ -253,8 +254,9 @@ def cmd_logout(args) -> None:
 
 
 def cmd_serve(args) -> None:
-    from .server import build_server, grant_capabilities, named
+    from .server import build_server, grant_capabilities, log_calls_to_stderr, named
 
+    log_calls_to_stderr()
     check_stored_address(args.alias, args.email)
     http = httpx2.Client(timeout=30)
     session = named(_session(args, http))
@@ -280,8 +282,9 @@ def cmd_serve_http(args) -> None:
     import uvicorn
 
     from .remote import build_http_app
-    from .server import grant_capabilities, named
+    from .server import grant_capabilities, log_calls_to_stderr, named
 
+    log_calls_to_stderr()
     backend = store.SecretFileBackend(args.secrets_dir) if args.secrets_dir else store.keyring
     expected = bearer_sha256(args.secrets_dir, os.environ)
     if not expected:
@@ -405,6 +408,7 @@ def cmd_remote(args) -> None:
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="gmail-mcp", description=__doc__)
+    root.add_argument("--version", action="version", version=f"gmail-mcp {version('gmail-mcp')}")
     commands = root.add_subparsers(required=True)
 
     def command(name, fn, help_text, email=True):

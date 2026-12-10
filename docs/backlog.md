@@ -14,20 +14,12 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- `docs/plans/pre-release.md` — the nine items before 0.1.0
 
 ## Next
 
 ### 0.1.0
-- Correct the descriptions that say it cannot send — fix — value: H, effort: L — `pyproject.toml` says "It cannot send", which `--send` made untrue; `SECURITY.md`'s "Supported versions" needs rewriting once a version exists
-- Say how to install a released version — docs — value: H, effort: M — the docs assume a clone and there are no tags; the `gmail-mcp` name on PyPI is another project's, so say so and give the install from a git tag
-- List new tools in each release's changelog entry — docs — value: M, effort: L — a tool added by a later deploy arrives on Needs approval in claude.ai, so an owner has to know which ones to set
-- Name the command to run when Google refuses the refresh token — fix — value: M, effort: L — an expired or revoked token surfaces as "token endpoint refused the request: invalid_grant", with no pointer to signing in again
-- `gmail-mcp --version`, and the version in `list_accounts` — feat — value: M, effort: L — after a release nothing says which version a deployed server runs; keep it out of `/health`, which answers without the bearer token
-- A log line for each call that changes or sends mail — feat — value: M, effort: L — the server logs warnings and errors only; the alias, tool and ids, with no content, would show afterwards what was sent or trashed
-- Retry a Gmail request on 429 and 5xx — feat — value: M, effort: M — a call fails on the first such response, and a long run of searches can meet Gmail's per-user rate limit
-- Issue templates and a short CONTRIBUTING — docs — value: L, effort: L — nothing tells a first contributor how changes are reviewed here
-- Type checking in CI — debt — value: L, effort: M — ruff runs, no type checker does
+- (none)
 
 ### Unscheduled
 - (none)

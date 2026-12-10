@@ -276,7 +276,9 @@ def test_a_refused_token_ends_status_with_one_line_not_a_traceback(monkeypatch):
     monkeypatch.setattr(cli.httpx2, "Client", lambda **_kwargs: http)
     monkeypatch.setattr(cli.store.keyring, "get_password", backend.get_password)
 
-    with pytest.raises(SystemExit, match="error: token endpoint refused the request: invalid_g"):
+    with pytest.raises(
+        SystemExit, match="error: Google refused this mailbox.s token \\(invalid_grant\\)"
+    ):
         cli.main(["status", "--alias", "work", "--email", "me@example.com"])
 
 

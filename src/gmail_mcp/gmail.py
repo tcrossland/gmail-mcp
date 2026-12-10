@@ -12,6 +12,7 @@ import base64
 import email.utils
 import re
 import threading
+import time
 import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -66,8 +67,27 @@ TEXT_TYPES = frozenset({"application/json", "application/xml"})
 THREADS, MESSAGES = "threads", "messages"
 
 
+# A request Gmail refuses as too many (429) is tried again, unless it sends: nothing from
+# Google says a refused send never went, and mail can't be recalled. A server error (5xx) is
+# tried again only for a GET: a change that failed that way may have been made.
+RETRY_WAITS = (1.0, 2.0)  # seconds before the second and third tries
+MAX_RETRY_AFTER = 8.0  # the longest wait Google's Retry-After header can ask for
+TOO_MANY = 429
+SERVER_ERRORS = frozenset({500, 502, 503, 504})
+SEND_PATHS = frozenset({"/messages/send", "/drafts/send"})  # never tried again
+
+
 class GmailError(Exception):
     """A Gmail API call failed; the message carries Google's reason."""
+
+
+def _retry_wait(response: httpx2.Response, tries_made: int) -> float:
+    """Seconds to wait before trying again: Google's Retry-After when it gives a number of
+    seconds, capped, else this try's own wait."""
+    asked = response.headers.get("Retry-After", "").strip()
+    if asked.isascii() and asked.isdigit():
+        return min(float(asked), MAX_RETRY_AFTER)
+    return RETRY_WAITS[tries_made - 1]
 
 
 @dataclass
@@ -81,17 +101,19 @@ class Session:
     http: httpx2.Client
     clock: Callable[[], float] = oauth.wall_clock
     name: str = ""  # shown as the sender of mail and drafts made here; empty for none
+    sleep: Callable[[float], None] = time.sleep  # the wait between tries; tests replace it
     _token: oauth.AccessToken | None = field(default=None, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
     def access_token(self) -> str:
         with self._lock:
             now = self.clock()
-            if not oauth.is_fresh(self._token, now):
-                self._token = oauth.refresh_access_token(
+            token = self._token
+            if token is None or not oauth.is_fresh(token, now):
+                token = self._token = oauth.refresh_access_token(
                     self.http, self.client, self.refresh_token, now
                 )
-            return self._token.token
+            return token.token
 
     def with_name(self, name: str) -> Session:
         """This session under a sender's name, keeping the access token it already holds."""
@@ -108,8 +130,16 @@ class Session:
             return self._token.scope if self._token else ""
 
     def request(self, method: str, path: str, **kwargs) -> dict:
-        headers = {"Authorization": f"Bearer {self.access_token()}"}
-        response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
+        for tries_made in range(1, len(RETRY_WAITS) + 2):
+            headers = {"Authorization": f"Bearer {self.access_token()}"}
+            response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
+            status = response.status_code
+            again = (status == TOO_MANY and path not in SEND_PATHS) or (
+                method == "GET" and status in SERVER_ERRORS
+            )
+            if not again or tries_made > len(RETRY_WAITS):
+                break
+            self.sleep(_retry_wait(response, tries_made))
         if response.status_code >= 400:
             try:
                 reason = response.json()["error"]["message"]
@@ -124,7 +154,7 @@ class Session:
             raise GmailError("Gmail returned a response that isn't JSON") from None
 
 
-def _id(value: str) -> str:
+def _id(value: object) -> str:
     if not isinstance(value, str) or not ID.fullmatch(value):
         raise GmailError(f"not a Gmail id: {value!r}")
     return value
@@ -355,7 +385,9 @@ def _decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def _attachment_part(session: Session, message_id: str, part_id: str) -> tuple[dict, str, bytes]:
+def _attachment_part(
+    session: Session, message_id: object, part_id: object
+) -> tuple[dict, str, bytes]:
     """An attachment's part as Gmail lists it, its content as Gmail encodes it, and its bytes.
 
     One over MAX_ATTACHMENT_BYTES is refused, before fetching it when Gmail gives its size.

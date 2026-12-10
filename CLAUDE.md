@@ -27,6 +27,7 @@ each whole document into every turn).
 - Build: `uv sync --locked`
 - Test: `uv run pytest`
 - Lint / format: `uv run ruff check . && uv run ruff format --check .`
+- Type check: `uv run ty check src`
 - Run: `uv run gmail-mcp serve --alias <alias> --email <address>` (needs a linked mailbox;
   see `docs/setup.md`)
 - Run over HTTP: `GMAIL_MCP_TOKEN_SHA256=<sha256> uv run gmail-mcp serve-http --alias <alias>

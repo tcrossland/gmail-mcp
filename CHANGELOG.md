@@ -2,6 +2,10 @@
 
 All notable, user-facing changes. Format: Keep a Changelog; versions follow SemVer.
 
+Each release's entry ends with a Tools section naming the tools it adds, or "none". After an
+upgrade, claude.ai gives a new tool the **Needs approval** permission, so set each one
+yourself.
+
 No version has been released yet: everything so far is under Unreleased.
 
 ## [Unreleased]
@@ -19,3 +23,21 @@ No version has been released yet: everything so far is under Unreleased.
   that send mail" in the README.
 - `download_attachment` reads an attachment of up to 12 MB.
 - Drafts and sent mail show your name beside the mailbox's address.
+- `gmail-mcp --version` prints the version, and `list_accounts` gives it as `server_version`.
+- Each call to a tool that drafts, changes or sends mail leaves a log line with the mailbox,
+  the tool and the ids involved, and no mail content. See "What the server logs" in
+  `docs/remote.md`.
+- When Google refuses a mailbox's token, the error says how to sign in again.
+
+### Tools
+
+All new in this release.
+
+- Every mailbox: `list_accounts`, `search_threads`, `get_thread`, `get_message`,
+  `list_labels`, `create_draft`, `list_drafts`, `get_draft`, `download_attachment`.
+- With `--manage`: `label_thread`, `unlabel_thread`, `label_message`, `unlabel_message`,
+  `update_message_labels`, `trash_thread`, `untrash_thread`, `trash_message`,
+  `untrash_message`, `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`,
+  `unmark_message_spam`, `create_label`, `update_label`, `delete_label`, `update_draft`,
+  `delete_draft`.
+- With `--send`: `send_message`, `reply`, `forward`.
