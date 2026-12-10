@@ -51,8 +51,11 @@ class AccessToken:
 
 def parse_client_json(text: str) -> Client:
     """Read the JSON file Google offers when a Desktop app client is created."""
-    data = json.loads(text)
-    section = data.get("installed")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise AuthError("client file isn't JSON") from None
+    section = data.get("installed") if isinstance(data, dict) else None
     if not isinstance(section, dict):
         raise AuthError('client file has no "installed" section: create a Desktop app client')
     try:

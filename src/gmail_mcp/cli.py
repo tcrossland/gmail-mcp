@@ -90,7 +90,11 @@ def _wait_for_redirect(
 
 
 def cmd_import_client(args) -> None:
-    client = oauth.parse_client_json(pathlib.Path(args.file).read_text())
+    try:
+        text = pathlib.Path(args.file).read_text()
+    except (OSError, UnicodeError) as error:
+        raise SystemExit(f"error: can't read {args.file}: {error}") from None
+    client = oauth.parse_client_json(text)
     store.save_client(args.alias, oauth.client_to_json(client))
     print(f"Stored the OAuth client for '{args.alias}' in the Keychain. Delete {args.file} now.")
 
@@ -417,4 +421,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
-    args.fn(args)
+    try:
+        args.fn(args)
+    except (oauth.AuthError, gmail.GmailError) as error:
+        raise SystemExit(f"error: {error}") from None
+    except httpx2.HTTPError as error:
+        raise SystemExit(f"error: couldn't reach Google: {type(error).__name__}") from None
