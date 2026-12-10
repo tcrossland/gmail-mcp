@@ -11,12 +11,12 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- [ ] Multi-account Gmail access for Claude — plan: docs/plans/multi-account-gmail.md — feat — value: H, effort: M — why now: the built-in connector reaches only one mailbox
+- (none — no active plan)
 
 ## Next
 
 ### Unscheduled
-- [ ] Search each mailbox on or after 2026-12-17, from the mail folder — chore — value: M, effort: L — why now: confirms Personal-mode tokens outlive Google's 7-day expiry for Testing apps; deferred from Stage 1
+- [ ] Search each mailbox on or after 2026-12-17, from the mail folder — chore — value: M, effort: L — why now: confirms Personal-mode tokens outlive Google's 7-day expiry for Testing apps; deferred from the multi-account plan, now archived
 - [ ] Write tools to match the built-in connector, opt-in per mailbox in tiers (labels; Trash and Spam; send, reply and forward; draft update and delete) — feat — value: H, effort: H — why now: the built-in connector offers them for one mailbox only. Changes the invariants on tools and scopes in `CLAUDE.md`, so it starts with an ADR; labels, Trash and Spam need `gmail.modify`, and every mailbox signs in again
 
 ## Later / maybe

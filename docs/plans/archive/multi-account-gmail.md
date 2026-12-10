@@ -1,7 +1,6 @@
 # Plan: multi-account Gmail access for Claude   (drafted 2026-12-09)
 
-**Status:** Stage 1 done (2026-12-09); Stage 2 in progress: code and docs done, deployment waits
-on the owner
+**Status:** done (2026-12-10)
 
 ## Goal
 
@@ -272,7 +271,7 @@ Both candidates were read at a fixed commit; nothing from either was installed o
 
 Stop for the owner's review.
 
-## Stage 2 — remote access   [in progress]
+## Stage 2 — remote access   [done]
 
 Make the same mailboxes reachable from claude.ai cloud chats, the mobile app and cloud
 scheduled tasks, which cannot see a local stdio server.
@@ -302,10 +301,14 @@ scheduled tasks, which cannot see a local stdio server.
 - [x] 2d. Docs: a Remote access section in the README, a CHANGELOG line, the `serve-http`
       command in `CLAUDE.md`, ADR 0002 scoped to local use.
       2026-12-10: done; the sign-in invariant in `CLAUDE.md` now names `gcloud` steps too.
-- [ ] 2e. The owner deploys each mailbox with `gmail-mcp remote deploy` as `docs/remote.md`
+- [x] 2e. The owner deploys each mailbox with `gmail-mcp remote deploy` as `docs/remote.md`
       says, then the acceptance check below from a claude.ai cloud chat, and one read from a
       cloud scheduled task. 2026-12-10: both mailboxes deployed once with the shell script;
       both need a redeploy for `/health` and the second URL, and the second a `rotate`.
+      2026-12-10, later: the owner reports this step complete. Checked from a desktop
+      session through the two claude.ai connectors: each one's `list_accounts` named its own
+      alias, and each listed only the eight read and draft tools. The search, the draft and
+      the scheduled-task read are the owner's report.
 - Acceptance: the Stage 1 criteria hold from a claude.ai cloud chat.
 
 ---
@@ -425,6 +428,9 @@ scheduled tasks, which cannot see a local stdio server.
   CI builds the image. On `a8c86f2`: `uv sync --locked` ok; `uv run pytest` 155 passed;
   `uv run ruff check .` ok; `uv run ruff format --check .` ok. The image job is unrun until
   pushed: no Docker daemon was running locally.
+- 2026-12-10 — Plan closed with one acceptance criterion unmet: a search in each mailbox 8
+  days after linking can't run before 2026-12-17. It stays in the backlog as its own item, as
+  it did when Stage 1 closed.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell

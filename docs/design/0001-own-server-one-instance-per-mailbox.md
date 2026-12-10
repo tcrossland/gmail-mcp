@@ -23,7 +23,7 @@ Three facts shape the choice:
   created it, with no verification, no user cap and no 7-day expiry.
 
 Two existing servers were reviewed at fixed commits; the findings are in the plan
-(`docs/plans/multi-account-gmail.md`, "Stage 0 findings").
+(`docs/plans/archive/multi-account-gmail.md`, "Stage 0 findings").
 
 ## Decision
 
