@@ -151,7 +151,8 @@ Written before the code they cover, and seen failing.
   - The other mailbox, on the same code, had nine tools and none that sends.
   - `download_attachment` returned the picture and claude.ai saved it as a file, but the
     chat said it couldn't view it. A text file and a PDF weren't tried.
-  - **Always ask** stopped each send for approval. The prompt lists the call's arguments,
+  - Each send stopped for approval (under **Needs approval**, as it turned out: see the
+    correction below). The prompt lists the call's arguments,
     `Reply all: true` included, and offers an **Always allow** button beside **Allow once**.
   - Mail the server sends shows the bare address as its sender, with no display name.
   Still to do: a text file and a PDF download, a forward of Apple Mail's layout, Research
@@ -166,8 +167,15 @@ Written before the code they cover, and seen failing.
   turn stopped at the approval prompt, also after a web search in the same turn. A full
   research run (270 sources, 5 minutes) listed both of these connectors as "left out, not
   set to Always allow", ended without trying the send, and no mail arrived. So a research
-  run can't reach a connector whose tools are on **Always ask**. A scheduled task is still
+  run can't reach a connector whose tools aren't on **Always allow**. A scheduled task is still
   untried.
+- 2026-12-10, Stage 7 — a scheduled task in Auto mode sent mail unasked through
+  `send_message`, and the other mailbox received it. The connector's Permissions page then
+  showed why: the four new tools were on **Needs approval**, the setting claude.ai gives a
+  new tool, not **Always ask**, while the older tools were on **Always ask**. So every
+  approval seen above was **Needs approval** in a Manual chat, and **Always ask** on a
+  sending tool is untested everywhere. The run shows what the guide already warns of: a
+  tool on **Needs approval** is called unasked in a scheduled task.
 
 ## Decisions
 
