@@ -3,7 +3,7 @@ import email
 import email.policy
 
 import pytest
-from conftest import API_PATH
+from conftest import API_PATH, b64
 
 from gmail_mcp import gmail
 
@@ -200,3 +200,41 @@ def test_session_repr_hides_tokens(make_session):
 
     assert "rt-1" not in repr(session)
     assert "at-1" not in repr(session)
+
+
+def plain(message_id: str, text: str) -> dict:
+    return {"id": message_id, "payload": {"mimeType": "text/plain", "body": {"data": b64(text)}}}
+
+
+def test_a_long_thread_keeps_its_newest_bodies_and_marks_the_rest_truncated():
+    messages = [plain("old", "a" * 30), plain("mid", "b" * 30), plain("new", "c" * 30)]
+
+    shaped = gmail.thread_messages(messages, budget=40)
+
+    assert [m["message_id"] for m in shaped] == ["old", "mid", "new"]
+    assert [m["body"]["text"] for m in shaped] == ["", "b" * 10, "c" * 30]
+    assert [m["body"]["truncated"] for m in shaped] == [True, True, False]
+
+
+def test_a_thread_within_the_budget_is_returned_whole(make_session):
+    thread = {"id": "t1", "messages": [plain("m1", "one"), plain("m2", "two")]}
+    session, _ = make_session({("GET", f"{API_PATH}/threads/t1"): thread})
+
+    bodies = [m["body"] for m in gmail.get_thread(session, "t1")["messages"]]
+
+    assert [b["text"] for b in bodies] == ["one", "two"]
+    assert not any(b["truncated"] for b in bodies)
+
+
+def test_search_results_keep_the_listing_order_when_fetched_together(make_session):
+    ids = [f"t{n}" for n in range(20)]
+    routes = {("GET", f"{API_PATH}/threads"): {"threads": [{"id": i} for i in ids]}}
+    for i in ids:
+        routes[("GET", f"{API_PATH}/threads/{i}")] = {"messages": [{"id": f"m-{i}"}]}
+    session, fake = make_session(routes)
+
+    results = gmail.search_threads(session, "x", 20)
+
+    assert [r["thread_id"] for r in results] == ids
+    assert [r["latest"]["message_id"] for r in results] == [f"m-{i}" for i in ids]
+    assert fake.paths().count("POST /token") == 1

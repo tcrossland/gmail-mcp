@@ -51,6 +51,8 @@ def _wait_for_redirect(
     done = threading.Event()
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        timeout = 10  # drop a connection that sends nothing
+
         def do_GET(self):  # noqa: N802 - the stdlib's name
             query = urllib.parse.urlsplit(self.path).query
             state = urllib.parse.parse_qs(query).get("state", [""])[0]
@@ -68,7 +70,9 @@ def _wait_for_redirect(
         def log_message(self, *args):
             pass
 
-    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as listener:
+    # One thread per connection: a browser can open a connection it never uses, and the
+    # redirect mustn't wait behind it.
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as listener:
         request = request_for(f"http://127.0.0.1:{listener.server_address[1]}/")
         expected["state"] = request.state
         thread = threading.Thread(target=listener.serve_forever, daemon=True)
@@ -86,7 +90,11 @@ def _wait_for_redirect(
 
 
 def cmd_import_client(args) -> None:
-    client = oauth.parse_client_json(pathlib.Path(args.file).read_text())
+    try:
+        text = pathlib.Path(args.file).read_text()
+    except (OSError, UnicodeError) as error:
+        raise SystemExit(f"error: can't read {args.file}: {error}") from None
+    client = oauth.parse_client_json(text)
     store.save_client(args.alias, oauth.client_to_json(client))
     print(f"Stored the OAuth client for '{args.alias}' in the Keychain. Delete {args.file} now.")
 
@@ -413,4 +421,9 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
-    args.fn(args)
+    try:
+        args.fn(args)
+    except (oauth.AuthError, gmail.GmailError) as error:
+        raise SystemExit(f"error: {error}") from None
+    except httpx2.HTTPError as error:
+        raise SystemExit(f"error: couldn't reach Google: {type(error).__name__}") from None

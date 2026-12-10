@@ -28,6 +28,12 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
         _clean_header(name, value)
         _, address = email.utils.parseaddr(value)
         if "@" not in address:
+            if "," in value:
+                raise DraftError(
+                    f"{name} has an entry with a comma: {value!r}. Give each address as its "
+                    "own list entry, and put a name that holds a comma in double quotes, as in "
+                    '"Smith, John" <john@example.com>'
+                )
             raise DraftError(f"{name} has an address without @: {value!r}")
         cleaned.append(value.strip())
     return ", ".join(cleaned)
@@ -98,7 +104,9 @@ def _walk(part: dict):
 
 
 class _TextExtractor(html.parser.HTMLParser):
-    _SKIP = {"script", "style", "head"}
+    # The elements whose text isn't body text. Not `head`: its end tag is optional, so
+    # skipping to it can swallow the whole message.
+    _SKIP = {"script", "style", "title"}
     _BREAK = {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "blockquote"}
 
     def __init__(self) -> None:

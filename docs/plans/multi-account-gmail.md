@@ -407,6 +407,24 @@ scheduled tasks, which cannot see a local stdio server.
   draft-approval wording, and `CLAUDE.md`'s architecture link. No code changed.
   `uv sync --locked` ok; `uv run pytest` 138 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
+- 2026-12-10 — CI added outside the plan's stages: `.github/workflows/ci.yml` runs the
+  Definition of Done commands on pull requests and pushes to `main`, with `actions/checkout`
+  v7.0.1 and `astral-sh/setup-uv` v10.4.2 (both MIT, from each repo's LICENSE) pinned by
+  commit, uv's archive by SHA-256 and the runner as `ubuntu-24.04`. On the tree of `0b87c08`:
+  `uv sync --locked` ok; `uv run pytest` 138 passed; `uv run ruff check .` ok;
+  `uv run ruff format --check .` ok.
+  The workflow itself is unrun until pushed.
+- 2026-12-10 — Two fixes from a read of the whole source, outside the plan's stages: an HTML
+  body is read when its `head` is never closed (it came back empty), and the sign-in listener
+  answers the redirect while another connection idles. On `200e2d3`: `uv sync --locked` ok;
+  `uv run pytest` 142 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+- 2026-12-10 — The same read's smaller findings, fixed: CLI commands end a failure with one
+  line; a comma in one address entry gets a message saying what to do; a thread's bodies share
+  100,000 characters, newest first; listings fetch their entries eight at a time; an unexpected
+  error is logged without its message; `rotate` treats a service with no URL as not deployed;
+  CI builds the image. On `a8c86f2`: `uv sync --locked` ok; `uv run pytest` 155 passed;
+  `uv run ruff check .` ok; `uv run ruff format --check .` ok. The image job is unrun until
+  pushed: no Docker daemon was running locally.
 
 ## Decisions
 - 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell

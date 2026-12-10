@@ -235,3 +235,59 @@ def test_secrets_stay_out_of_reprs():
         assert "csecret" not in text
         assert "verifier-abc" not in text
         assert "secret" not in text.replace("client_secret", "")
+
+
+def test_sign_in_listener_answers_the_redirect_while_another_connection_idles(monkeypatch):
+    """A browser may open a connection it never uses; the redirect must not wait behind it."""
+    import socket
+    import urllib.request
+
+    idle = []
+
+    def browser(url):
+        host, port = urllib.parse.urlsplit(url).netloc.split(":")
+        idle.append(socket.create_connection((host, int(port))))
+        with urllib.request.urlopen(f"{url}?state=st&code=c", timeout=5) as response:  # noqa: S310
+            assert b"Sign-in received" in response.read()
+
+    monkeypatch.setattr(cli.webbrowser, "open", browser)
+    monkeypatch.setattr(cli, "SIGN_IN_TIMEOUT", 5)
+    try:
+        request, query = cli._wait_for_redirect(
+            lambda redirect: oauth.AuthRequest(redirect, "st", "verifier", redirect)
+        )
+    finally:
+        for connection in idle:
+            connection.close()
+
+    assert urllib.parse.parse_qs(query) == {"state": ["st"], "code": ["c"]}
+    assert request.state == "st"
+
+
+def test_a_refused_token_ends_status_with_one_line_not_a_traceback(monkeypatch):
+    fake = FakeGoogle({("POST", "/token"): httpx2.Response(400, json={"error": "invalid_grant"})})
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    backend = MemoryBackend(
+        {
+            ("gmail-mcp", "work/client"): oauth.client_to_json(CLIENT),
+            ("gmail-mcp", "work/refresh-token"): "rt-revoked",
+        }
+    )
+    monkeypatch.setattr(cli.httpx2, "Client", lambda **_kwargs: http)
+    monkeypatch.setattr(cli.store.keyring, "get_password", backend.get_password)
+
+    with pytest.raises(SystemExit, match="error: token endpoint refused the request: invalid_g"):
+        cli.main(["status", "--alias", "work", "--email", "me@example.com"])
+
+
+@pytest.mark.parametrize("text", ["not json", "[1, 2]", '{"web": {}}'])
+def test_import_client_refuses_a_bad_file_with_one_line(tmp_path, text):
+    path = tmp_path / "client.json"
+    path.write_text(text)
+    with pytest.raises(SystemExit, match="error: client file"):
+        cli.main(["import-client", "--alias", "work", "--file", str(path)])
+
+
+def test_import_client_says_when_the_file_cant_be_read(tmp_path):
+    with pytest.raises(SystemExit, match="error: can't read"):
+        cli.main(["import-client", "--alias", "work", "--file", str(tmp_path / "missing.json")])

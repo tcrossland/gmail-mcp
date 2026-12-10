@@ -8,8 +8,8 @@ Claude Code, or in your own Google Cloud project for claude.ai, and talks to the
 directly.
 
 It is for one person who wants Claude to search, read and draft across several of their own
-mailboxes without handing their Google tokens to a hosted service. It runs on macOS,
-optionally with Google Cloud Run, and is not yet released.
+mailboxes without handing their Google tokens to anyone but Google. It runs on macOS,
+optionally with Google Cloud Run.
 
 ## What it can do
 
@@ -130,7 +130,9 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
-touch the Keychain. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+touch the Keychain. CI runs the same commands on every pull request and on each push to `main`,
+and builds the `Dockerfile`'s image.
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ### Updating the pinned dependencies
 
@@ -146,6 +148,10 @@ backend `uv_build`, and `uv.lock` pins the rest with hashes. To move one:
 ```bash
 cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check .
 ```
+
+uv itself is pinned in the `Dockerfile` and in `.github/workflows/ci.yml`: move both with
+`uv_build`, and replace the workflow's checksum with the new release's. The workflow also pins
+each action's commit.
 
 `uv tree --outdated` lists the packages with newer releases. After the update, restart Claude
 Code sessions in the mail folder so each server runs the new code.

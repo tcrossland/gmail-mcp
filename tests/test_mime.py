@@ -101,6 +101,18 @@ def test_body_falls_back_to_html_without_scripts():
     assert mime.body_text(payload)["text"] == "Hello\nWorld"
 
 
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<html><head><title>Offer</title><body><p>Hello</p></body></html>",
+        "<head><title>Offer</title><meta charset=utf-8><p>Hello</p>",
+        "<html><head><style>p{}</style><title>Offer</title></head><body><p>Hello</p></body></html>",
+    ],
+)
+def test_html_body_is_read_whether_or_not_the_head_is_closed(markup):
+    assert mime.body_text(part("text/html", markup))["text"] == "Hello"
+
+
 def test_body_decodes_declared_charset():
     payload = part("text/plain", "café", charset="iso-8859-1")
     assert mime.body_text(payload)["text"] == "café"
@@ -124,3 +136,14 @@ def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
     payload["body"]["data"] = b64("x" * 70)  # a label too long for idna
 
     assert mime.body_text(payload)["text"] == "x" * 70
+
+
+@pytest.mark.parametrize("value", ["a@example.com, b@example.com", "Smith, John <j@example.com>"])
+def test_a_comma_in_one_address_entry_is_refused_with_what_to_do(value):
+    with pytest.raises(mime.DraftError, match="own list entry"):
+        mime.build_raw_message("me@example.com", [value], "s", "b")
+
+
+def test_a_quoted_name_with_a_comma_is_one_address():
+    raw = mime.build_raw_message("me@example.com", ['"Smith, John" <j@example.com>'], "s", "b")
+    assert b'To: "Smith, John" <j@example.com>' in base64.urlsafe_b64decode(raw)

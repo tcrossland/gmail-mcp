@@ -7,6 +7,7 @@ deletes, trashes, labels or modifies mail.
 import re
 import threading
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import httpx2
@@ -16,6 +17,11 @@ from . import mime, oauth
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 SUMMARY_HEADERS = ("From", "To", "Cc", "Subject", "Date")
 MAX_RESULTS_CAP = 50
+# A thread's bodies together. Past this, older messages come back cut short or empty, each
+# marked truncated; `get_message` still reads one of them up to its own limit.
+MAX_THREAD_CHARS = 100_000
+# Requests in flight at once when a listing's entries are fetched one by one.
+FETCH_WORKERS = 8
 # Gmail message, thread and draft ids: letters, digits, hyphen, underscore. Checked before an id
 # goes into a URL path, so an argument can't walk the path to another endpoint or user.
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
@@ -88,8 +94,31 @@ def message_summary(message: dict) -> dict:
     }
 
 
-def message_full(message: dict) -> dict:
-    return {**message_summary(message), "body": mime.body_text(message.get("payload", {}))}
+def message_full(message: dict, limit: int = mime.MAX_BODY_CHARS) -> dict:
+    body = mime.body_text(message.get("payload", {}), limit)
+    return {**message_summary(message), "body": body}
+
+
+def thread_messages(messages: list[dict], budget: int = MAX_THREAD_CHARS) -> list[dict]:
+    """Each message in full, in the order given, within one budget of body characters.
+
+    The budget is spent from the newest message back, since a reply needs the latest ones.
+    """
+    shaped = []
+    for message in reversed(messages):
+        full = message_full(message, max(0, min(mime.MAX_BODY_CHARS, budget)))
+        budget -= len(full["body"]["text"])
+        shaped.append(full)
+    return shaped[::-1]
+
+
+def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
+    """The metadata of each path, in order, a few requests at a time."""
+    params = {"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)}
+    if not paths:
+        return []
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        return list(pool.map(lambda path: session.request("GET", path, params=params), paths))
 
 
 def get_profile(session: Session) -> dict:
@@ -100,16 +129,13 @@ def search_threads(session: Session, query: str, max_results: int) -> list[dict]
     listing = session.request(
         "GET", "/threads", params={"q": query, "maxResults": _cap(max_results)}
     )
+    ids = [_id(item["id"]) for item in listing.get("threads", [])]
     results = []
-    for item in listing.get("threads", []):
-        thread = session.request(
-            "GET",
-            f"/threads/{_id(item['id'])}",
-            params={"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)},
-        )
+    threads = _fetch_each(session, [f"/threads/{i}" for i in ids])
+    for thread_id, thread in zip(ids, threads, strict=True):
         messages = thread.get("messages", [])
         latest = message_summary(messages[-1]) if messages else {}
-        results.append({"thread_id": item["id"], "message_count": len(messages), "latest": latest})
+        results.append({"thread_id": thread_id, "message_count": len(messages), "latest": latest})
     return results
 
 
@@ -117,7 +143,7 @@ def get_thread(session: Session, thread_id: str) -> dict:
     thread = session.request("GET", f"/threads/{_id(thread_id)}", params={"format": "full"})
     return {
         "thread_id": thread.get("id"),
-        "messages": [message_full(m) for m in thread.get("messages", [])],
+        "messages": thread_messages(thread.get("messages", [])),
     }
 
 
@@ -176,15 +202,12 @@ def create_draft(
 
 def list_drafts(session: Session, max_results: int) -> list[dict]:
     listing = session.request("GET", "/drafts", params={"maxResults": _cap(max_results)})
-    results = []
-    for item in listing.get("drafts", []):
-        draft = session.request(
-            "GET",
-            f"/drafts/{_id(item['id'])}",
-            params={"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)},
-        )
-        results.append({"draft_id": item["id"], **message_summary(draft.get("message", {}))})
-    return results
+    ids = [_id(item["id"]) for item in listing.get("drafts", [])]
+    drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids])
+    return [
+        {"draft_id": draft_id, **message_summary(draft.get("message", {}))}
+        for draft_id, draft in zip(ids, drafts, strict=True)
+    ]
 
 
 def get_draft(session: Session, draft_id: str) -> dict:

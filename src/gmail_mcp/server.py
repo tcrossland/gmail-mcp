@@ -1,5 +1,7 @@
 """The MCP server for one mailbox. Every result names the mailbox it came from."""
 
+import logging
+import traceback
 from importlib.metadata import version
 
 import httpx2
@@ -8,6 +10,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import gmail, mime, oauth
+
+log = logging.getLogger(__name__)
 
 READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
 DRAFT = ToolAnnotations(
@@ -51,6 +55,10 @@ def build_server(session: gmail.Session) -> MCPServer:
         except httpx2.HTTPError as error:
             raise ToolError(f"[{alias}] network error: {type(error).__name__}") from None
         except Exception as error:  # any other failure must still name the mailbox
+            # Where it failed, for the owner's logs. Not the error's message: it can quote mail.
+            where = "".join(traceback.format_tb(error.__traceback__))
+            kind = type(error).__name__
+            log.error("[%s] unexpected %s in %s\n%s", alias, kind, fn.__name__, where)
             raise ToolError(f"[{alias}] unexpected error: {type(error).__name__}") from None
 
     server = MCPServer(
@@ -76,7 +84,9 @@ def build_server(session: gmail.Session) -> MCPServer:
 
     @server.tool(annotations=READ)
     def get_thread(thread_id: str) -> dict:
-        """Every message in a thread, with plain-text bodies and attachment names."""
+        """Every message in a thread, with plain-text bodies and attachment names. In a very
+        long thread the older bodies are cut short and marked truncated; get_message reads
+        one of them."""
         return labelled(call(gmail.get_thread, thread_id))
 
     @server.tool(annotations=READ)
