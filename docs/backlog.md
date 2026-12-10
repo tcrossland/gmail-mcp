@@ -6,9 +6,12 @@ one-line "why now". Optional ID (BL-NN) only if you want plans or commits to
 reference items. Next may group its items under a heading for the release they are
 meant for ("### <version>"), earliest first, with the rest under "### Unscheduled";
 the release ritual lists any item still under a version's heading when that version
-is cut. Later is never grouped by release. When an item ships, move its user-facing
-outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
-active plan's file, and reads "(none — no active plan)" when no plan is live.
+is cut. Later is never grouped by release. When an item ships, delete the line here.
+Until a first version is released, CHANGELOG.md (Unreleased) lists only what that
+release adds, a line for each capability, so an item that refines one already listed
+gets no line of its own. After the first release, move each shipped item's
+user-facing outcome to Unreleased. Now names the active plan's file, and reads
+"(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
 - (none — no active plan)
