@@ -7,9 +7,9 @@ claude.ai as a custom connector. Repeat it once per mailbox. The reasoning, the 
 and the costs (well under $1 a month for two mailboxes) are in
 [ADR 0003](design/0003-remote-access-on-cloud-run.md).
 
-The server has the same eight tools as the local one and no tool that sends mail. Its URL is
-public; a bearer token, which only you and claude.ai hold, is the guard. The server stores
-only the token's SHA-256.
+The server has the same eight tools as the local one for Claude Code and no tool that sends
+mail. Its URL is public; a bearer token, which only you and claude.ai hold, is the guard. The
+server stores only the token's SHA-256.
 
 `gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it in your own
 terminal, signed in as the mailbox's address; it won't run without a terminal. It prints each
@@ -18,9 +18,10 @@ claude.ai has no API for it.
 
 ## Before you start
 
-- The mailbox is set up locally: [setup.md](setup.md) steps 1 to 3 done, and
-  `gmail-mcp status` reports it. The remote server uses the same OAuth client and refresh
-  token, copied from the Keychain into Google Secret Manager.
+- The mailbox is linked on your Mac: [setup.md](setup.md) steps 1 to 3 done, and
+  `gmail-mcp status` reports it. Steps 4 and 5 there, for Claude Code, aren't needed. The
+  remote server uses the same OAuth client and refresh token, copied from the Keychain into
+  Google Secret Manager.
 - The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) is installed and signed in
   as the mailbox's address, the account that created its Personal-mode project.
   `gmail-mcp remote` runs `gcloud` as that address whichever account is active, so other accounts can stay
@@ -144,4 +145,5 @@ anything it couldn't delete; run it again to retry, since it skips what's alread
 leaves the project, which also holds the mailbox's OAuth client, Cloud Build's build
 permission, which other services in the project may use, and the built images in Artifact
 Registry; delete the images from the console's Artifact Registry page if you won't deploy
-again. Without `--yes` it asks you to type the alias first. Local access is unaffected.
+again. Without `--yes` it asks you to type the alias first. The Keychain entries and any local
+registration for Claude Code are unaffected.
