@@ -66,6 +66,9 @@ opted in still has no tool that sends. Decision: ADR 0006
       other address. Send a draft that already exists.
 - [ ] Download an attachment in claude.ai, of a text type, an image and a PDF.
 - [ ] The other mailbox has no tool that sends.
+- [ ] A forward stays in its thread though its subject changes and it has no References.
+- [ ] Forward a message from Apple Mail with an attachment, and reply to one with a
+      Reply-To.
 - [ ] **Always ask** on the sending tools in Research mode and in a scheduled task.
 - [ ] Opt out: a relink without `--send` removes the tools.
 - Acceptance: every item holds.
@@ -112,6 +115,17 @@ Written before the code they cover, and seen failing.
   holds this note: `uv sync --locked` ok; `uv run pytest` 371 passed; `uv run ruff check .`
   all checks passed; `uv run ruff format --check .` 46 files already formatted; a link and
   anchor check of the changed docs, 32 links, 0 problems.
+- 2026-12-10, Stage 6 — the review of 2212363 found no Critical and six Warnings, all
+  fixed: `forward` dropped files from messages laid out as Apple Mail lays them out, and all
+  but the first of a nested group, so it now walks every part and refuses when Gmail lists a
+  file it didn't find; `reply` followed a Reply-To the owner never saw, so a reply that
+  wouldn't go to the From address is refused until `to` is given, and reads show `reply_to`;
+  sending a draft now checks its From and reports its recipients; three stale statements in
+  the docs; tests for the HTML escaping, attachment names and forward headers; and a
+  forwarded text file keeps its charset. Suggestions taken: an unknown charset no longer
+  fails a forward, a forward's note reaches the plain part, and Cc never repeats To.
+- 2026-12-10, Stage 6 — not changed: reply to all still copies the owner at a `+tag` or
+  send-as address, since the server knows one address per mailbox.
 
 ## Decisions
 

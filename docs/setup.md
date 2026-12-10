@@ -63,7 +63,8 @@ cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address
 
 Your browser opens Google's consent screen. Sign in as `<address>` and tick both boxes: read
 your email, and manage drafts and send email. The second is the only Gmail permission that
-allows drafts, and it also covers sending; this server has no code that sends. The command
+allows drafts, and it also covers sending; the server gives a mailbox no tool that sends
+unless you sign it in with `--send`. The command
 refuses a grant with a box unticked, and revokes and discards a token for any account other
 than `<address>`.
 
@@ -257,8 +258,10 @@ then add the three tools under `ask`, never `allow`:
 "mcp__gmail-<alias>__forward"
 ```
 
-Read the recipients and the text before approving each one: sent mail can't be recalled. To
-opt out, run the command without `--send` and remove those rules.
+Read the recipients and the text before approving each one: sent mail can't be recalled.
+These three tools send data out of the mail folder, which its settings otherwise prevent, so
+your approval of each call is what stands between a message's instructions and your mail
+leaving. To opt out, run the command without `--send` and remove those rules.
 
 ## Removing a mailbox
 

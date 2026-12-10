@@ -33,8 +33,8 @@ A mailbox can opt in to sending. One that hasn't gets no tool that sends.
   only the flags given on it.
 - **The server follows the grant.** At start-up it reads the scopes Google reports and
   registers the sending tools only when `gmail.send` is among them and the whole set is one
-  of the four a sign-in can produce. Any other set, or a failed refresh, registers the eight
-  read and draft tools only.
+  of the four a sign-in can produce. Any other set, or a failed refresh, registers the read
+  and draft tools only.
 - **The sending tools** match the built-in connector's: `send_message` (a new message, or a
   draft that already exists), `reply` (optionally to everyone) and `forward` (with the
   original's attachments). Each can carry an HTML body beside the plain text. The From

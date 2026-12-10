@@ -7,7 +7,8 @@ claude.ai as a custom connector. Repeat it once per mailbox. The reasoning, the 
 and the costs (well under $1 a month for two mailboxes) are in
 [ADR 0003](design/0003-remote-access-on-cloud-run.md).
 
-The server has the same tools as the local one for Claude Code and no tool that sends mail.
+The server has the same tools as the local one for Claude Code, and no tool that sends mail
+unless the mailbox opts in.
 Its URL is public; a bearer token, which only you and claude.ai hold, is the guard. The server
 stores only the token's SHA-256.
 
@@ -52,7 +53,8 @@ cd /path/to/gmail-mcp && uv sync --locked && uv run gmail-mcp remote link --alia
 It links the billing account if none is linked, enables Secret Manager and stores the OAuth
 client there, all before the browser opens. Then Google's consent screen opens: sign in as
 `<address>` and tick both boxes, read your email, and manage drafts and send email. The
-second is the only Gmail permission that allows drafts; this server has no code that sends.
+second is the only Gmail permission that allows drafts. The server gives a mailbox no tool
+that sends unless you sign it in with `--send`.
 The command refuses a grant with a box unticked or for another account, stores the refresh
 token and the address it verified as two more secrets, and revokes a token it can't store.
 
