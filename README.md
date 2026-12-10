@@ -116,9 +116,8 @@ On claude.ai:
 - **claude.ai's per-tool permissions are the controls.** Set the read tools to **Always
   allow**, `create_draft` and any tool that changes or sends mail to **Always ask**, and block
   the send tools of any other mail connector. **Needs approval** is weaker: a chat in auto
-  mode can call such a tool without asking. Research mode and cloud scheduled tasks may call tools
-  unasked too. In a mailbox that can't send, a draft made there still can't send itself, but
-  you won't see it first.
+  mode can call such a tool without asking. A cloud scheduled task does the same, and a tool added by a
+  later deploy arrives on **Needs approval**, so set it yourself.
   [The connector's settings](docs/remote.md#2-add-the-connector-in-claudeai) have the detail.
 
 In Claude Code:

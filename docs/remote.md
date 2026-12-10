@@ -125,10 +125,14 @@ approval**, **Always ask** and **Blocked**. **Needs approval** asks before each 
 a chat in auto mode, where a tool is called unasked unless an automated check flags it as
 risky. **Always ask** asks in auto mode too, so use it for any tool that writes.
 
-Research mode and cloud scheduled tasks, which run unattended, have also called tools set to
-**Needs approval** without asking. Whether **Always ask** stops them hasn't been tried here,
-so don't rely on it there. In a mailbox that can't send, a draft created that way still
-can't send itself, but you won't see it before it's made.
+A tool the server gains in a later deploy arrives on **Needs approval** (seen 2026-12-10),
+whatever the others are set to, so check this page after each deploy that adds tools. Reload
+it first: it can show the list from before the deploy.
+
+Cloud scheduled tasks run in auto mode with nobody there. One sent mail unasked through a
+tool on **Needs approval**; with the tool on **Always ask**, the same task stopped and
+waited for approval (both seen 2026-12-10). A Research run leaves out a connector unless its
+tools are on **Always allow**.
 
 ## Updating the server
 
@@ -215,9 +219,9 @@ screen. A service deployed before these tools existed needs the new code first, 
 Then, in claude.ai, set the three tools to **Always ask** on the connector's page. Each
 call then stops at a prompt listing its arguments. Answer with **Allow once**: the prompt
 also offers **Always allow** (seen 2026-12-10), which would let every later send through
-unasked. A Research run leaves out a connector unless its tools are set to **Always allow**, so it
-can't send from one set this way (seen 2026-12-10). Cloud scheduled tasks haven't been
-tried here, so don't use a mailbox that can send from one.
+unasked. The three tools arrive on **Needs approval**, which a scheduled task doesn't stop for, so
+set them before anything else uses the mailbox. In a scheduled task the prompt's second
+button is **Allow for all scheduled runs**: don't use it for a tool that sends.
 
 To opt out, sign in again without `--send`. As with `--manage`, a mailbox linked with
 `gmail-mcp login` takes the flag on `login --relink`, and shares its choice with its

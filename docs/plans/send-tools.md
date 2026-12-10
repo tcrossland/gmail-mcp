@@ -70,7 +70,7 @@ opted in still has no tool that sends. Decision: ADR 0006
 - [x] Reply to a message with a Reply-To: refused until `to` is given.
 - [ ] Forward a message from Apple Mail with an attachment.
 - [x] Forward a message whose attachment has a non-ASCII name: it isn't wrongly refused.
-- [ ] **Always ask** on the sending tools in Research mode and in a scheduled task.
+- [x] **Always ask** on the sending tools in Research mode and in a scheduled task.
 - [ ] Opt out: a relink without `--send` removes the tools.
 - Acceptance: every item holds.
 
@@ -176,6 +176,11 @@ Written before the code they cover, and seen failing.
   approval seen above was **Needs approval** in a Manual chat, and **Always ask** on a
   sending tool is untested everywhere. The run shows what the guide already warns of: a
   tool on **Needs approval** is called unasked in a scheduled task.
+- 2026-12-10, Stage 7 — with all 29 tools on **Always ask**, the same scheduled task in
+  Auto mode stopped at "Needs your input" before `send_message`, showing To, Subject and
+  Body, and no mail arrived. The prompt offers **Allow for all scheduled runs**, which would
+  let that task send unasked from then on. The connector's Permissions page had shown a
+  stale list without the four new tools until it was reloaded.
 
 ## Decisions
 

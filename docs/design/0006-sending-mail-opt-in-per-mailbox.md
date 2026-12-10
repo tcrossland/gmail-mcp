@@ -54,8 +54,9 @@ This amends ADR 0001 and ADR 0005, which said no tool sends mail in any mailbox.
   in one call, attachments included.
 - The server has no check of its own on who mail goes to. claude.ai's approval of each call
   is the only guard, so the docs tell an opted-in mailbox to set the sending tools to
-  **Always ask**. Whether that setting holds in Research mode and scheduled tasks is
-  untested.
+  **Always ask**. On 2026-12-10 that setting stopped a scheduled task in auto mode, and the
+  same task sent unasked while the tools were on **Needs approval**, the setting a new tool
+  arrives with.
 - The deployed server's bearer token now guards the power to send as the owner, for a
   mailbox that opts in. Before, the worst a holder could do was read mail and leave a draft.
 - A mailbox linked for Claude Code and also deployed shares one token, so it can send from
