@@ -2,8 +2,9 @@
 
 **Status:** accepted   **Date:** 2026-12-09
 **Amended by:** [ADR 0004](0004-secrets-straight-to-secret-manager.md), on where secrets are
-stored, and [ADR 0005](0005-mail-changing-tools-opt-in-per-mailbox.md), on tools and scopes
-for a mailbox that opts in.
+stored, and [ADR 0005](0005-mail-changing-tools-opt-in-per-mailbox.md) and
+[ADR 0006](0006-sending-mail-opt-in-per-mailbox.md), on tools and scopes for a mailbox that
+opts in.
 
 ## Context
 

@@ -1,0 +1,79 @@
+# ADR 0006 — Sending mail, opt-in per mailbox
+
+**Status:** accepted   **Date:** 2026-12-10
+
+## Context
+
+Since ADR 0001 no tool has sent mail: Claude drafts and the owner sends from Gmail. ADR 0005
+kept that rule when it added tools that change mail.
+
+Claude's built-in Gmail connector sends, replies and forwards, and downloads attachments, for
+the one mailbox it reaches. The owner wants the same in the other mailboxes.
+
+Google's API reference fixes what a grant needs (checked 2026-12-10):
+
+- `messages.send` accepts `gmail.compose`, which every mailbox's grant already holds, as well
+  as `gmail.send` and `gmail.modify`. `drafts.send` accepts `gmail.compose` and
+  `gmail.modify`, but not `gmail.send`.
+- Downloading an attachment is allowed by `gmail.readonly`.
+
+So no mailbox needs a new permission to send. What keeps a mailbox from sending is that the
+server offers no tool for it.
+
+Mail is text written by other people. ADR 0003 records that claude.ai skips tool approval in
+some modes, and ADR 0005 that its **Always ask** setting asks even in auto mode.
+
+## Decision
+
+A mailbox can opt in to sending. One that hasn't gets no tool that sends.
+
+- **The opt-in is the sign-in**, as in ADR 0005. `gmail-mcp login --send` and `gmail-mcp
+  remote link --send` also request `gmail.send`. The scope adds no power to the grant: it is
+  the mark the server reads. `--send` and `--manage` are independent, and a sign-in keeps
+  only the flags given on it.
+- **The server follows the grant.** At start-up it reads the scopes Google reports and
+  registers the sending tools only when `gmail.send` is among them and the whole set is one
+  of the four a sign-in can produce. Any other set, or a failed refresh, registers the eight
+  read and draft tools only.
+- **The sending tools** match the built-in connector's: `send_message` (a new message, or a
+  draft that already exists), `reply` (optionally to everyone) and `forward` (with the
+  original's attachments). Each can carry an HTML body beside the plain text. The From
+  address is always the mailbox's own.
+- **Attachment download** is read-only and offered in every mailbox.
+- **Not offered:** attaching a new file to outgoing mail, inline images, Gmail signatures
+  and send-as addresses.
+
+This amends ADR 0001 and ADR 0005, which said no tool sends mail in any mailbox.
+
+## Consequences
+
+- Sent mail can't be recalled. Every tool added before this one could be undone, or lost
+  only a draft or a label.
+- In a mailbox that opts in, text in a message can steer a chat into sending mail in the
+  owner's name, or into mailing the mailbox's contents to an outsider. `forward` does that
+  in one call, attachments included.
+- The server has no check of its own on who mail goes to. claude.ai's approval of each call
+  is the only guard, so the docs tell an opted-in mailbox to set the sending tools to
+  **Always ask**. Whether that setting holds in Research mode and scheduled tasks is
+  untested.
+- The deployed server's bearer token now guards the power to send as the owner, for a
+  mailbox that opts in. Before, the worst a holder could do was read mail and leave a draft.
+- A mailbox linked for Claude Code and also deployed shares one token, so it can send from
+  both or neither.
+- The project's first promise changes from "never sends" to "sends only from a mailbox that
+  opts in". A mailbox that hasn't opted in is unchanged, bar the attachment tool.
+- Attachment download puts attachment contents, which other people wrote, in front of the
+  model in every mailbox.
+- Opting in or out means signing in again, at a terminal.
+
+## Alternatives considered
+
+- Sending under `--manage` — rejected because a mailbox may want labels and Trash without
+  the one action that can't be undone.
+- Sending in every mailbox, as the built-in connector does — rejected because it removes
+  the default the project was built on.
+- A flag on `serve` or a stored setting — rejected for the reasons in ADR 0005.
+- A list of allowed recipients kept by the server — not built. It would stop mail going to
+  strangers, at the cost of a setting to maintain, and could be added later.
+- Sending drafts only, so each message exists in Gmail before it goes — rejected because a
+  chat can create and send a draft in two calls, so it adds a step without adding a check.

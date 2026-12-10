@@ -11,7 +11,7 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- [ ] Send, reply, forward and attachment download — `docs/plans/send-tools.md`
 
 ## Next
 
@@ -19,7 +19,7 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 - (none)
 
 ## Later / maybe
-- Send, reply and forward tools, opt-in per mailbox — feat — value: H, effort: H — a send tool would be reachable mostly from claude.ai, where auto mode, Research mode and scheduled tasks skip approval, so a message could steer a chat into mailing its contents out; forward also needs attachments, which the draft builder doesn't handle. Needs its own ADR after the label and Trash tools
+- (none)
 
 ## Parked (with reason)
 - (none)
