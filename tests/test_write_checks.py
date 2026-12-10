@@ -77,6 +77,20 @@ def test_the_quoted_text_counts_towards_the_limit(make_session, monkeypatch):
     assert sends(fake) == []
 
 
+def test_the_quoted_html_counts_towards_the_limit(make_session, monkeypatch):
+    monkeypatch.setattr(gmail, "MAX_FORWARD_BYTES", 3000)
+    session, fake = forwarding(make_session, formatted("<p>" + "word " * 300 + "</p>", plain="w"))
+
+    with pytest.raises(ToolError, match="together"):
+        call(
+            server.build_server(session, send=True),
+            "reply",
+            {"message_id": "m1", "body": "Yes", "attachments": [given(b"f" * 1400)]},
+        )
+
+    assert sends(fake) == []
+
+
 # A bad address, subject or reply id is refused before anything is fetched for the message.
 
 
@@ -191,6 +205,21 @@ def test_a_name_given_as_an_encoded_word_is_refused(make_session, name):
         )
 
     assert sends(fake) == []
+
+
+def test_a_name_too_long_to_check_quickly_is_refused(make_session):
+    session, fake = make_session(ROUTES)
+    mcp_server = server.build_server(session, send=True)
+    message = {"to": "a@example.org", "body": "x"}
+
+    for name in ("=??q? " * 20_000, "a" * 256):  # the first would take seconds to search
+        with pytest.raises(ToolError, match="255 characters.*filename"):
+            call(mcp_server, "send_message", message | {"attachments": [given(b"d", name)]})
+    assert sends(fake) == []
+
+    longest = "a" * 251 + ".pdf"
+    result = call(mcp_server, "send_message", message | {"attachments": [given(b"d", longest)]})
+    assert result["attachments"] == [longest]
 
 
 def test_a_mailbox_file_named_as_an_encoded_word_needs_another_name(make_session):

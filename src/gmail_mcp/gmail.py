@@ -53,6 +53,8 @@ SENT_TO_CHECK = 50
 MAX_FORWARD_BYTES = 10_000_000
 # The most files one call attaches to new mail. Together they keep to MAX_FORWARD_BYTES.
 MAX_NEW_ATTACHMENTS = 20
+# The longest name most file systems take; it also bounds the checks made on a name.
+MAX_FILE_NAME_CHARS = 255
 # The largest attachment `download_attachment` returns, and the most text of one. The file
 # goes back in the tool's answer, so it is held in memory and read by the model.
 MAX_ATTACHMENT_BYTES = 12_000_000
@@ -444,6 +446,11 @@ def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
     name = name.strip() if isinstance(name, str) else ""
     if not name:
         raise GmailError("an attachment with content needs a filename")
+    if len(name) > MAX_FILE_NAME_CHARS:
+        raise GmailError(
+            f"an attachment's name can't be over {MAX_FILE_NAME_CHARS} characters: give "
+            "another in filename"
+        )
     if not mime.usable_file_name(name):
         raise GmailError(
             "an attachment's name can't hold control characters or direction marks: give "
