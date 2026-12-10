@@ -250,6 +250,13 @@ def sender_name(session: Session) -> str:
     return ""
 
 
+def _written_by_gmail(message_id: str) -> bool:
+    """Whether a Message-ID is one Gmail wrote: it gives `<...@mail.gmail.com>` to mail
+    composed in its own apps or sent through its API, while a program that hands mail over
+    by SMTP keeps the id it made."""
+    return message_id.strip().casefold().endswith("@mail.gmail.com>")
+
+
 def sent_sender_name(session: Session) -> str:
     """The name beside this mailbox's address on its most recent sent mail that shows one.
 
@@ -257,9 +264,9 @@ def sent_sender_name(session: Session) -> str:
     mail sent from Gmail itself carries it. Only the most recent messages are looked at, newest
     first until one shows a name, and one that can't be read is passed over.
 
-    This trusts the SENT label: any message Gmail files there with this address alone in From
-    can supply the name, whichever program sent it. All it can supply is the name shown beside
-    the mailbox's own address.
+    The SENT label alone isn't trusted: Gmail files there whatever any program sends as this
+    address, such as a device's notifications under the device's name. So a message counts
+    only when its Message-ID is one Gmail wrote.
     """
     listing = session.request(
         "GET", "/messages", params={"labelIds": "SENT", "maxResults": SENT_TO_CHECK}
@@ -269,12 +276,14 @@ def sent_sender_name(session: Session) -> str:
             message = session.request(
                 "GET",
                 f"/messages/{_id(item.get('id'))}",
-                params={"format": "metadata", "metadataHeaders": "From"},
+                params={"format": "metadata", "metadataHeaders": ["From", "Message-ID"]},
             )
         except GmailError:  # deleted since the listing, say
             continue
-        sender = mime.headers_of(message.get("payload", {})).get("from", "")
-        if name := mime.own_name(sender, session.address):
+        headers = mime.headers_of(message.get("payload", {}))
+        if not _written_by_gmail(headers.get("message-id", "")):
+            continue
+        if name := mime.own_name(headers.get("from", ""), session.address):
             return name
     return ""
 

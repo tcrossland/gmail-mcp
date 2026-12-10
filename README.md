@@ -34,8 +34,10 @@ Each result that names a thread or a draft has a `view_url` that opens it in Gma
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
 failing that the name on the newest of the mailbox's 50 most recent sent messages that has
-one. A name changed in Gmail's settings shows after a restart; one taken from sent mail
-follows what was last sent under a name. A mailbox with neither shows the address alone.
+one. Only mail sent from Gmail itself or through its API counts, so a device that sends
+notifications as the mailbox doesn't lend it its name. A name changed in Gmail's settings
+shows after a restart; one taken from sent mail follows what was last sent under a name. A
+mailbox with neither shows the address alone.
 
 By default there is no tool that sends, deletes, archives or labels mail. The OAuth grant
 holds two scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope

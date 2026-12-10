@@ -485,7 +485,12 @@ def sent(*senders):
     }
     for i, sender in enumerate(senders):
         routes[("GET", f"/gmail/v1/users/me/messages/s{i}")] = {
-            "payload": {"headers": [{"name": "From", "value": sender}]}
+            "payload": {
+                "headers": [
+                    {"name": "From", "value": sender},
+                    {"name": "Message-ID", "value": "<CAabc@mail.gmail.com>"},
+                ]
+            }
         }
     return routes
 

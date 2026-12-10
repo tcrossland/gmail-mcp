@@ -329,14 +329,19 @@ def test_naming_a_session_keeps_its_token(make_session):
 
 
 def sent_mail(*senders):
-    """Routes for a Sent folder whose messages, newest first, carry these From headers."""
+    """Routes for a Sent folder whose messages, newest first, carry these From headers. Each
+    has a Message-ID as Gmail writes one; give a (From, Message-ID) pair to set another, or
+    None for the id to leave it out."""
     routes = {
         ("GET", f"{API_PATH}/messages"): {
             "messages": [{"id": f"s{i}"} for i in range(len(senders))]
         }
     }
-    for i, sender in enumerate(senders):
+    for i, entry in enumerate(senders):
+        sender, written = entry if isinstance(entry, tuple) else (entry, f"<CAx{i}@mail.gmail.com>")
         headers = [{"name": "From", "value": sender}] if sender is not None else []
+        if written is not None:
+            headers.append({"name": "Message-ID", "value": written})
         routes[("GET", f"{API_PATH}/messages/s{i}")] = {
             "id": f"s{i}",
             "payload": {"headers": headers},
@@ -359,9 +364,33 @@ def test_the_name_on_sent_mail_is_the_newest_one_beside_this_address(make_sessio
     listing, *reads = [r for r in fake.requests if r.method == "GET"]
     assert dict(listing.url.params) == {"labelIds": "SENT", "maxResults": "50"}
     assert [r.url.path.rsplit("/", 1)[1] for r in reads] == ["s0", "s1", "s2"], "stops when found"
-    assert all(
-        dict(r.url.params) == {"format": "metadata", "metadataHeaders": "From"} for r in reads
+    assert all(r.url.params.get_list("metadataHeaders") == ["From", "Message-ID"] for r in reads)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "<20261210.1234@diskstation.example.com>",
+        "<abc@mail.gmail.com.example.org>",
+        "<abc@notmail.gmail.com>",
+        "mail.gmail.com",
+        "",
+        None,
+    ],
+)
+def test_a_name_on_mail_another_program_sent_as_this_address_is_passed_over(make_session, written):
+    session, _ = make_session(
+        sent_mail(
+            ("Disk Station <me@example.com>", written),
+            ("Ada Example <me@example.com>", " <CAabc@MAIL.gmail.com> "),
+        )
     )
+    assert gmail.sent_sender_name(session) == "Ada Example"
+
+
+def test_there_is_no_name_when_only_other_programs_sent_as_this_address(make_session):
+    session, _ = make_session(sent_mail(("Disk Station <me@example.com>", "<1@nas.example>")))
+    assert gmail.sent_sender_name(session) == ""
 
 
 def test_a_name_on_sent_mail_is_read_out_of_its_encoding(make_session):
