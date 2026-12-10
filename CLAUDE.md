@@ -50,7 +50,6 @@ the whole document into every turn).
 - Code style: `ruff format` and the rules in `pyproject.toml`. Python 3.15.
 - Commit style: Conventional Commits, imperative mood, one concern per commit.
 - Changelog: Keep a Changelog with SemVer and ISO dates, `CHANGELOG.md` at the root.
-- <Anything non-obvious about how the project is laid out.>
 
 ## Active plan
 

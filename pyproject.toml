@@ -1,7 +1,7 @@
 [project]
 name = "gmail-mcp"
 version = "0.1.0"
-description = "Local MCP server giving Claude read and draft access to one Gmail mailbox per instance. It cannot send."
+description = "MCP server giving Claude read and draft access to one Gmail mailbox per instance, locally or on Cloud Run. It cannot send."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
