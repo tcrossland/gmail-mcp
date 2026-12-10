@@ -7,8 +7,8 @@ from email.message import EmailMessage
 import pytest
 from conftest import API_PATH
 from mcp.server.mcpserver.exceptions import ToolError
-from test_new_attachments import given
-from test_send import DRAFTS, call, forwarding, raw_of
+from test_new_attachments import MAILBOX, given
+from test_send import DRAFTS, ROUTES, call, forwarding, raw_of, sends
 
 from gmail_mcp import gmail, server
 
@@ -60,3 +60,40 @@ def test_files_and_a_quoted_original_share_one_limit(make_session, monkeypatch, 
 
     result = call(mcp_server, tool, arguments | files | {"quote_original": False})
     assert result["attachments"] == ["notes.csv"]
+
+
+# A bad address, subject or reply id is refused before anything is fetched for the message.
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "says"),
+    [
+        ("send_message", {"to": "a@example.org", "body": "x", "cc": "no-at"}, "Cc"),
+        ("send_message", {"to": "a@example.org", "body": "x", "bcc": "no-at"}, "Bcc"),
+        ("send_message", {"to": "no-at", "body": "x"}, "To"),
+        ("send_message", {"to": "a@example.org", "body": "x", "subject": "a\nb"}, "Subject"),
+        ("create_draft", {"to": "a@example.org", "body": "x", "cc": "no-at"}, "Cc"),
+        ("create_draft", {"to": "a@example.org", "body": "x", "subject": "a\rb"}, "Subject"),
+        (
+            "create_draft",
+            {"to": "a@example.org", "body": "x", "reply_to_message_id": "../m1"},
+            "id",
+        ),
+        ("reply", {"message_id": "m1", "body": "x", "cc": "no-at"}, "Cc"),
+        ("reply", {"message_id": "m1", "body": "x", "to": "no-at"}, "To"),
+    ],
+)
+def test_a_message_that_cannot_go_is_refused_before_a_file_or_signature_is_read(
+    make_session, tool, arguments, says
+):
+    session, fake = make_session({**ROUTES, **MAILBOX, **SIGNED})
+
+    with pytest.raises(ToolError, match=says):
+        call(
+            server.build_server(session, send=True),
+            tool,
+            arguments | {"attachments": FROM_MAILBOX, "include_signature": True},
+        )
+
+    assert fetched(fake) == []
+    assert sends(fake) == []

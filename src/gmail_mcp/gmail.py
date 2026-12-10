@@ -625,8 +625,9 @@ def create_draft(
     thread, with that message quoted after the body unless `quote_original` is false."""
     if not to:
         raise mime.DraftError("a message needs at least one To address")  # before any fetch
-    files = _attached(session, attachments)
+    mime.check_envelope(to, cc, bcc, subject)
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
+    files = _attached(session, attachments)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
     if reply_to_message_id:
@@ -847,6 +848,7 @@ def update_draft(
             "replace it: edit it in Gmail"
         )
     subject = subject or _unfold(headers.get("subject")) or ""
+    mime.check_envelope(to, cc, bcc, subject)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     raw = mime.build_raw_message(
         session.address,
@@ -941,7 +943,7 @@ def send_message(
     """Send a new message; with a message id, in that message's thread as a reply to it,
     with that message quoted after the body unless `quote_original` is false."""
     if not reply_to_message_id:
-        _sendable(to, body, html_body, attachments)
+        _sendable(to, body, html_body, attachments, cc, bcc, subject)
         files = _attached(session, attachments)
         body, html_body, signed = _signed(session, body, html_body, include_signature)
         sent = _send(session, to, subject, body, cc, bcc, RepliedTo(), html_body, files)
@@ -965,14 +967,22 @@ def send_message(
 
 
 def _sendable(
-    to: Sequence[str], body: str, html_body: str | None, attachments: Sequence[dict] = ()
+    to: Sequence[str],
+    body: str,
+    html_body: str | None,
+    attachments: Sequence[dict] = (),
+    cc: Sequence[str] = (),
+    bcc: Sequence[str] = (),
+    subject: str = "",
 ) -> None:
-    """Refuse a message with nothing of its own to say or carry, or nobody to go to, before
-    anything is fetched for it: a signature or a quote alone isn't a message."""
+    """Refuse a message with nothing of its own to say or carry, nobody to go to, or an
+    address or subject it can't carry, before anything is fetched for it: a signature or a
+    quote alone isn't a message."""
     if not body and not html_body and not attachments:
         raise GmailError("a message needs a body")
     if not to:
         raise mime.DraftError("a message needs at least one To address")
+    mime.check_envelope(to, cc, bcc, subject)
 
 
 def _send_reply(
@@ -989,7 +999,7 @@ def _send_reply(
     include_signature: bool = False,
     attachments: Sequence[dict] = (),
 ) -> dict:
-    _sendable(to, body, html_body, attachments)
+    _sendable(to, body, html_body, attachments, cc, bcc, subject)
     files = _attached(session, attachments)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     said = Body(body, html_body)
@@ -1137,6 +1147,7 @@ def forward(
         raise _too_large(size)
     if not to:
         raise GmailError("a forward needs at least one To address")
+    mime.check_envelope(to, cc, bcc)
     raw = _whole(session, message_id)
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large(len(raw))

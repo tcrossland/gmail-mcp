@@ -49,6 +49,16 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
     return ", ".join(cleaned)
 
 
+def check_envelope(
+    to: Sequence[str], cc: Sequence[str] = (), bcc: Sequence[str] = (), subject: str = ""
+) -> None:
+    """Refuse recipients or a subject a message can't carry, as building it would, so a
+    caller can say no before it fetches anything for the message."""
+    for name, values in (("To", to), ("Cc", cc), ("Bcc", bcc)):
+        _clean_addresses(name, values)
+    _clean_header("Subject", subject)
+
+
 # Unicode categories a sender's name must not hold: control characters, lone surrogates, and
 # line and paragraph separators.
 UNUSABLE_IN_A_NAME = frozenset({"Cc", "Cs", "Zl", "Zp"})

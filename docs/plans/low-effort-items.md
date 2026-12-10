@@ -37,7 +37,7 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 
 ## Stage 2 — Fixes to writing mail   [current]
 - [x] One limit on a reply's files and its quoted original together
-- [ ] Refuse a bad address, subject or reply id before fetching
+- [x] Refuse a bad address, subject or reply id before fetching
 - [ ] Say why a forward of a message with an unreadable From fails
 - [ ] Refuse an attachment name written as an encoded word
 - [ ] Refuse `quote_original` given with a `draft_id`

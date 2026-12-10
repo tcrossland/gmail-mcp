@@ -19,7 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- Refuse a bad address, subject or reply id before fetching attachments and the signature — debt — value: L, effort: L — nothing is sent, but up to 20 files are fetched before the refusal
 - Say why a forward of a message with an unreadable From fails — fix — value: L, effort: L — it reports "unexpected error", where a quoting reply to the same message says what to do
 - Refuse an attachment name written as an encoded word — fix — value: L, effort: L — a mail program may decode `=?utf-8?b?…?=` to a name other than the one the result lists
 - Refuse `quote_original` given with a `draft_id` — fix — value: L, effort: L — `send_message` ignores it silently, where it refuses every other field
