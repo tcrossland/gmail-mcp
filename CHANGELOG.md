@@ -25,6 +25,8 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
 - `download_attachment` reads an attachment of up to 5 MB, by the `part_id` that
   `get_message` and `get_thread` now list.
 - `create_draft` and `update_draft` take an optional `html_body`.
+- Mail and drafts show the mailbox's own sender name from Gmail's settings beside its
+  address.
 
 ### Changed
 

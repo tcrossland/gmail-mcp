@@ -239,3 +239,49 @@ def test_search_results_keep_the_listing_order_when_fetched_together(make_sessio
     assert [r["thread_id"] for r in results] == ids
     assert [r["latest"]["message_id"] for r in results] == [f"m-{i}" for i in ids]
     assert fake.paths().count("POST /token") == 1
+
+
+def test_a_draft_is_made_under_the_owners_name_when_one_is_set(make_session):
+    import dataclasses
+
+    session, fake = make_session(
+        {("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {"id": "m1", "threadId": "t1"}}}
+    )
+    session = dataclasses.replace(session, name="Tomas Crossland")
+
+    gmail.create_draft(session, ["a@example.org"], "Hi", "x")
+
+    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
+    data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    assert "From: Tomas Crossland <me@example.com>" in data.decode()
+
+
+SEND_AS = ("GET", f"{API_PATH}/settings/sendAs")
+
+
+def send_as(*entries):
+    return {SEND_AS: {"sendAs": [{"sendAsEmail": a, "displayName": n} for a, n in entries]}}
+
+
+def test_the_sender_name_is_the_one_gmail_holds_for_this_address(make_session):
+    session, fake = make_session(
+        send_as(("other@example.org", "Someone Else"), ("Me@Example.com", " Tomas Crossland "))
+    )
+    assert gmail.sender_name(session) == "Tomas Crossland"
+    assert fake.paths()[-1] == f"GET {API_PATH}/settings/sendAs"
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        send_as(("other@example.org", "Someone Else")),
+        send_as(("me@example.com", "")),
+        send_as(("me@example.com", "Tom\r\nBcc: x@evil.org")),
+        {SEND_AS: {}},
+        {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com"}]}},
+        {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": 7}]}},
+    ],
+)
+def test_there_is_no_sender_name_when_gmail_holds_none_that_can_be_used(make_session, listing):
+    session, _ = make_session(listing)
+    assert gmail.sender_name(session) == ""

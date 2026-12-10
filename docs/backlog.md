@@ -16,7 +16,6 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Show the owner's name as the sender of mail the server sends — fix — value: M, effort: L — sent mail shows the bare address, where Gmail's own shows a name; needs a name given at sign-in
 - Keep the original's formatting in a forward — feat — value: M, effort: M — a forward shows the original as plain text, so bold, links and inline pictures are lost
 
 ## Later / maybe

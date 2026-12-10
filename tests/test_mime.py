@@ -147,3 +147,25 @@ def test_a_comma_in_one_address_entry_is_refused_with_what_to_do(value):
 def test_a_quoted_name_with_a_comma_is_one_address():
     raw = mime.build_raw_message("me@example.com", ['"Smith, John" <j@example.com>'], "s", "b")
     assert b'To: "Smith, John" <j@example.com>' in base64.urlsafe_b64decode(raw)
+
+
+def named(name):
+    raw = mime.build_raw_message("me@example.com", ["a@example.org"], "Hi", "x", from_name=name)
+    return decode(raw)["From"]
+
+
+def test_a_sender_name_goes_in_from_beside_the_address():
+    assert str(named("Tomas Crossland")) == "Tomas Crossland <me@example.com>"
+
+
+@pytest.mark.parametrize(
+    "name", ["Crossland, Tomas", "José Ñandú", 'Tom "TC" C', "a@b <x@evil.org>"]
+)
+def test_an_awkward_sender_name_still_gives_one_sender_at_this_address(name):
+    (sender,) = named(name).addresses
+    assert (sender.display_name, sender.addr_spec) == (name, "me@example.com")
+
+
+def test_a_sender_name_with_a_line_break_is_refused():
+    with pytest.raises(mime.DraftError, match="From"):
+        named("Tom\r\nBcc: x@evil.org")

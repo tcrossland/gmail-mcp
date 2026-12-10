@@ -253,11 +253,11 @@ def cmd_logout(args) -> None:
 
 
 def cmd_serve(args) -> None:
-    from .server import build_server, grant_capabilities
+    from .server import build_server, grant_capabilities, named
 
     check_stored_address(args.alias, args.email)
     http = httpx2.Client(timeout=30)
-    session = _session(args, http)
+    session = named(_session(args, http))
     can = grant_capabilities(session)
     build_server(session, can.manage, can.send).run("stdio")
 
@@ -280,7 +280,7 @@ def cmd_serve_http(args) -> None:
     import uvicorn
 
     from .remote import build_http_app
-    from .server import grant_capabilities
+    from .server import grant_capabilities, named
 
     backend = store.SecretFileBackend(args.secrets_dir) if args.secrets_dir else store.keyring
     expected = bearer_sha256(args.secrets_dir, os.environ)
@@ -290,7 +290,7 @@ def cmd_serve_http(args) -> None:
             "<secrets-dir>/bearer-sha256/value"
         )
     check_stored_address(args.alias, args.email, backend)
-    session = _session(args, httpx2.Client(timeout=30), backend)
+    session = named(_session(args, httpx2.Client(timeout=30), backend))
     can = grant_capabilities(session)
     try:
         app = build_http_app(

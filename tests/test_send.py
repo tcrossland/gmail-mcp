@@ -892,3 +892,18 @@ def test_sending_a_draft_asks_gmail_only_for_what_drafts_get_takes(make_session)
     call(server.build_server(session, send=True), "send_message", {"draft_id": "d1"})
     (read,) = [r for r in fake.requests if r.method == "GET"]
     assert dict(read.url.params) == {"format": "metadata"}
+
+
+@pytest.mark.parametrize("tool", sorted(CALLS))
+def test_mail_goes_out_under_the_owners_name_when_one_is_set(make_session, tool):
+    import dataclasses
+
+    arguments, _ = CALLS[tool]
+    session, fake = make_session(ROUTES)
+    session = dataclasses.replace(session, name="Tomas Crossland")
+
+    result = call(server.build_server(session, send=True), tool, arguments)
+
+    message, _ = sent_message(fake)
+    assert str(message["From"]) == "Tomas Crossland <me@example.com>"
+    assert result["from"] == "me@example.com"

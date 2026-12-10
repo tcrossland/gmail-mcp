@@ -1,6 +1,7 @@
 """The MCP server for one mailbox. Every result names the mailbox it came from."""
 
 import base64
+import dataclasses
 import json
 import logging
 import traceback
@@ -109,6 +110,21 @@ def grant_capabilities(session: gmail.Session) -> oauth.Capabilities:
         log.warning("[%s] unexpected scopes in the grant: read and draft tools only", session.alias)
         return oauth.Capabilities()
     return found
+
+
+def named(session: gmail.Session) -> gmail.Session:
+    """The session with the sender's name Gmail holds for the mailbox, so mail and drafts made
+    here show it as Gmail's own do. Failing to find out leaves the bare address, as before."""
+    try:
+        name = gmail.sender_name(session)
+    except Exception as error:  # the name is a nicety: never a reason not to start
+        log.warning(
+            "[%s] couldn't read the sender's name (%s): mail shows the address alone",
+            session.alias,
+            type(error).__name__,
+        )
+        name = ""
+    return dataclasses.replace(session, name=name)
 
 
 def build_server(session: gmail.Session, manage: bool = False, send: bool = False) -> MCPServer:

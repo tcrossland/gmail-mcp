@@ -66,6 +66,7 @@ class Session:
     refresh_token: str = field(repr=False)
     http: httpx2.Client
     clock: Callable[[], float] = oauth.wall_clock
+    name: str = ""  # shown as the sender of mail and drafts made here; empty for none
     _token: oauth.AccessToken | None = field(default=None, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
@@ -160,6 +161,18 @@ def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
 
 def get_profile(session: Session) -> dict:
     return session.request("GET", "/profile")
+
+
+def sender_name(session: Session) -> str:
+    """The name Gmail shows as the sender of this mailbox's own mail, from its send-as
+    settings; empty when it holds none, or one a header can't carry."""
+    listing = session.request("GET", "/settings/sendAs")
+    for entry in listing.get("sendAs", []):
+        if str(entry.get("sendAsEmail", "")).casefold() == session.address.casefold():
+            name = entry.get("displayName")
+            name = name.strip() if isinstance(name, str) else ""
+            return "" if any(char in mime.FORBIDDEN_IN_HEADERS for char in name) else name
+    return ""
 
 
 def search_threads(session: Session, query: str, max_results: int) -> list[dict]:
@@ -325,6 +338,7 @@ def create_draft(
         original.in_reply_to,
         original.references,
         html_body,
+        from_name=session.name,
     )
     message = _in_thread(raw, original.thread_id)
     draft = session.request("POST", "/drafts", json={"message": message})
@@ -513,6 +527,7 @@ def update_draft(
         _unfold(headers.get("in-reply-to")),
         _unfold(headers.get("references")),
         html_body,
+        from_name=session.name,
     )
     draft = session.request("PUT", path, json={"message": _in_thread(raw, old.get("threadId"))})
     return {
@@ -569,6 +584,7 @@ def _send(
         original.references,
         html_body,
         attachments,
+        from_name=session.name,
     )
     message = session.request("POST", "/messages/send", json=_in_thread(raw, original.thread_id))
     return _sent(session, message, to=list(to), cc=list(cc), bcc=list(bcc), subject=subject)

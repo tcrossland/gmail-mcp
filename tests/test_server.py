@@ -329,7 +329,7 @@ def test_a_refresh_answer_that_makes_no_sense_means_read_and_draft_only(make_ses
 THREE = " ".join((*oauth.SCOPES, MODIFY))
 
 
-def serving(monkeypatch, scope):
+def serving(monkeypatch, scope, routes=None):
     """Stand-ins for the Keychain, Google and the transports, so a serve command can run.
     Returns the list the servers it builds are added to."""
     import keyring
@@ -345,7 +345,8 @@ def serving(monkeypatch, scope):
         }
     )
     monkeypatch.setattr(keyring, "get_password", backend.get_password)
-    fake = FakeGoogle({TOKEN_ROUTE: {"access_token": "at", "expires_in": 3600, "scope": scope}})
+    token = {"access_token": "at", "expires_in": 3600, "scope": scope}
+    fake = FakeGoogle({TOKEN_ROUTE: token, **(routes or {})})
     real_client = httpx2.Client
     monkeypatch.setattr(
         httpx2, "Client", lambda **_: real_client(transport=httpx2.MockTransport(fake))
@@ -413,3 +414,44 @@ def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expect
     )
 
     assert sorted(tool_names(built[0])) == sorted(expected)
+
+
+SEND_AS = ("GET", "/gmail/v1/users/me/settings/sendAs")
+NAMED = {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": "Tomas Crossland"}]}}
+
+
+def test_a_named_session_carries_the_name_gmail_holds(make_session):
+    session, _ = make_session(NAMED)
+    named = server.named(session)
+    assert (named.name, named.alias, named.address) == ("Tomas Crossland", "work", "me@example.com")
+
+
+def test_a_failed_read_of_the_name_leaves_the_session_without_one(make_session, caplog):
+    session, _ = make_session({SEND_AS: httpx2.Response(403, json={"error": {"message": "no"}})})
+    assert server.named(session).name == ""
+    assert "couldn't read the sender's name" in caplog.text
+
+
+def sessions_served(monkeypatch, argv):
+    import uvicorn
+
+    from gmail_mcp import cli, remote
+
+    serving(monkeypatch, " ".join((*oauth.SCOPES, SEND)), NAMED)
+    seen = []
+    for module in (server, remote):
+        built = module.build_server
+        monkeypatch.setattr(
+            module, "build_server", lambda s, *a, _b=built, **k: seen.append(s) or _b(s, *a, **k)
+        )
+    monkeypatch.setattr(uvicorn, "run", lambda *_a, **_k: None)
+    monkeypatch.setenv("GMAIL_MCP_TOKEN_SHA256", "ab" * 32)
+    monkeypatch.delenv("GMAIL_MCP_SECRETS_DIR", raising=False)
+    cli.main([*argv, "--alias", "work", "--email", "me@example.com"])
+    return seen
+
+
+@pytest.mark.parametrize("argv", [["serve"], ["serve-http", "--public-host", "h.example"]])
+def test_each_serve_command_sends_under_the_name_gmail_holds(monkeypatch, argv):
+    (session,) = sessions_served(monkeypatch, argv)
+    assert session.name == "Tomas Crossland"

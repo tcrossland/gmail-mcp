@@ -80,6 +80,10 @@ separate choices, and a mailbox can have either, both or neither.
 Each sends at once, from the mailbox's own address, as plain text with an optional HTML
 version. None can attach a new file, add your Gmail signature or send from another address.
 
+Mail and drafts show the sender's name Gmail holds for the mailbox, the one under **Send
+mail as** in Gmail's settings, read when the server starts. If it can't be read, they show
+the address alone.
+
 The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
 since `gmail.compose` can already send: the server reads it as the sign that you chose
 sending, and offers these tools only when it is there. `list_accounts` reports `can_send`.

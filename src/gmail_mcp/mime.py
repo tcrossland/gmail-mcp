@@ -10,6 +10,7 @@ import html.parser
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage
 
 MAX_BODY_CHARS = 20_000
@@ -78,18 +79,24 @@ def build_raw_message(
     references: str | None = None,
     html_body: str | None = None,
     attachments: Sequence[Attachment] = (),
+    from_name: str = "",
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
     With `html_body` the message carries both versions, and a missing plain one is made from
-    the HTML.
+    the HTML. `from_name` is shown beside `from_address` as the sender's name.
     """
     if not to:
         raise DraftError("a message needs at least one To address")
     if not body and html_body:
         body = html_to_text(html_body)
     message = EmailMessage(policy=email.policy.SMTP)
-    message["From"] = _clean_addresses("From", [from_address])
+    sender = _clean_addresses("From", [from_address])
+    if from_name:
+        # Address quotes and encodes the name, so nothing in it can add a second sender.
+        message["From"] = Address(_clean_header("From", from_name), addr_spec=sender)
+    else:
+        message["From"] = sender
     message["To"] = _clean_addresses("To", to)
     if cc:
         message["Cc"] = _clean_addresses("Cc", cc)
