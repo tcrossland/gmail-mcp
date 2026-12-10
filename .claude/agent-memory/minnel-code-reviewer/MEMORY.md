@@ -6,3 +6,4 @@
 - [Send hotspots](send-hotspots.md) — opt-in sending tools and download_attachment: gate mutations, what 880f4e6 fixed, nameless parts forward drops, drafts.get's parameters
 - [Sender name hotspots](sender-name-hotspots.md) — display name from send-as or sent mail at start-up: what the From probes showed, folded From, the stale-name loop, surviving mutants
 - [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate and its wiring tests, what update_draft refuses, what the second review's fixes changed
+- [Forward hotspots](forward-hotspots.md) — formatted forward: what counts as a picture, the quadratic `_POINTS_AT` whitespace, reference forms not matched

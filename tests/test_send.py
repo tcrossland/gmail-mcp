@@ -1139,3 +1139,31 @@ def test_a_message_is_not_built_around_a_content_id_a_header_cannot_carry(conten
         mime.build_raw_message(
             "me@example.com", ["a@example.org"], "s", "b", html_body="<p>b</p>", inline=[picture]
         )
+
+
+@pytest.mark.parametrize("opening", ["<img src=", "<img src = '", '<div style="x: url(', "url('"])
+def test_a_long_run_of_spaces_in_the_html_does_not_stall_a_forward(opening):
+    import time
+
+    from gmail_mcp import mime
+
+    picture = EmailMessage()
+    picture.set_content(PNG, maintype="image", subtype="png", cid="<pic1>")
+    markup = opening + " " * 200_000 + "x"
+
+    started = time.perf_counter()
+    assert mime._shown_by(picture, markup) == ""
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<div style="background:url(&quot;cid:pic1&quot;)">x</div>',
+        "<div style='background:url(&#39;cid:pic1&#39;)'>x</div>",
+    ],
+)
+def test_a_picture_is_found_through_quotes_written_as_entities(make_session, markup):
+    message, _ = forward_of(make_session, formatted(markup, {"cid": "<pic1>"}))
+
+    assert shown_inside(message) == {"<pic1>": PNG}

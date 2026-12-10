@@ -209,7 +209,10 @@ def _content_id(value: str) -> str:
 
 # Where HTML points at a picture: a src or background attribute, or url(...) in a style. Text,
 # a comment or another attribute that only mentions the id doesn't make a part a picture.
-_POINTS_AT = r"""(?i:\b(?:src|background)\s*=\s*["']?\s*cid:|url\(\s*["']?\s*cid:)"""
+# Each run of spaces has one way to match, so a long run costs time in step with its length:
+# a second optional run beside the first would be tried at every split of it.
+_QUOTE = r"""(?:(?:["']|&quot;|&\#39;)\s*)?"""
+_POINTS_AT = rf"""(?i:\b(?:src|background)\s*=\s*{_QUOTE}cid:|url\(\s*{_QUOTE}cid:)"""
 
 
 def _shown_by(part: EmailMessage, markup: str) -> str:
@@ -220,7 +223,7 @@ def _shown_by(part: EmailMessage, markup: str) -> str:
     if not CONTENT_ID.fullmatch(content_id):
         return ""
     # The whole id, not the start of a longer one: a file must not be hidden as a picture.
-    shown = re.search(_POINTS_AT + re.escape(content_id) + r"""(?=["'\s)>]|$)""", markup)
+    shown = re.search(_POINTS_AT + re.escape(content_id) + r"""(?=["'\s)>&]|$)""", markup)
     return content_id if shown else ""
 
 
