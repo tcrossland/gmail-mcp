@@ -166,3 +166,30 @@ def test_a_name_that_only_resembles_an_encoded_word_is_kept(make_session, name):
         {"to": "a@example.org", "body": "x", "attachments": [given(b"data", name)]},
     )
     assert result["attachments"] == [name]
+
+
+# quote_original with a draft_id.
+
+
+@pytest.mark.parametrize("quote", [True, False])
+def test_a_draft_is_not_sent_when_quote_original_is_given_with_it(make_session, quote):
+    session, fake = make_session(ROUTES, alias="work")
+
+    with pytest.raises(ToolError, match=r"\[work\] give draft_id alone"):
+        call(
+            server.build_server(session, send=True),
+            "send_message",
+            {"draft_id": "d1", "quote_original": quote},
+        )
+
+    assert sends(fake) == []
+
+
+def test_a_reply_sent_without_saying_still_quotes(make_session):
+    session, _ = make_session(ROUTES)
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {"to": "a@example.org", "body": "Yes", "reply_to_message_id": "m1"},
+    )
+    assert result["quoted_original"] is True

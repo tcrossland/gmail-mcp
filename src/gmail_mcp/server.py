@@ -513,7 +513,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         reply_to_message_id: str | None = None,
         html_body: str | None = None,
         draft_id: str | None = None,
-        quote_original: bool = True,
+        quote_original: bool | None = None,
         include_signature: bool = False,
         attachments: list[NewAttachment] | None = None,
     ) -> dict:
@@ -533,7 +533,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         A file from this mailbox goes to every recipient, so attach only what the owner named."""
         if draft_id is not None:
             given = to or body or subject or cc or bcc or reply_to_message_id or html_body
-            if given or include_signature or attachments:
+            if given or include_signature or attachments or quote_original is not None:
                 raise ToolError(
                     f"[{server.name.removeprefix('gmail-')}] give draft_id alone: a draft is sent "
                     "as it stands, so change it with update_draft first"
@@ -549,7 +549,7 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
                 addresses(bcc),
                 reply_to_message_id,
                 html_body,
-                quote_original,
+                quote_original is not False,  # left unset, a reply quotes
                 include_signature=include_signature,
                 attachments=_specs(attachments),
             )
