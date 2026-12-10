@@ -10,9 +10,10 @@ Reviewed 2026-12-10, branch feat/manage-tools: first at 2be45a8, then the fixes 
 citing it. General weak spots: [[review-hotspots]].
 
 What held up (check it stays so):
-- The gate: `server.grant_manages` returns True only for exactly the three scopes in the
-  refresh response; any exception, no `scope`, a non-string or an extra scope all mean the
-  eight tools. A plain sign-in still refuses and revokes a grant holding `gmail.modify`.
+- The gate: since feat/send-tools (2026-12-10) it is `server.grant_capabilities` over
+  `oauth.capabilities`, see [[send-hotspots]]; `grant_manages` is gone. Manage is on only for
+  an exact scope set holding `gmail.modify`; any exception, no `scope`, a non-string or an
+  extra scope all mean the default tools (nine, with `download_attachment`). A plain sign-in still refuses and revokes a grant holding `gmail.modify`.
 - The wiring is tested: `serving` in tests/test_server.py runs `cli.main` for `serve` and
   `serve-http` against a fake token endpoint. Mutations (pass `True` in either command, drop
   `manage` in `remote.build_http_app`) each failed a test on 2026-12-10.
