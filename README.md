@@ -35,7 +35,8 @@ A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside 
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
 failing that the name on the newest of the mailbox's 50 most recent sent messages that has
 one. Only mail sent from Gmail itself or through its API counts, so a device that sends
-notifications as the mailbox doesn't lend it its name. A name changed in Gmail's settings
+notifications as the mailbox doesn't lend it its name, and nor does mail you send from a
+desktop program over SMTP. A name changed in Gmail's settings
 shows after a restart; one taken from sent mail follows what was last sent under a name. A
 mailbox with neither shows the address alone.
 
@@ -94,6 +95,11 @@ version. None can send from another address.
 together. A file is given in the call as base64, or named by the `message_id` and `part_id`
 of an attachment already in the mailbox, which the server fetches itself. `update_draft`
 refuses a draft that has files.
+
+In claude.ai, naming a file in the mailbox is the form that works. A file uploaded to the
+chat can't be handed to the server: the model would have to write its base64 out in the
+call, and a 34 KB picture already overran what it can write (tested 2026-12-10). Base64
+suits only content of a few kilobytes that the model writes itself.
 
 Every tool that writes mail takes `include_signature`, which adds a Gmail signature after
 the new text: the one chosen under "For new emails use" in Gmail's settings for the
