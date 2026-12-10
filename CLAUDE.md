@@ -7,8 +7,11 @@ tokens. It never sends mail.
 
 ## Invariants
 
-- No tool that sends, deletes or labels mail is exposed, in any mailbox.
-- OAuth scopes are `gmail.readonly` and `gmail.compose` only.
+- No tool that sends mail is exposed, in any mailbox. Tools that label, trash or delete are
+  exposed only in a mailbox signed in with `--manage`, and none deletes a message or thread
+  permanently.
+- OAuth scopes are `gmail.readonly` and `gmail.compose`, plus `gmail.modify` only for a
+  mailbox signed in with `--manage`.
 - Tokens and client secrets never go in the repo or in a synced folder.
 - Third-party code and dependencies are pinned to a reviewed version or commit.
 - Claude never performs a Google sign-in, consent screen, Cloud console or `gcloud` step: it

@@ -1,0 +1,81 @@
+# Plan: tools that change mail, opt-in per mailbox   (approved 2026-12-10)
+
+**Status:** in progress — Stage 2 of 6
+
+## Goal
+
+A mailbox signed in with `--manage` gets tools that label, archive, trash, mark spam, manage
+labels and edit drafts, matching Claude's built-in Gmail connector. Every other mailbox keeps
+the eight read and draft tools and its two scopes. Decision: ADR 0005
+(`docs/design/0005-mail-changing-tools-opt-in-per-mailbox.md`).
+
+## Out of scope
+
+- Send, reply and forward.
+- Filters, settings and attachments.
+- Deleting a message or thread permanently.
+- Google Workspace classification labels.
+
+---
+
+## Stage 1 — decision and plan   [done]
+- [x] ADR 0005, and a note on ADR 0001 pointing to it.
+- [x] This file, and the backlog's "Now" pointing at it.
+- [x] The two invariants in `CLAUDE.md` reworded.
+- [x] Check that Google's refresh response reports the grant's scopes.
+- Acceptance: the ADR states the decision, what it amends in ADR 0001, the risks and the
+  alternatives.
+
+## Stage 2 — the opt-in and the gate   [current]
+- [ ] `oauth`: the manage scope; the scopes a sign-in asks for and accepts, by mode;
+      `refresh_access_token` also returns the scopes Google reports — files:
+      `src/gmail_mcp/oauth.py`
+- [ ] `--manage` on `login` and `remote link` — files: `src/gmail_mcp/cli.py`,
+      `src/gmail_mcp/cloudrun.py`
+- [ ] The server reads the grant at start-up and `build_server` takes the answer; the
+      server's instructions and `list_accounts` say which mode it is in — files:
+      `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`, `src/gmail_mcp/remote.py`
+- Acceptance: a sign-in without `--manage` asks for two scopes and refuses a grant holding
+  `gmail.modify`; with it, asks for three and refuses a grant missing one; a two-scope grant,
+  a failed refresh, missing scopes or an unknown scope all register exactly the eight tools.
+
+## Stage 3 — the tools   [not started]
+- [ ] `label_thread`, `unlabel_thread`, `label_message`, `unlabel_message`: refuse TRASH and
+      SPAM, which have their own tools.
+- [ ] `trash_thread`, `untrash_thread`, `trash_message`, `untrash_message`.
+- [ ] `mark_thread_spam`, `unmark_thread_spam`, `mark_message_spam`, `unmark_message_spam`.
+- [ ] `create_label`, `update_label`, `delete_label`: user labels only.
+- [ ] `update_draft` (keeps the draft's thread and reply headers), `delete_draft`.
+- Acceptance: three scopes register exactly the eight plus these fifteen; each makes the
+  expected call, names the mailbox in results and errors, and rejects a bad id before any
+  request; no tool in either mode sends, or deletes a message or thread.
+
+## Stage 4 — docs   [not started]
+- [ ] `README.md`: both tool lists, what opting in risks, approval advice for the new tools.
+- [ ] `docs/setup.md`, `docs/remote.md`: `--manage`, and turning it off.
+- [ ] `CHANGELOG.md`, Unreleased.
+- [ ] Check whether the sandboxed mail folder's settings (ADR 0002) list tools by name.
+- Acceptance: a reader can opt a mailbox in and out from the docs alone; links resolve.
+
+## Stage 5 — review   [not started]
+- [ ] `minnel:code-reviewer` on the branch diff; findings fixed.
+
+## Stage 6 — first real run (owner)   [not started]
+- [ ] `remote link --relink --manage` on one mailbox.
+- [ ] From claude.ai: label, archive, trash and untrash a test message; edit and delete a
+      test draft.
+- [ ] The other mailbox still lists eight tools.
+- Acceptance: all three hold, and marking spam behaves as Gmail's own button does.
+
+---
+
+## Deviations
+
+## Decisions
+- 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the
+  owner's choice over a recoverable-only set.
+- 2026-12-10 — Draft update and delete sit behind the same opt-in — one switch per mailbox.
+- 2026-12-10 — Google's OAuth guide for installed apps shows `scope` in the refresh response
+  but doesn't say it is always present, so the gate treats its absence as not opted in.
+
+## Corrections

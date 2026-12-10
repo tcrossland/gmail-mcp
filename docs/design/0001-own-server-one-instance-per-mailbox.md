@@ -1,6 +1,8 @@
 # ADR 0001 — Our own local server, one instance per mailbox
 
 **Status:** accepted   **Date:** 2026-12-09
+<!-- amended by ADR 0004 (where secrets are stored) and ADR 0005 (tools and scopes for a
+     mailbox that opts in) -->
 
 ## Context
 
