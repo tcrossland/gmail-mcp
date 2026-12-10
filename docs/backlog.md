@@ -16,12 +16,12 @@ active plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
+- Allowed-recipient list for the sending tools — feat — value: H, effort: M — claude.ai's approval prompt is the only check on where mail goes, and a scheduled task sent unasked while the tool was on Needs approval; a server-side check is noted in ADR 0006
 - Keep the original's formatting in a forward — feat — value: M, effort: M — a forward shows the original as plain text, so bold, links and inline pictures are lost
 
 ## Later / maybe
 - Attach a new file to outgoing mail and drafts — feat — value: M, effort: M — needs a test of how claude.ai hands a file to a custom connector
-- Append the mailbox's Gmail signature when sending — feat — value: L, effort: M — needs the `gmail.settings.basic` scope, or a signature kept by the server
-- Allowed-recipient list for the sending tools — feat — value: M, effort: M — a server-side check on where mail goes, noted in ADR 0006
+- Append the mailbox's Gmail signature when sending — feat — value: L, effort: L — the send-as settings the server already reads at start-up carry the signature, with no new scope; untested whether the primary address's comes back filled
 
 ## Parked (with reason)
 - (none)
