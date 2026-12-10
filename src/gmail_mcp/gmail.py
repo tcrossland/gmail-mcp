@@ -40,6 +40,14 @@ OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
 # The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
 # Gmail itself: the whole message is held in memory, and sent as one JSON request.
 MAX_FORWARD_BYTES = 10_000_000
+# The largest attachment `download_attachment` returns, and the most text of one. The file
+# goes back in the tool's answer, so it is held in memory and read by the model.
+MAX_ATTACHMENT_BYTES = 5_000_000
+MAX_ATTACHMENT_CHARS = 100_000
+PART_ID = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,9}")
+# Longer than other ids: Gmail's attachment ids run to hundreds of characters.
+ATTACHMENT_ID = re.compile(r"[A-Za-z0-9_-]{1,4096}")
+TEXT_TYPES = frozenset({"application/json", "application/xml"})
 THREADS, MESSAGES = "threads", "messages"
 
 
@@ -176,6 +184,72 @@ def get_message(session: Session, message_id: str) -> dict:
     return message_full(
         session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
     )
+
+
+@dataclass(frozen=True)
+class Download:
+    """An attachment: what it is, and either its text or its bytes."""
+
+    about: dict
+    text: str | None = None
+    truncated: bool = False
+    data: bytes | None = None
+
+
+def _decode(data: str) -> bytes:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+
+
+def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
+    """One attachment of a message, by the part id that reading the message lists for it.
+
+    A text file comes back as text, cut at MAX_ATTACHMENT_CHARS; anything else as its bytes.
+    One over MAX_ATTACHMENT_BYTES is refused, before fetching it when Gmail gives its size.
+    """
+    if not isinstance(part_id, str) or not PART_ID.fullmatch(part_id):
+        raise GmailError(f"not a part id: {part_id!r}")
+    message = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
+    parts = mime.attachment_parts(message.get("payload", {}))
+    part = next((p for p in parts if p.get("partId") == part_id), None)
+    if part is None:
+        listed = ", ".join(f"{p.get('partId')} ({p['filename']})" for p in parts) or "none"
+        raise GmailError(f"no attachment with part id {part_id} in this message; it has: {listed}")
+    name, kind, body = (
+        part["filename"],
+        part.get("mimeType") or "application/octet-stream",
+        part.get("body", {}),
+    )
+
+    def too_large(size: int) -> GmailError:
+        limit = MAX_ATTACHMENT_BYTES // 1_000_000
+        return GmailError(
+            f"{name} is too large to download here ({size // 1_000_000} MB; the limit is "
+            f"{limit} MB): open it in Gmail"
+        )
+
+    if (body.get("size") or 0) > MAX_ATTACHMENT_BYTES:
+        raise too_large(body["size"])
+    encoded = body.get("data")
+    if encoded is None:
+        attachment_id = body.get("attachmentId")
+        if not isinstance(attachment_id, str) or not ATTACHMENT_ID.fullmatch(attachment_id):
+            raise GmailError("not a Gmail id: this attachment's id")
+        path = f"/messages/{message_id}/attachments/{attachment_id}"
+        encoded = session.request("GET", path).get("data") or ""
+    data = _decode(encoded)
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise too_large(len(data))
+    about = {
+        "message_id": message_id,
+        "part_id": part_id,
+        "filename": name,
+        "mime_type": kind,
+        "size": len(data),
+    }
+    if kind.startswith("text/") or kind in TEXT_TYPES:
+        text = mime.decode_text(part, encoded)
+        return Download(about, text[:MAX_ATTACHMENT_CHARS], len(text) > MAX_ATTACHMENT_CHARS)
+    return Download(about, data=data)
 
 
 def list_labels(session: Session) -> list[dict]:

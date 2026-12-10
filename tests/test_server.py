@@ -97,6 +97,15 @@ READ_ONLY = {
     "list_drafts": True,
     "get_draft": True,
     "create_draft": False,
+    "download_attachment": True,
+}
+
+
+FILE = {
+    "partId": "1",
+    "filename": "a.pdf",
+    "mimeType": "application/pdf",
+    "body": {"size": 1, "attachmentId": "att"},
 }
 
 
@@ -117,6 +126,8 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
             ("GET", f"{API_PATH}/drafts"): {"drafts": [{"id": "d1"}]},
             ("GET", f"{API_PATH}/drafts/d1"): {"id": "d1", "message": {"payload": {}}},
             ("POST", f"{API_PATH}/drafts"): {"id": "d2", "message": {}},
+            ("GET", f"{API_PATH}/messages/m2"): {"id": "m2", "payload": {"parts": [FILE]}},
+            ("GET", f"{API_PATH}/messages/m2/attachments/att"): {"size": 1, "data": "eA"},
         }
     )
     mcp_server = server.build_server(session)
@@ -129,6 +140,7 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
         "list_drafts": {},
         "get_draft": {"draft_id": "d1"},
         "create_draft": {"to": ["a@example.org"], "body": "hi", "reply_to_message_id": "m1"},
+        "download_attachment": {"message_id": "m2", "part_id": "1"},
     }
     assert sorted(calls) == sorted(server.TOOL_NAMES)
     for name, arguments in calls.items():

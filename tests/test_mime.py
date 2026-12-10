@@ -92,7 +92,7 @@ def test_body_prefers_plain_text_and_lists_attachments():
 
     assert body["text"] == "Plain version"
     assert body["attachments"] == [
-        {"filename": "invoice.pdf", "mime_type": "application/pdf", "size": 4}
+        {"part_id": None, "filename": "invoice.pdf", "mime_type": "application/pdf", "size": 4}
     ]
 
 

@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 4 of 7
+**Status:** in progress — Stage 5 of 7
 
 ## Goal
 
@@ -43,13 +43,13 @@ opted in still has no tool that sends. Decision: ADR 0006
 - Acceptance: the tests listed under "Tests" pass, and no tool of a mailbox without
   `--send` can reach a send endpoint.
 
-## Stage 4 — attachment download   [current]
-- [ ] `get_message` and `get_thread` list each attachment's id, type and size.
-- [ ] `download_attachment`, in every mailbox, with a size cap.
+## Stage 4 — attachment download   [done]
+- [x] `get_message` and `get_thread` list each attachment's id, type and size.
+- [x] `download_attachment`, in every mailbox, with a size cap.
 - Acceptance: the tool returns the attachment's bytes, refuses one over the cap, and makes
   only GET requests.
 
-## Stage 5 — docs   [not started]
+## Stage 5 — docs   [current]
 - [ ] `README.md`, `docs/setup.md`, `docs/remote.md`, `CHANGELOG.md` (Unreleased), and two
       backlog items for what is out of scope.
 - Acceptance: a reader can opt a mailbox in and out from the docs alone, and the docs say
@@ -101,6 +101,11 @@ Written before the code they cover, and seen failing.
   can't look as if it changed the draft it sends.
 - 2026-12-10, Stage 3 — with the gate in `cli.py` replaced by a constant, four wiring tests
   failed; the file was restored.
+- 2026-12-10, Stage 4 — `download_attachment` takes the message id and a part id, not
+  Gmail's attachment id: those run to hundreds of characters and change between reads. The
+  server looks the attachment up, so it knows the size before fetching and the type without
+  being told. Limits: 5 MB for a file, 100,000 characters for a text one. Both are guesses
+  until Stage 7 shows what claude.ai does with a file.
 
 ## Decisions
 

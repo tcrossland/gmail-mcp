@@ -209,6 +209,16 @@ def _decode_part(part: dict) -> str:
         return raw.decode("utf-8", errors="replace")
 
 
+def attachment_parts(payload: dict) -> list[dict]:
+    """The parts of a message that are files, in order."""
+    return [part for part in _walk(payload) if part.get("filename")]
+
+
+def decode_text(part: dict, data: str) -> str:
+    """Base64url `data` as text, in the charset the part's headers name."""
+    return _decode_part({**part, "body": {"data": data}})
+
+
 def _walk(part: dict):
     yield part
     for child in part.get("parts", []) or []:
@@ -264,7 +274,8 @@ def is_text_only(payload: dict) -> bool:
 
 
 def body_text(payload: dict, limit: int = MAX_BODY_CHARS) -> dict:
-    """Plain-text body (HTML converted if there is no text part) and attachment names."""
+    """Plain-text body (HTML converted if there is no text part), and each attachment's
+    name, type, size and the part id that downloads it."""
     parts = list(_walk(payload))
     plain = [
         _decode_part(p)
@@ -277,6 +288,7 @@ def body_text(payload: dict, limit: int = MAX_BODY_CHARS) -> dict:
     text = "\n".join(t for t in plain if t) or html_to_text("\n".join(markup))
     attachments = [
         {
+            "part_id": p.get("partId"),
             "filename": p["filename"],
             "mime_type": p.get("mimeType"),
             "size": p.get("body", {}).get("size"),
