@@ -53,7 +53,7 @@ SENT_TO_CHECK = 50
 MAX_FORWARD_BYTES = 10_000_000
 # The largest attachment `download_attachment` returns, and the most text of one. The file
 # goes back in the tool's answer, so it is held in memory and read by the model.
-MAX_ATTACHMENT_BYTES = 5_000_000
+MAX_ATTACHMENT_BYTES = 12_000_000
 MAX_ATTACHMENT_CHARS = 100_000
 PART_ID = re.compile(r"[0-9]{1,4}(\.[0-9]{1,4}){0,9}")
 # Longer than other ids: Gmail's attachment ids run to hundreds of characters.

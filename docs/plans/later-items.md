@@ -1,6 +1,6 @@
 # Plan: links, signatures, larger downloads and new attachments
 
-**Status:** in progress — Stage 3 of 5
+**Status:** in progress — Stage 4 of 5
 
 ## Goal
 
@@ -53,11 +53,11 @@ to 12 MB, and files attached to new mail and drafts.
 - Acceptance: tests show the signature after the text and before a quote, in both versions,
   and a mailbox without one reported as such.
 
-## Stage 3 — Downloads up to 12 MB   [current]
-- [ ] Raise `MAX_ATTACHMENT_BYTES` — files: `gmail.py`, `server.py`
+## Stage 3 — Downloads up to 12 MB   [done]
+- [x] Raise `MAX_ATTACHMENT_BYTES` — files: `gmail.py`, `server.py`
 - Acceptance: a file just under 12 MB comes back and one just over is refused.
 
-## Stage 4 — New attachments   [not started]
+## Stage 4 — New attachments   [current]
 - [ ] `attachments` on `create_draft`, `send_message` and `reply` — files: `gmail.py`,
   `server.py`
 - Acceptance: tests show both kinds of attachment byte for byte, and each limit refused

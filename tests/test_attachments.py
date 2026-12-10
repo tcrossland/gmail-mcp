@@ -197,3 +197,21 @@ def test_an_attachment_id_that_could_change_the_request_is_refused(make_session)
     with pytest.raises(ToolError, match="not a Gmail id"):
         download(session, "1")
     assert len([p for p in fake.paths() if p.startswith("GET")]) == 1
+
+
+def test_a_file_of_twelve_megabytes_comes_back_whole(make_session):
+    big = b"\x00" * 12_000_000
+    part = {"partId": "1", "filename": "big.bin", "mimeType": "application/zip"}
+    routes = {
+        ("GET", f"{API_PATH}/messages/m1"): {
+            "id": "m1",
+            "payload": {"parts": [{**part, "body": {"attachmentId": "big", "size": len(big)}}]},
+        },
+        ("GET", f"{API_PATH}/messages/m1/attachments/big"): {"size": len(big), "data": b64(big)},
+    }
+    session, _ = make_session(routes)
+
+    found = gmail.get_attachment(session, "m1", "1")
+
+    assert found.data == big
+    assert gmail.MAX_ATTACHMENT_BYTES == len(big)

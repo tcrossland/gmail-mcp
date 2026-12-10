@@ -27,7 +27,7 @@ Each instance has nine tools:
 | `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |
 | `get_draft` | Reads one draft. |
-| `download_attachment` | Reads one attachment, up to 5 MB: text as text, a picture as a picture, any other file as itself. |
+| `download_attachment` | Reads one attachment, up to 12 MB: text as text, a picture as a picture, any other file as itself. |
 
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
