@@ -91,3 +91,8 @@ to 12 MB, and files attached to new mail and drafts.
   can't hold control characters or direction marks, base64 may hold line breaks, empty
   content is refused, and an unknown attachment field is refused. Left as they are: cheap
   refusals that come after a fetch, and no combined limit on files plus a quoted original.
+- 2026-12-10, Stage 5 — checks on bf89284: `uv sync --locked` ok; `uv run pytest` 600
+  passed; `uv run ruff check .` and `uv run ruff format --check .` clean. The re-review of
+  bf89284 found no Critical and one Warning: a call carrying a 10 MB file peaks at about
+  107 MB of memory, and a deployed service runs at Cloud Run's defaults of 512 MiB and 80
+  requests an instance, so a few such calls at once could end the instance mid-send.

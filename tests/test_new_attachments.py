@@ -312,3 +312,20 @@ def test_a_message_sent_in_reply_carries_its_files(make_session):
 
     assert [name for name, _, _ in files_of(sent_message(fake)[0])] == ["notes.csv"]
     assert result["attachments"] == ["notes.csv"]
+
+
+def test_a_charset_is_not_carried_onto_a_type_that_is_not_text(make_session):
+    part = {
+        "partId": "1",
+        "filename": "notes.txt",
+        "mimeType": "text/plain",
+        "headers": [{"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}],
+        "body": {"size": len(NOTES), "data": base64.urlsafe_b64encode(NOTES).decode()},
+    }
+    message = {"id": "m6", "payload": {"parts": [part]}}
+    session, fake = make_session({**ROUTES, ("GET", f"{API_PATH}/messages/m6"): message})
+    as_binary = {"message_id": "m6", "part_id": "1", "mime_type": "application/x-notes"}
+
+    gmail.send_message(session, ["a@example.org"], "Hi", "x", attachments=[as_binary])
+
+    assert next(sent_message(fake)[0].iter_attachments()).get_content_charset() is None

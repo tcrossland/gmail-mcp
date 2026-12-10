@@ -9,4 +9,4 @@
 - [Reply quote hotspots](reply-quote-hotspots.md) — quoted reply: what the attribution probes showed, From that makes read_original raise, markup that leaves the blockquote
 - [Forward hotspots](forward-hotspots.md) — formatted forward: what counts as a picture, `_POINTS_AT` timing probes, `&` ending an id early, reference forms not matched
 - [Read forms hotspots](read-forms-hotspots.md) — `format` on get_message/get_thread: what is decided, the empty-HTML-parts join, untested default limit
-- [Later items hotspots](later-items-hotspots.md) — view_url, include_signature, new attachments: send_draft link, 4 MiB HTTP body limit, lost charset, surviving mutants
+- [Later items hotspots](later-items-hotspots.md) — view_url, include_signature, new attachments: what bf89284 closed, the 16 MiB body limit probes, memory per call, names that still pass

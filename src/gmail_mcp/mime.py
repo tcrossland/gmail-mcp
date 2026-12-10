@@ -424,7 +424,7 @@ def signed(body: str, html_body: str | None, signature: str) -> tuple[str, str]:
     as Gmail's settings hold it; the text version sets it off with the usual "-- " line."""
     said = body or html_to_text(html_body or "")
     words = html_to_text(signature)  # none when the signature is a picture alone
-    text = (f"{said}\n\n" if said else "") + f"-- \n{words}" if words else said
+    text = ((f"{said}\n\n" if said else "") + f"-- \n{words}") if words else said
     shown = html_body or text_as_html(body)
     markup = (f"{shown}<br>" if shown else "") + f'<div class="gmail_signature">{signature}</div>'
     return text, markup
