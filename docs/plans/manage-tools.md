@@ -95,6 +95,12 @@ the eight read and draft tools and its two scopes. Decision: ADR 0005
 - 2026-12-10, Stage 5 — checks on the fixed tree (this commit): `uv sync --locked` ok;
   `uv run pytest` 274 passed; `uv run ruff check .` all checks passed;
   `uv run ruff format --check .` 42 files already formatted; links and anchors 0 problems.
+- 2026-12-10, Stage 5 — the reviewer's re-run on the fixes found no Critical issue and two
+  Warnings, both fixed and checked by hand against the findings: `update_draft` also refuses
+  an inline or non-text part, a Reply-To and a From it can't read as this address alone; the
+  guides no longer suggest separate tokens for one mailbox. Checks on that tree (this
+  commit): `uv sync --locked` ok; `uv run pytest` 280 passed; ruff check and format clean;
+  links and anchors 0 problems.
 
 ## Decisions
 - 2026-12-10 — Match the built-in connector's tools, label rename and delete included — the

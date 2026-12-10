@@ -48,7 +48,7 @@ A mailbox you sign in with `--manage` gets seventeen more tools. Its grant then 
 | `mark_thread_spam`, `mark_message_spam` | Move to Spam, out of the inbox. |
 | `unmark_thread_spam`, `unmark_message_spam` | Move from Spam back to the inbox. |
 | `create_label`, `update_label`, `delete_label` | Create, rename or delete a label of your own. Deleting is permanent and takes the label off every message. |
-| `update_draft` | Replaces a draft's recipients, subject and body with plain text. It isn't sent, and a draft with an attachment is refused. |
+| `update_draft` | Replaces a draft's recipients, subject and body with plain text. It isn't sent. A draft with an attachment, a Reply-To or another From address is refused. |
 | `delete_draft` | Deletes a draft. Permanent: it doesn't go to Trash. |
 
 Still no tool sends mail, and none deletes a message or thread for good. `gmail.modify` doesn't

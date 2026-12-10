@@ -184,9 +184,9 @@ sign-in without it asks Google for the two scopes only.
 
 For a mailbox linked with `gmail-mcp login`, add `--manage` to `login --relink` instead, then
 copy the token to the service as the next section describes. The local server and the remote
-one share that token, so both get the tools or neither does. To opt in only one of them, give
-the remote server a token of its own: follow
-[A mailbox also linked for Claude Code](#a-mailbox-also-linked-for-claude-code) to the end.
+one share that token, so both get the tools or neither does. Giving each its own token with a
+different choice hasn't been tried and isn't supported: both would sit under one OAuth
+client, where revoking one can end the other.
 
 ## A mailbox also linked for Claude Code
 
