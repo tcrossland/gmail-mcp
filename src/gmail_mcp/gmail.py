@@ -643,6 +643,7 @@ def _send(
     original: RepliedTo,
     html_body: str | None,
     attachments: Sequence[mime.Attachment] = (),
+    inline: Sequence[mime.Inline] = (),
 ) -> dict:
     """Build a message from this mailbox's address and send it. It can't be recalled."""
     if not body and not html_body and not attachments:
@@ -659,6 +660,7 @@ def _send(
         html_body,
         attachments,
         from_name=session.name,
+        inline=inline,
     )
     message = session.request("POST", "/messages/send", json=_in_thread(raw, original.thread_id))
     return _sent(session, message, to=list(to), cc=list(cc), bcc=list(bcc), subject=subject)
@@ -791,8 +793,7 @@ def forward(
     html_body: str | None = None,
 ) -> dict:
     """Send the message on to someone else, in its thread, with its text and attachments
-    after `body`. A picture shown inside the original's HTML is carried only when the
-    message gives it a file name."""
+    after `body`. An original with an HTML version keeps it, with the pictures it shows."""
     listed = session.request("GET", f"/messages/{_id(message_id)}", params={"format": "full"})
     size = listed.get("sizeEstimate") or 0
     if size > MAX_FORWARD_BYTES:
@@ -805,7 +806,8 @@ def forward(
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large(len(raw))
     original = mime.read_original(raw)
-    carried = Counter(attachment.filename for attachment in original.attachments)
+    files = (*original.attachments, *(picture.file for picture in original.inline))
+    carried = Counter(file.filename for file in files)
     left_behind = Counter(mime.listed_files(listed.get("payload", {}))) - carried
     if left_behind:
         raise GmailError(
@@ -820,7 +822,10 @@ def forward(
         cc,
         bcc,
         RepliedTo(thread_id=listed.get("threadId")),
-        mime.forwarded_html(html_body, original) if html_body else None,
+        mime.forwarded_html(html_body or mime.text_as_html(body), original)
+        if html_body or original.html
+        else None,
         original.attachments,
+        original.inline,
     )
     return {**sent, "attachments": [a.filename for a in original.attachments]}

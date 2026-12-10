@@ -97,6 +97,14 @@ class Attachment:
 
 
 @dataclass(frozen=True)
+class Inline:
+    """A picture an HTML body shows inside its text, by the Content-ID the HTML names."""
+
+    content_id: str  # without the angle brackets
+    file: Attachment
+
+
+@dataclass(frozen=True)
 class Original:
     """What a forward carries of the message it forwards."""
 
@@ -107,6 +115,8 @@ class Original:
     cc: str
     text: str
     attachments: tuple[Attachment, ...]
+    html: str = ""  # the original's own HTML version, as it came; empty when it has none
+    inline: tuple[Inline, ...] = ()  # the pictures that HTML shows
 
 
 def build_raw_message(
@@ -121,11 +131,14 @@ def build_raw_message(
     html_body: str | None = None,
     attachments: Sequence[Attachment] = (),
     from_name: str = "",
+    inline: Sequence[Inline] = (),
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
     With `html_body` the message carries both versions, and a missing plain one is made from
-    the HTML. `from_name` is shown beside `from_address` as the sender's name.
+    the HTML. `inline` pictures travel beside the HTML version, which shows them by
+    Content-ID; without an HTML version they are left out. `from_name` is shown beside
+    `from_address` as the sender's name.
     """
     if not to:
         raise DraftError("a message needs at least one To address")
@@ -151,6 +164,16 @@ def build_raw_message(
     message.set_content(body)
     if html_body:
         message.add_alternative(html_body, subtype="html")
+        for picture in inline:
+            maintype, _, subtype = picture.file.mime_type.partition("/")
+            named = {"filename": _clean_header("a picture's name", picture.file.filename)}
+            message.get_payload()[-1].add_related(
+                picture.file.data,
+                maintype=maintype,
+                subtype=subtype,
+                cid=f"<{_content_id(picture.content_id)}>",
+                **(named if picture.file.filename else {}),
+            )
     for attachment in attachments:
         maintype, _, subtype = attachment.mime_type.partition("/")
         message.add_attachment(
@@ -172,7 +195,39 @@ MIME_TYPE = re.compile(r"[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+")
 CHARSET = re.compile(r"[A-Za-z0-9._:-]{1,40}")
 
 
-def _file_parts(part: EmailMessage):
+# A Content-ID as it may be written back into a header and matched in HTML: visible ASCII with
+# no angle brackets, so it can't end the header's own brackets or add a line.
+CONTENT_ID = re.compile(r"[!-;=?-~]{1,255}")
+
+
+def _content_id(value: str) -> str:
+    if not CONTENT_ID.fullmatch(value):
+        raise DraftError("a picture's Content-ID has characters a header can't carry")
+    return value
+
+
+def _shown_by(part: EmailMessage, markup: str) -> str:
+    """The Content-ID under which this HTML shows this part as a picture, or nothing."""
+    if part.get_content_maintype() != "image":
+        return ""
+    content_id = str(part.get("Content-ID", "")).strip().removeprefix("<").removesuffix(">")
+    if not CONTENT_ID.fullmatch(content_id):
+        return ""
+    # The whole id, not the start of a longer one: a file must not be hidden as a picture.
+    named = re.search(re.escape(f"cid:{content_id}") + r"""(?=["'\s)>]|$)""", markup)
+    return content_id if named else ""
+
+
+def _pictures(part: EmailMessage, markup: str):
+    """Each part the HTML shows inside its text, not looking inside an attached message."""
+    if part.get_content_maintype() == "multipart":
+        for inner in part.iter_parts():
+            yield from _pictures(inner, markup)
+    elif _shown_by(part, markup):
+        yield part
+
+
+def _file_parts(part: EmailMessage, markup: str = ""):
     """Every part of a message that is a file, wherever it sits: mail programs nest them
     differently. An attached message is one file, and its own attachments stay inside it.
 
@@ -183,7 +238,9 @@ def _file_parts(part: EmailMessage):
     kind = part.get_content_maintype()
     if kind == "multipart":
         for inner in part.iter_parts():
-            yield from _file_parts(inner)
+            yield from _file_parts(inner, markup)
+    elif _shown_by(part, markup):
+        return  # travels beside the HTML that shows it, not as a file
     elif kind == "message" or part.get_filename() or part.get_content_disposition() == "attachment":
         yield part
     elif part.get_content_type() in ("text/plain", "text/html"):
@@ -223,15 +280,17 @@ def _text_of(part: EmailMessage) -> str:
 
 
 def read_original(raw: bytes) -> Original:
-    """The headers, text and files of a whole message, for forwarding it. An image shown
-    inside an HTML body is carried only if the message gives it a file name or no Content-ID."""
+    """The headers, text, HTML and files of a whole message, for forwarding it.
+
+    A picture the HTML shows by Content-ID is kept apart from the files, to travel beside
+    that HTML. One with a Content-ID the HTML doesn't use is a file if it has a name, and is
+    left out if it has none.
+    """
     message = email.message_from_bytes(raw, policy=email.policy.default)
     plain = message.get_body(preferencelist=("plain",))
-    if plain is not None:
-        text = _text_of(plain)
-    else:
-        markup = message.get_body(preferencelist=("html",))
-        text = html_to_text(_text_of(markup)) if markup is not None else ""
+    formatted = message.get_body(preferencelist=("html",))
+    markup = _text_of(formatted) if formatted is not None else ""
+    text = _text_of(plain) if plain is not None else html_to_text(markup)
     return Original(
         sender=str(message.get("From", "")),
         date=str(message.get("Date", "")),
@@ -240,9 +299,20 @@ def read_original(raw: bytes) -> Original:
         cc=str(message.get("Cc", "")),
         text=text,
         attachments=tuple(
-            _attachment(part, index) for index, part in enumerate(_file_parts(message), 1)
+            _attachment(part, index) for index, part in enumerate(_file_parts(message, markup), 1)
+        ),
+        html=markup,
+        inline=tuple(
+            Inline(_shown_by(part, markup), _picture(part)) for part in _pictures(message, markup)
         ),
     )
+
+
+def _picture(part: EmailMessage) -> Attachment:
+    kind = part.get_content_type()
+    if not MIME_TYPE.fullmatch(kind):
+        kind = "application/octet-stream"
+    return Attachment(part.get_filename() or "", kind, part.get_payload(decode=True) or b"")
 
 
 def listed_files(part: dict) -> list[str]:
@@ -253,25 +323,43 @@ def listed_files(part: dict) -> list[str]:
     return names + [name for inner in part.get("parts", []) for name in listed_files(inner)]
 
 
-def forwarded_text(comment: str, original: Original) -> str:
-    """The body of a forward: the sender's comment, then the original as Gmail lays it out."""
-    lines = [
+def _forwarded_headers(original: Original) -> list[str]:
+    return [
         "---------- Forwarded message ---------",
         f"From: {original.sender}",
         f"Date: {original.date}",
         f"Subject: {original.subject}",
         f"To: {original.to}",
         *([f"Cc: {original.cc}"] if original.cc else []),
-        "",
-        original.text,
     ]
+
+
+def forwarded_text(comment: str, original: Original) -> str:
+    """The body of a forward: the sender's comment, then the original as Gmail lays it out."""
+    lines = [*_forwarded_headers(original), "", original.text]
     return (f"{comment}\n\n" if comment else "") + "\n".join(lines)
 
 
+def text_as_html(text: str) -> str:
+    """Plain text as HTML that shows the same characters and line breaks."""
+    return html.escape(text).replace("\n", "<br>")
+
+
 def forwarded_html(comment_html: str, original: Original) -> str:
-    """The HTML version of a forward: the comment as given, the original as plain text."""
-    quoted = html.escape(forwarded_text("", original))
-    return f'{comment_html}<br><pre style="white-space: pre-wrap">{quoted}</pre>'
+    """The HTML version of a forward: the comment as given, the original's headers as text,
+    then the original's own HTML as it came, or its text where it has none.
+
+    Only the original's HTML body is passed on as markup. Its headers are escaped, since a
+    Subject or a name is text whoever wrote it. The markup is not cleaned: the recipient's mail
+    program treats it as it would have treated the original.
+    """
+    headers = "<br>".join(html.escape(line) for line in _forwarded_headers(original))
+    if original.html:
+        quoted = f"<div>{headers}<br><br></div>{original.html}"
+    else:
+        shown = html.escape(original.text)
+        quoted = f'<pre style="white-space: pre-wrap">{headers}\n\n{shown}</pre>'
+    return f"{comment_html}<br>{quoted}" if comment_html else quoted
 
 
 def reply_subject(subject: str) -> str:

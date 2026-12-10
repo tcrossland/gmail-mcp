@@ -511,9 +511,8 @@ def _add_send_tools(server: MCPServer, labelled, call) -> None:
         It can't be recalled, and it hands the message's contents to the recipients: only
         forward what the owner asked for, to the people they named.
         body is an optional note put before the forwarded message, in plain text, and
-        html_body an optional formatted version of the note. A picture shown inside the
-        original's formatted body is carried only if it has a file name, and a message over
-        10 MB is refused."""
+        html_body an optional formatted version of the note. The original keeps its formatting
+        and the pictures shown inside its text. A message over 10 MB is refused."""
         return labelled(
             call(
                 gmail.forward,

@@ -81,7 +81,7 @@ separate choices, and a mailbox can have either, both or neither.
 |---|---|
 | `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply. A draft with another From address is refused. |
 | `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original's text isn't quoted. A message with a Reply-To address is refused until the call names who the reply goes to. |
-| `forward` | Sends a message on with its text and attachments, after an optional note. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
+| `forward` | Sends a message on with its text, formatting and attachments, after an optional note. The original's HTML goes as it came. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
 
 Each sends at once, from the mailbox's own address, as plain text with an optional HTML
 version. None can attach a new file, add your Gmail signature or send from another address.

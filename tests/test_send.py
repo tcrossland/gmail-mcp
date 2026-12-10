@@ -906,3 +906,143 @@ def test_mail_goes_out_under_the_owners_name_when_one_is_set(make_session, tool)
     message, _ = sent_message(fake)
     assert str(message["From"]) == "Ada Example <me@example.com>"
     assert result["from"] == "me@example.com"
+
+
+PNG = b"\x89PNG\r\n\x1a\n\x00\x01 not really a png \xff"
+FORMATTED = '<p>See the <b>menu</b> at <a href="https://example.org/m">this link</a>.</p>'
+
+
+def formatted(markup: str = FORMATTED, *pictures: dict, plain: str = "See the menu.") -> dict:
+    """A message with a plain and an HTML version, and pictures the HTML may show."""
+    message = EmailMessage(policy=email.policy.SMTP)
+    message["From"] = "Ann Other <ann@example.org>"
+    message["To"] = "me@example.com"
+    message["Subject"] = "Lunch"
+    message["Date"] = "Thu, 10 Dec 2026 09:00:00 +0000"
+    message.set_content(plain)
+    message.add_alternative(markup, subtype="html")
+    for picture in pictures:
+        message.get_payload()[-1].add_related(PNG, maintype="image", subtype="png", **picture)
+    return raw_of(message)
+
+
+def forward_of(make_session, raw: dict, **arguments):
+    session, fake = forwarding(make_session, raw)
+    result = call(
+        server.build_server(session, send=True),
+        "forward",
+        {"message_id": "m1", "to": "a@example.org"} | arguments,
+    )
+    return sent_message(fake)[0], result
+
+
+def shown_inside(message) -> dict:
+    """The pictures the HTML version carries beside it, by Content-ID."""
+    related = next(p for p in message.walk() if p.get_content_type() == "multipart/related")
+    return {
+        p["Content-ID"]: p.get_payload(decode=True)
+        for p in related.iter_parts()
+        if p.get_content_maintype() == "image"
+    }
+
+
+def test_a_forward_keeps_the_formatting_of_the_original(make_session):
+    message, _ = forward_of(make_session, formatted(), body="FYI")
+
+    markup = message.get_body(("html",)).get_content()
+    assert FORMATTED in markup
+    assert markup.index("FYI") < markup.index("Forwarded message") < markup.index(FORMATTED)
+    assert "From: Ann Other &lt;ann@example.org&gt;" in markup
+    plain = message.get_body(("plain",)).get_content()
+    assert plain.startswith("FYI") and "See the menu." in plain and "<b>" not in plain
+
+
+def test_a_plain_note_on_a_formatted_forward_is_shown_as_text(make_session):
+    message, _ = forward_of(make_session, formatted(), body="a <b>bold</b> claim\nline two")
+
+    markup = message.get_body(("html",)).get_content()
+    assert markup.startswith("a &lt;b&gt;bold&lt;/b&gt; claim<br>line two")
+
+
+def test_a_forward_of_a_plain_message_with_a_plain_note_has_no_html_version(make_session):
+    message, _ = forward_of(make_session, original_raw(), body="FYI")
+
+    assert message.get_body(("html",)) is None
+
+
+def test_headers_stay_text_in_a_forward_that_keeps_the_original_markup(make_session):
+    raw = formatted()
+    hostile = email.message_from_bytes(
+        base64.urlsafe_b64decode(raw["raw"]), policy=email.policy.SMTP
+    )
+    hostile.replace_header("Subject", "<script>alert(1)</script>")
+
+    message, _ = forward_of(make_session, raw_of(hostile))
+
+    markup = message.get_body(("html",)).get_content()
+    assert "<script>" not in markup
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in markup
+    assert FORMATTED in markup
+
+
+def test_a_forward_carries_a_picture_the_original_shows_inside_its_text(make_session):
+    raw = formatted('<p>Logo: <img src="cid:logo@example.org"></p>', {"cid": "<logo@example.org>"})
+
+    message, result = forward_of(make_session, raw)
+
+    assert shown_inside(message) == {"<logo@example.org>": PNG}
+    assert 'src="cid:logo@example.org"' in message.get_body(("html",)).get_content()
+    assert list(message.iter_attachments()) == []
+    assert result["attachments"] == []
+
+
+def test_a_named_picture_shown_inside_the_text_is_carried_once(make_session):
+    raw = formatted(
+        '<img src="cid:logo@example.org">', {"cid": "<logo@example.org>", "filename": "logo.png"}
+    )
+    session, fake = forwarding(make_session, raw, {"parts": [{"filename": "logo.png"}]})
+
+    call(server.build_server(session, send=True), "forward", {"message_id": "m1", "to": "a@b.org"})
+
+    message, _ = sent_message(fake)
+    assert shown_inside(message) == {"<logo@example.org>": PNG}
+    assert list(message.iter_attachments()) == []
+    pictures = [p for p in message.walk() if p.get_content_maintype() == "image"]
+    assert [p.get_filename() for p in pictures] == ["logo.png"]
+
+
+def test_a_named_picture_the_text_does_not_show_stays_an_attachment(make_session):
+    raw = formatted(FORMATTED, {"cid": "<unused@example.org>", "filename": "photo.png"})
+
+    message, result = forward_of(make_session, raw)
+
+    assert [a.get_filename() for a in message.iter_attachments()] == ["photo.png"]
+    assert not [p for p in message.walk() if p.get_content_type() == "multipart/related"]
+    assert result["attachments"] == ["photo.png"]
+
+
+@pytest.mark.parametrize("content_id", ["<a b@example.org>", "<a<b>@example.org>", "<>"])
+def test_a_content_id_that_cannot_be_written_back_is_not_shown_inside(make_session, content_id):
+    raw = formatted(f'<img src="cid:{content_id[1:-1]}">', {"filename": "odd.png"})
+    odd = email.message_from_bytes(base64.urlsafe_b64decode(raw["raw"]), policy=email.policy.SMTP)
+    picture = next(p for p in odd.walk() if p.get_content_maintype() == "image")
+    del picture["Content-ID"]
+    picture["Content-ID"] = content_id
+
+    message, _ = forward_of(make_session, raw_of(odd))
+
+    assert not [p for p in message.walk() if p.get_content_type() == "multipart/related"]
+    assert [a.get_filename() for a in message.iter_attachments()] == ["odd.png"]
+
+
+def test_a_picture_whose_content_id_only_starts_another_stays_an_attachment(make_session):
+    raw = formatted(
+        '<img src="cid:logo2@example.org">',
+        {"cid": "<logo2@example.org>"},
+        {"cid": "<logo>", "filename": "logo.png"},
+    )
+
+    message, _ = forward_of(make_session, raw)
+
+    assert list(shown_inside(message)) == ["<logo2@example.org>"]
+    assert [a.get_filename() for a in message.iter_attachments()] == ["logo.png"]
