@@ -26,6 +26,7 @@ All notable, user-facing changes. Format: Keep a Changelog; versions follow SemV
   bodies are marked `truncated`, and `get_message` still reads one.
 - `search_threads` and `list_drafts` fetch their results eight at a time.
 - An unexpected error in a tool is logged to stderr with where it failed.
+- `gmail-mcp remote` shows `gcloud`'s progress as plain lines, not an animated spinner.
 
 ### Fixed
 

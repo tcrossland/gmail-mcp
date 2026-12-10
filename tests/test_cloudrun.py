@@ -750,3 +750,36 @@ def test_a_refused_first_sign_in_has_nothing_revoked_to_mention():
         cloudrun.link(make_cloud(fake)[0], refusing_sign_in, revoke, client_json=CLIENT_JSON)
     assert "access_denied" in str(raised.value) and "revoked" not in str(raised.value)
     assert events == []
+
+
+CHILD = (
+    "import sys; data = sys.stdin.read() if len(sys.argv) > 1 else ''; "
+    "print('step one', file=sys.stderr); print('tty' if sys.stderr.isatty() else 'plain', "
+    "file=sys.stderr); print('out:' + data); sys.exit(3)"
+)
+
+
+def test_a_command_s_progress_comes_through_a_pipe_so_it_is_plain_lines(capsys):
+    import sys
+
+    said = []
+    run = cloudrun.subprocess_runner(said.append)
+
+    result = run([sys.executable, "-c", CHILD, "stdin"], input="secret")
+
+    assert (result.code, result.stdout) == (3, "out:secret\n")
+    assert capsys.readouterr().err == "step one\nplain\n"
+    assert len(said) == 1 and "secret" not in said[0]
+
+
+def test_a_quiet_command_shows_nothing_and_a_missing_program_is_127(capsys):
+    import sys
+
+    said = []
+    run = cloudrun.subprocess_runner(said.append)
+
+    assert run([sys.executable, "-c", CHILD], quiet=True).stdout == "out:\n"
+    assert run(["no-such-program-gmail-mcp"]).code == 127
+    assert run(["no-such-program-gmail-mcp"], quiet=True).code == 127
+    assert capsys.readouterr().err == ""
+    assert said == ["$ no-such-program-gmail-mcp"]

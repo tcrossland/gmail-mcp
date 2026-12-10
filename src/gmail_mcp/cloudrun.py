@@ -8,9 +8,12 @@ a new bearer token, shown once for pasting into claude.ai.
 
 import dataclasses
 import json
+import os
 import pathlib
 import shlex
 import subprocess
+import sys
+import threading
 import time
 from collections.abc import Callable
 from typing import Protocol
@@ -119,25 +122,47 @@ class Deployed:
 # --- the real world -------------------------------------------------------------------
 
 
+def _relay(read_fd: int) -> None:
+    """Copy a command's progress to our stderr, a line at a time."""
+    with open(read_fd, errors="replace") as lines:
+        for line in lines:
+            sys.stderr.write(line)
+            sys.stderr.flush()
+
+
 def subprocess_runner(say: Callable[[str], None]) -> Runner:
-    """Run commands for real, showing each one that isn't a quiet read."""
+    """Run commands for real, showing each one that isn't a quiet read.
+
+    A command's progress reaches the terminal through a pipe, not directly: `gcloud` animates
+    a spinner when its stderr is a terminal, which reads badly in a log or a terminal pane.
+    """
 
     def run(argv: list[str], input: str | None = None, quiet: bool = False) -> Result:
         if not quiet:
             say("$ " + shlex.join(argv))
+        read_fd, write_fd = (None, None) if quiet else os.pipe()
         # argv is built here from fixed words and the owner's own options, never from mail.
         try:
-            done = subprocess.run(  # noqa: S603
+            process = subprocess.Popen(  # noqa: S603
                 argv,
-                input=input,
+                stdin=subprocess.PIPE if input is not None else None,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL if quiet else None,
+                stderr=subprocess.DEVNULL if quiet else write_fd,
                 text=True,
-                check=False,
             )
         except FileNotFoundError:  # no such program, as with `security` off macOS
+            for fd in filter(None, (read_fd, write_fd)):
+                os.close(fd)
             return Result(127)
-        return Result(done.returncode, done.stdout)
+        relay = None
+        if read_fd is not None:
+            os.close(write_fd)  # the command holds the only writing end now
+            relay = threading.Thread(target=_relay, args=(read_fd,))
+            relay.start()
+        stdout, _ = process.communicate(input)
+        if relay:
+            relay.join()
+        return Result(process.returncode, stdout)
 
     return run
 
