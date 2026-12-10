@@ -243,6 +243,11 @@ def bearer_sha256(secrets_dir: str | None, environ) -> str:
     return value.strip().lower()
 
 
+def public_hosts(value: str) -> list[str]:
+    """Host names from --public-host, separated by commas or spaces."""
+    return [host for host in re.split(r"[,\s]+", value) if host]
+
+
 def cmd_serve_http(args) -> None:
     import uvicorn
 
@@ -258,7 +263,9 @@ def cmd_serve_http(args) -> None:
     check_stored_address(args.alias, args.email, backend)
     session = _session(args, httpx2.Client(timeout=30), backend)
     try:
-        app = build_http_app(session, public_host=args.public_host, expected_sha256=expected)
+        app = build_http_app(
+            session, public_hosts=public_hosts(args.public_host), expected_sha256=expected
+        )
     except ValueError as error:
         raise SystemExit(str(error)) from None
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
@@ -272,6 +279,51 @@ def cmd_new_bearer(args) -> None:
     print(token)
     print("Its SHA-256, for the server's GMAIL_MCP_TOKEN_SHA256:")
     print(digest)
+
+
+SOURCE = pathlib.Path(__file__).resolve().parents[2]
+
+
+def cmd_remote(args) -> None:
+    import shutil
+
+    from . import cloudrun
+
+    if shutil.which("gcloud") is None:
+        raise SystemExit("gcloud isn't installed: https://cloud.google.com/sdk/docs/install")
+    if not (SOURCE / "Dockerfile").is_file():
+        raise SystemExit(f"run this from the gmail-mcp checkout; no Dockerfile in {SOURCE}")
+
+    def say(line: str) -> None:
+        print(line, flush=True)
+
+    target = cloudrun.Target(args.alias, args.email, args.project, args.region)
+    cloud = cloudrun.Cloud(
+        target,
+        run=cloudrun.subprocess_runner(say),
+        status=cloudrun.http_status,
+        say=say,
+        source=SOURCE,
+    )
+    try:
+        cloudrun.check_signed_in(cloud)
+        if args.action == "deploy":
+            cloudrun.deploy(cloud, args.billing_account)
+        elif args.action == "rotate":
+            cloudrun.rotate(cloud)
+        elif args.action == "refresh-token":
+            cloudrun.refresh_token(cloud)
+        else:
+            prompt = (
+                f"Delete {target.service}, its secrets, service account and budget in "
+                f"{target.project}? Type the alias to confirm: "
+            )
+            if not args.yes and input(prompt).strip() != target.alias:
+                raise SystemExit("not confirmed; nothing deleted")
+            if cloudrun.remove(cloud):
+                raise SystemExit(1)
+    except cloudrun.DeployError as error:
+        raise SystemExit(f"error: {error}") from None
 
 
 def parser() -> argparse.ArgumentParser:
@@ -307,7 +359,7 @@ def parser() -> argparse.ArgumentParser:
     for flag, variable, help_text, kind in (
         ("--alias", "GMAIL_MCP_ALIAS", "the mailbox's alias", _alias),
         ("--email", "GMAIL_MCP_EMAIL", "the mailbox's address", str),
-        ("--public-host", "GMAIL_MCP_PUBLIC_HOST", "the host name clients use", str),
+        ("--public-host", "GMAIL_MCP_PUBLIC_HOST", "host names clients use, comma-separated", str),
     ):
         http_serve.add_argument(
             flag, type=kind, default=env(variable), required=env(variable) is None, help=help_text
@@ -322,6 +374,30 @@ def parser() -> argparse.ArgumentParser:
         help="read secrets from <dir>/<name>/value instead of the Keychain",
     )
     command("new-bearer", cmd_new_bearer, "make a bearer token for serve-http", email=False)
+    remote = commands.add_parser(
+        "remote",
+        help="deploy the server to Cloud Run for claude.ai, rotate its token or remove it",
+        description="Runs gcloud as --email, in --project. Steps: docs/remote.md.",
+    )
+    actions = remote.add_subparsers(required=True)
+    for name, help_text in (
+        ("deploy", "set up or update the service; safe to run again"),
+        ("rotate", "make a new bearer token and switch the service to it"),
+        ("refresh-token", "copy the Keychain's refresh token to the service, after a relink"),
+        ("remove", "delete the service, its secrets, service account, build role and budget"),
+    ):
+        sub = actions.add_parser(name, help=help_text)
+        sub.add_argument("--alias", required=True, type=_alias)
+        sub.add_argument("--email", required=True, help="the mailbox's address; gcloud acts as it")
+        sub.add_argument("--project", required=True, help="the mailbox's Google Cloud project ID")
+        sub.add_argument("--region", required=True, help="the Cloud Run region")
+        sub.set_defaults(fn=cmd_remote, action=name)
+        if name == "deploy":
+            sub.add_argument(
+                "--billing-account", help="billing account ID to link, if the project has none"
+            )
+        if name == "remove":
+            sub.add_argument("--yes", action="store_true", help="don't ask before deleting")
     return root
 
 

@@ -97,7 +97,8 @@ covers the rest: the client, the server registration and its permission rules.
 Claude.ai chats, the mobile app and cloud scheduled tasks can't start a local server. For
 those, each mailbox's server can run on Google Cloud Run in that mailbox's own project, with
 its tokens in Secret Manager, and be added to claude.ai as a custom connector. A bearer token
-guards the public endpoint. [docs/remote.md](docs/remote.md) has the steps, and
+guards the public endpoint. `gmail-mcp remote` sets up the Google Cloud side;
+[docs/remote.md](docs/remote.md) has the steps, and
 [ADR 0003](docs/design/0003-remote-access-on-cloud-run.md) the threat model and costs: well
 under $1 a month for two mailboxes.
 

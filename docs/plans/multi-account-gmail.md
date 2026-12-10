@@ -295,12 +295,17 @@ scheduled tasks, which cannot see a local stdio server.
       fallback hosting project), the budget alert, secrets piped from the Keychain, deploy,
       the claude.ai connector and its tool permissions, rotation and removal.
       2026-12-10: written; `gcloud` flags checked against Google's reference pages, not run.
-      The owner's first deploy is the test.
+      Later the same day the manual `gcloud` steps became a shell script, and after the
+      owner's first two deploys a Python command, `gmail-mcp remote` (`deploy`, `rotate`,
+      `refresh-token`, `remove`), which the owner runs; `deploy` keeps what exists, so it also
+      updates. The guide keeps the prerequisites and the claude.ai connector steps.
 - [x] 2d. Docs: a Remote access section in the README, a CHANGELOG line, the `serve-http`
       command in `CLAUDE.md`, ADR 0002 scoped to local use.
       2026-12-10: done; the sign-in invariant in `CLAUDE.md` now names `gcloud` steps too.
-- [ ] 2e. The owner deploys each mailbox following `docs/remote.md`, then the acceptance
-      check below from a claude.ai cloud chat, and one read from a cloud scheduled task.
+- [ ] 2e. The owner deploys each mailbox with `gmail-mcp remote deploy` as `docs/remote.md`
+      says, then the acceptance check below from a claude.ai cloud chat, and one read from a
+      cloud scheduled task. 2026-12-10: both mailboxes deployed once with the shell script;
+      both need a redeploy for `/health` and the second URL, and the second a `rotate`.
 - Acceptance: the Stage 1 criteria hold from a claude.ai cloud chat.
 
 ---
@@ -361,8 +366,24 @@ scheduled tasks, which cannot see a local stdio server.
   Critical; its four Warnings and four of its Suggestions are fixed. Not fixed: an empty
   `GMAIL_MCP_EMAIL` counting as set, a raw traceback for an unreadable secret file, tests for
   a lower-case scheme and a mismatched `Origin`.
+- 2026-12-10, Stage 2 — The owner's first real deploys, with the shell script, found:
+  `gcloud` acts as the active account, which may not own the mailbox's project (now always
+  `--account` the mailbox's address); `/healthz` gets 404 from Cloud Run's front end, which
+  reserves some paths ending in z (route now `/health`); `status.url` isn't the predictable
+  URL gcloud prints, so the script switched hosts and made a second revision (the server now
+  answers several hosts); the check hung without a timeout; and an interrupted run lost the
+  new bearer token, printed only at the end (now printed when made).
+- 2026-12-10, Stage 2 — `gmail-mcp remote` on the uncommitted tree on `22153f2`:
+  `uv sync --locked` ok; `uv run pytest` 106 passed (17 in `tests/test_cloudrun.py` against a
+  fake `gcloud` and `security`); `uv run ruff check .` ok; `uv run ruff format --check .` ok.
+  Not yet run against Google.
 
 ## Decisions
+- 2026-12-10 — Cloud Run setup as a Python command, `gmail-mcp remote`, rather than a shell
+  script — because its steps carry state and parsing (JSON from gcloud, secrets on stdin),
+  and in Python they are tested in the repo against a fake runner, with ruff, where the
+  shell version was tested only by hand. It reads the Keychain through `security`, so macOS
+  still asks the owner for each item.
 - 2026-12-09 — Remote access on Google Cloud Run, one service per mailbox in that mailbox's
   own Personal-mode project, each with its own service account; secrets in Secret Manager
   mounted as files; claude.ai authenticated by a long random bearer token per mailbox, of

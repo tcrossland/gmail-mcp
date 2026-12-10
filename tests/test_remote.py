@@ -8,6 +8,7 @@ from gmail_mcp import cli, remote, store
 
 TOKEN = "correct-horse-battery-staple"
 HOST = "mail.example.run.app"
+OTHER_HOST = "mail-abc123.a.run.app"
 MCP_HEADERS = {
     "accept": "application/json, text/event-stream",
     "content-type": "application/json",
@@ -39,7 +40,7 @@ def client(make_session):
     def make(routes=None):
         session, fake = make_session(routes or {}, alias="work")
         app = remote.build_http_app(
-            session, public_host=HOST, expected_sha256=remote.token_sha256(TOKEN)
+            session, public_hosts=[HOST, OTHER_HOST], expected_sha256=remote.token_sha256(TOKEN)
         )
         return TestClient(app, base_url=f"https://{HOST}"), fake
 
@@ -83,7 +84,7 @@ def test_request_for_another_host_is_refused(client):
 def test_health_check_answers_without_a_token_and_names_no_mailbox(client):
     test_client, fake = client()
     with test_client:
-        response = test_client.get("/healthz")
+        response = test_client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert fake.requests == []
@@ -106,7 +107,7 @@ def test_right_token_reaches_the_tools_and_results_name_the_mailbox(client):
 def test_bad_token_hash_is_refused_at_start(make_session):
     session, _ = make_session({})
     with pytest.raises(ValueError, match="SHA-256"):
-        remote.build_http_app(session, public_host=HOST, expected_sha256="not-a-hash")
+        remote.build_http_app(session, public_hosts=[HOST], expected_sha256="not-a-hash")
 
 
 def test_new_bearer_token_matches_its_hash_and_is_long():
@@ -192,3 +193,24 @@ def test_a_bad_port_variable_breaks_only_serve_http(monkeypatch):
         cli.parser().parse_args(
             ["serve-http", "--alias", "work", "--email", "a@example.com", "--public-host", HOST]
         )
+
+
+def test_every_public_host_is_answered(client):
+    test_client, _ = client()
+    with test_client:
+        response = post(test_client, INITIALIZE, host=OTHER_HOST)
+    assert response.status_code == 200
+
+
+def test_public_hosts_split_on_commas_and_spaces():
+    assert cli.public_hosts("a.run.app b.run.app,c.run.app, ") == [
+        "a.run.app",
+        "b.run.app",
+        "c.run.app",
+    ]
+
+
+def test_no_public_host_is_refused(make_session):
+    session, _ = make_session({}, alias="work")
+    with pytest.raises(ValueError):
+        remote.build_http_app(session, public_hosts=[], expected_sha256="ab" * 32)

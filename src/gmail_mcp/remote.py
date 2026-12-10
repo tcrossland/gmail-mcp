@@ -1,7 +1,7 @@
 """The MCP server for one mailbox over streamable HTTP, for claude.ai custom connectors.
 
 The endpoint is public, so a bearer token is its only guard. The server holds just the
-token's SHA-256 and compares in constant time. `/healthz` answers without a token and says
+token's SHA-256 and compares in constant time. `/health` answers without a token and says
 nothing about the mailbox.
 """
 
@@ -10,6 +10,7 @@ import hmac
 import json
 import re
 import secrets
+from collections.abc import Sequence
 
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -18,7 +19,7 @@ from . import gmail
 from .server import build_server
 
 MCP_PATH = "/mcp"
-HEALTH_PATH = "/healthz"
+HEALTH_PATH = "/health"  # not /healthz: Cloud Run reserves some paths ending in z
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -48,7 +49,7 @@ async def _respond(send: Send, status: int, body: dict, extra: list | None = Non
 
 
 def require_bearer(app: ASGIApp, expected_sha256: str) -> ASGIApp:
-    """Wrap an ASGI app: `/healthz` answers 200, every other request needs the bearer token."""
+    """Wrap an ASGI app: `/health` answers 200, every other request needs the bearer token."""
 
     async def guarded(scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":  # start-up and shutdown, needed by the session manager
@@ -71,8 +72,15 @@ def require_bearer(app: ASGIApp, expected_sha256: str) -> ASGIApp:
     return guarded
 
 
-def build_http_app(session: gmail.Session, *, public_host: str, expected_sha256: str) -> ASGIApp:
-    """The mailbox's tools at `/mcp`, behind the bearer check, answering only `public_host`."""
+def build_http_app(
+    session: gmail.Session, *, public_hosts: Sequence[str], expected_sha256: str
+) -> ASGIApp:
+    """The mailbox's tools at `/mcp`, behind the bearer check, answering only `public_hosts`.
+
+    A Cloud Run service has two URLs, so the server may need to answer to both host names.
+    """
+    if not public_hosts:
+        raise ValueError("at least one public host is needed")
     if not SHA256_HEX.fullmatch(expected_sha256):
         raise ValueError("the bearer token's SHA-256 must be 64 lower-case hex characters")
     app = build_server(session).streamable_http_app(
@@ -81,9 +89,9 @@ def build_http_app(session: gmail.Session, *, public_host: str, expected_sha256:
         json_response=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
-            allowed_hosts=[public_host],
-            allowed_origins=[f"https://{public_host}"],
+            allowed_hosts=list(public_hosts),
+            allowed_origins=[f"https://{host}" for host in public_hosts],
         ),
-        host=public_host,
+        host=public_hosts[0],
     )
     return require_bearer(app, expected_sha256)

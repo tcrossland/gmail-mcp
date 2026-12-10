@@ -48,3 +48,12 @@ or local settings, not Google's scopes, carry them.
   reused for updates and rotation but sets `GMAIL_MCP_PUBLIC_HOST` from the guessed URL, undoing
   a later `--update-env-vars` fix; Keychain-to-gcloud pipes lack `pipefail`; `cli.parser()`
   runs `int(os.environ["PORT"])` for every command. Recheck each against the code.
+
+- **cloudrun.py / `gmail-mcp remote` (reviewed 2026-12-10, uncommitted tree on 22153f2)**: weak
+  spots found: `rotate` stores the new hash (`put_secret`) before showing the token, and deploy
+  mounts `:latest`, so a failure leaves a live hash nobody knows; `rotate` refuses when no
+  service exists, so a deploy that died after printing the token has no recovery; `remove`
+  deletes the project-wide `roles/run.builder` binding (shared in the ADR 0003 shared-project
+  fallback) and reports already-missing resources as failures; budget `--filter-projects` uses
+  the project ID, the API may want the number. `.gcloudignore` and `.dockerignore` limit the
+  uploaded source to pyproject, uv.lock, README, src. Recheck each.

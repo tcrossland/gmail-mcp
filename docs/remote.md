@@ -11,138 +11,79 @@ The server has the same eight tools as the local one and no tool that sends mail
 public; a bearer token, which only you and claude.ai hold, is the guard. The server stores
 only the token's SHA-256.
 
+`gmail-mcp remote` does the Google Cloud part through `gcloud`. You run it, signed in as the
+mailbox's address; it prints each `gcloud` command that changes something before running it.
+Adding the connector in claude.ai stays manual, since claude.ai has no API for it.
+
 ## Before you start
 
 - The mailbox is set up locally: [setup.md](setup.md) steps 1 to 3 done, and
   `gmail-mcp status` reports it. The remote server uses the same OAuth client and refresh
   token, copied from the Keychain into Google Secret Manager.
-- The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) is installed, and you're
-  signed in to it as the mailbox's own account, the one that created its Personal-mode
-  project:
+- The [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) is installed and signed in
+  as the mailbox's address, the account that created its Personal-mode project.
+  `gmail-mcp remote` runs `gcloud` as that address whichever account is active, so other accounts can stay
+  signed in. If `gcloud auth list` doesn't list the address, sign it in:
 
 ```bash
-gcloud auth login --no-launch-browser
+gcloud auth login <address> --no-launch-browser
 ```
 
-  The command prints a link: open it in a browser, sign in as the mailbox's account, and paste
-  the code it shows back into the terminal.
-- A billing account you can link to the project. Docker isn't needed: Cloud Build builds the
-  image from the repository's `Dockerfile`.
+  The command prints a link: open it in a browser, sign in as that address, and paste the code
+  it shows back into the terminal. It also makes the address `gcloud`'s active account;
+  `gcloud config set account <other-address>` switches back.
+- You know the mailbox's project ID, shown at the top of its page in the Cloud console, and
+  have picked a region near you from Cloud Run's Tier 1 regions on its
+  [pricing page](https://cloud.google.com/run/pricing).
+- If the project has no billing account linked yet, you have one you can link: its ID is in
+  `gcloud billing accounts list`. Docker isn't needed: Cloud Build builds the image from the
+  repository's `Dockerfile`.
 
-Run every block below in the same terminal, after setting these. Replace the placeholders;
-`<project-id>` is the mailbox's Personal-mode project, shown at the top of its console page.
-Choose a region near you from Cloud Run's Tier 1 regions on its
-[pricing page](https://cloud.google.com/run/pricing).
+## 1. Deploy
+
+Replace the placeholders, and leave out `--billing-account` if the project already has
+billing linked:
 
 ```bash
-export ALIAS=<alias> EMAIL=<address> PROJECT=<project-id> REGION=<region> && export SERVICE="gmail-mcp-$ALIAS" && export SA="$SERVICE@$PROJECT.iam.gserviceaccount.com"
+cd /path/to/gmail-mcp && uv run gmail-mcp remote deploy --alias <alias> --email <address> --project <project-id> --region <region> --billing-account <billing-account-id>
 ```
 
-## 1. Link billing and enable the APIs
+It prints a heading for each step:
 
-Link the billing account to the project in the console:
-<https://console.cloud.google.com/billing/linkedaccount>. Check the project picker shows the
-mailbox's project first. Then enable the APIs the server needs:
+- **Billing and APIs:** links the billing account if none is linked, then enables Cloud Run,
+  Cloud Build, Artifact Registry, Secret Manager and the budgets API.
+- **Budget:** 2 a month in the billing account's currency, alerting at 50% and 100% of actual
+  spend and at 100% of forecast. If it can't create one, it warns and carries on; create it in
+  the console under **Billing** > **Budgets & alerts**
+  (<https://console.cloud.google.com/billing/budgets>) with those settings, scoped to the
+  project. A budget alerts; it doesn't stop spending.
+- **Service account:** `gmail-mcp-<alias>`, which can read this mailbox's four secrets and
+  nothing else.
+- **Secrets:** copies the OAuth client, the refresh token and the address from the Keychain
+  straight into Secret Manager, without showing them. macOS asks whether `security` may read
+  each item: choose **Allow**, not **Always Allow**. It makes a bearer token, stores its
+  SHA-256 as the fourth secret and prints the token straight away.
+- **Build role and deploy:** lets Cloud Build build the image and deploys it, which takes a
+  few minutes. A Cloud Run service has two URLs; the server answers to the predictable one,
+  `https://gmail-mcp-<alias>-<project-number>.<region>.run.app`, and to any URL the service
+  already had, so a connector added with that one keeps working.
+- **Check:** a request without the token must get 401 and `/health` 200 within half a minute,
+  or it stops.
 
-```bash
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com --project "$PROJECT"
-```
+At the end it prints the connector URL and the bearer token again. Keep the terminal open for
+step 2. If a run stops after printing the token and you didn't copy it, run `rotate` (below)
+for a new one.
 
-If the console won't link billing to a Personal-mode project, or the APIs won't enable, stop
-here: ADR 0003's fallback is one new hosting project under your organisation, and these steps
-change to match.
+If linking billing or enabling the APIs fails on a Personal-mode project, stop there: ADR
+0003's fallback is one new hosting project under your organisation, and `--project` then
+names that project for both mailboxes.
 
-## 2. Set a budget alert
-
-In the console, open **Billing** > **Budgets & alerts** > **Create budget**
-(<https://console.cloud.google.com/billing/budgets>). Scope it to the project, set 2 a month in
-the billing account's currency, and alert at 50% and 100% of actual spend and at 100% of forecast spend. A budget alerts; it
-doesn't stop spending.
-
-## 3. Create the service account
-
-```bash
-gcloud iam service-accounts create "$SERVICE" --project "$PROJECT" --display-name "gmail-mcp for $ALIAS"
-```
-
-The server runs as this account, and it can read this mailbox's four secrets and nothing else.
-
-## 4. Store the secrets
-
-Copy the OAuth client, the refresh token and the verified address from the Keychain straight
-into Secret Manager. `security -w` writes each value to the pipe, so it is never shown or saved
-to a file. macOS asks whether `security` may read each item: choose **Allow**, not **Always
-Allow**. `pipefail` stops the loop if a Keychain read fails, rather than storing an empty secret.
-
-```bash
-set -o pipefail; for name in client refresh-token address; do security find-generic-password -s gmail-mcp -a "$ALIAS/$name" -w | gcloud secrets create "$SERVICE-$name" --project "$PROJECT" --replication-policy=automatic --data-file=- || break; done
-```
-
-Make the bearer token. The command prints the token, once, and its SHA-256:
-
-```bash
-cd /path/to/gmail-mcp && uv run gmail-mcp new-bearer --alias "$ALIAS"
-```
-
-Keep the terminal open: the token goes into claude.ai in step 6, and nowhere else. Store the
-hash, replacing `<sha256>` with the second line the command printed:
-
-```bash
-printf %s '<sha256>' | gcloud secrets create "$SERVICE-bearer-sha256" --project "$PROJECT" --replication-policy=automatic --data-file=-
-```
-
-Check that each of the four secrets holds a value. This prints each one's length, not its
-contents; a 0 means that secret is empty, so delete it with `gcloud secrets delete` and create it
-again:
-
-```bash
-for name in client refresh-token address bearer-sha256; do printf '%s: ' "$name"; gcloud secrets versions access latest --secret "$SERVICE-$name" --project "$PROJECT" | wc -c; done
-```
-
-Let the service account read the four secrets:
-
-```bash
-for name in client refresh-token address bearer-sha256; do gcloud secrets add-iam-policy-binding "$SERVICE-$name" --project "$PROJECT" --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor || break; done
-```
-
-## 5. Deploy
-
-A Cloud Run URL has the form `https://<service>-<project-number>.<region>.run.app`, so the
-server's public host can be set before the first deploy. Cloud Build builds through the
-project's Compute Engine default service account, which needs the Cloud Run builder role:
-
-```bash
-export NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)') && export HOST="$SERVICE-$NUMBER.$REGION.run.app" && gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" --role=roles/run.builder
-```
-
-```bash
-cd /path/to/gmail-mcp && gcloud run deploy "$SERVICE" --source . --project "$PROJECT" --region "$REGION" --service-account "$SA" --no-invoker-iam-check --min-instances 0 --max-instances 2 --set-env-vars "GMAIL_MCP_ALIAS=$ALIAS,GMAIL_MCP_EMAIL=$EMAIL,GMAIL_MCP_PUBLIC_HOST=$HOST,GMAIL_MCP_SECRETS_DIR=/secrets" --set-secrets "/secrets/client/value=$SERVICE-client:latest,/secrets/refresh-token/value=$SERVICE-refresh-token:latest,/secrets/address/value=$SERVICE-address:latest,/secrets/bearer-sha256/value=$SERVICE-bearer-sha256:latest" --quiet
-```
-
-`--no-invoker-iam-check` makes the service public, as Google recommends for a public service;
-the bearer token is the check. The first deploy creates an Artifact Registry repository named
-`cloud-run-source-deploy` for the image.
-
-Check the URL matches `$HOST`, and that the server refuses a request without the token and
-answers its health check:
-
-```bash
-gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)' && echo "https://$HOST" && curl -s -o /dev/null -w 'no token: %{http_code}\n' -X POST "https://$HOST/mcp" && curl -s -w ' health: %{http_code}\n' "https://$HOST/healthz"
-```
-
-Expect the two URLs to match, `no token: 401` and `health: 200`. If the URLs differ, take the
-host from the service and set it there:
-
-```bash
-export HOST=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)' | sed 's|^https://||') && echo "$HOST" && gcloud run services update "$SERVICE" --project "$PROJECT" --region "$REGION" --update-env-vars "GMAIL_MCP_PUBLIC_HOST=$HOST"
-```
-
-## 6. Add the connector in claude.ai
+## 2. Add the connector in claude.ai
 
 1. In claude.ai, open **Customize** > **Connectors** > **Add** > **Add custom connector**.
-2. Name it after the mailbox, for example `Gmail (<alias>)`, and give the URL
-   `https://<host>/mcp`.
-3. Under the advanced settings, send the bearer token from step 4 as **Authorization:
+2. Name it after the mailbox, for example `Gmail (<alias>)`, and give the connector URL
+   `deploy` printed.
+3. Under the advanced settings, send the bearer token `deploy` printed as **Authorization:
    Bearer**. Changing it later means removing the connector and adding it again.
 4. On the connector's page, under **Tool permissions**, set the seven read tools to **Always
    allow** and `create_draft` to **Needs approval**.
@@ -158,55 +99,40 @@ made.
 
 ## Updating the server
 
-Each deploy makes a new revision; the secrets stay as they are. In a new terminal, first run the
-`export` block from [Before you start](#before-you-start) again, then take the host from the
-deployed service, so a redeploy can't put back a host that step 5 had to correct:
-
-```bash
-export HOST=$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)' | sed 's|^https://||') && echo "$HOST"
-```
-
-Then deploy:
-
-```bash
-cd /path/to/gmail-mcp && gcloud run deploy "$SERVICE" --source . --project "$PROJECT" --region "$REGION" --service-account "$SA" --no-invoker-iam-check --min-instances 0 --max-instances 2 --set-env-vars "GMAIL_MCP_ALIAS=$ALIAS,GMAIL_MCP_EMAIL=$EMAIL,GMAIL_MCP_PUBLIC_HOST=$HOST,GMAIL_MCP_SECRETS_DIR=/secrets" --set-secrets "/secrets/client/value=$SERVICE-client:latest,/secrets/refresh-token/value=$SERVICE-refresh-token:latest,/secrets/address/value=$SERVICE-address:latest,/secrets/bearer-sha256/value=$SERVICE-bearer-sha256:latest" --quiet
-```
+After a change to the code, run the step 1 command again. It keeps the secrets, the token and
+the host that exist, and deploys a new revision.
 
 ## Rotating the bearer token
 
-Make a new token with `new-bearer`, then add its hash as a new version and redeploy:
-
 ```bash
-printf %s '<new-sha256>' | gcloud secrets versions add "$SERVICE-bearer-sha256" --project "$PROJECT" --data-file=-
+cd /path/to/gmail-mcp && uv run gmail-mcp remote rotate --alias <alias> --email <address> --project <project-id> --region <region>
 ```
 
-Redeploy as in [Updating the server](#updating-the-server), which starts instances that read
-the new hash. Remove the
-connector in claude.ai and add it again with the new token. Destroy the old version, since a
-disabled version is still billed: list them with
-`gcloud secrets versions list "$SERVICE-bearer-sha256" --project "$PROJECT"`, then
-`gcloud secrets versions destroy <version> --secret "$SERVICE-bearer-sha256" --project "$PROJECT"`.
+This makes a new token, switches the service to it and destroys the old hash's versions, so
+the old token stops working at once. It prints the new token: remove the connector in
+claude.ai and add it again with it, as in step 2.
 
 ## The refresh token is shared
 
 The local server and the remote one use the same refresh token. `gmail-mcp login --relink` or
-`logout` revokes it at Google, which stops both. After a relink, copy the new token into a new
-secret version, then redeploy as in [Updating the server](#updating-the-server):
+`logout` revokes it at Google, which stops both. After a relink, copy the new token to the
+service:
 
 ```bash
-set -o pipefail; security find-generic-password -s gmail-mcp -a "$ALIAS/refresh-token" -w | gcloud secrets versions add "$SERVICE-refresh-token" --project "$PROJECT" --data-file=-
+cd /path/to/gmail-mcp && uv run gmail-mcp remote refresh-token --alias <alias> --email <address> --project <project-id> --region <region>
 ```
 
 ## Removing remote access
 
-Remove the connector in claude.ai. Then, with the `export` block from
-[Before you start](#before-you-start) run again, delete the service, its secrets, its service
-account and the build role step 5 granted:
+Remove the connector in claude.ai, then:
 
 ```bash
-gcloud run services delete "$SERVICE" --project "$PROJECT" --region "$REGION" --quiet && for name in client refresh-token address bearer-sha256; do gcloud secrets delete "$SERVICE-$name" --project "$PROJECT" --quiet; done && gcloud iam service-accounts delete "$SA" --project "$PROJECT" --quiet && export NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)') && gcloud projects remove-iam-policy-binding "$PROJECT" --member="serviceAccount:$NUMBER-compute@developer.gserviceaccount.com" --role=roles/run.builder
+cd /path/to/gmail-mcp && uv run gmail-mcp remote remove --alias <alias> --email <address> --project <project-id> --region <region> --yes
 ```
 
-This leaves the project, which also holds the mailbox's OAuth client, and the image in Artifact
-Registry. Delete the image from the console's Artifact Registry page if you won't deploy again.
-Local access is unaffected.
+This deletes the service, its secrets, its service account, the build role and the budget,
+and lists anything it couldn't delete.
+It leaves the project, which also holds the mailbox's OAuth client, and the built images in
+Artifact Registry; delete those from the console's Artifact Registry page if you won't deploy
+again. Without `--yes` it asks you to type the alias first. Local access is
+unaffected.
