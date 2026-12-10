@@ -38,6 +38,9 @@ Still open or partly open:
   allowedDomains asks); Google hosts are denied outright. Check the wording stays honest.
   setup.md's template must match the real mail folder's settings.json (12 deny rules in the
   template, 13 mcp__ rules added per machine, enabledPlugins in prose).
+  Since b495307 (2026-12-10) the README is a summary: tool detail is in docs/tools.md, and
+  why **Needs approval** is weaker than **Always ask** is only in remote.md's connector
+  section and the ADRs. Check pointers that cite the README for it (SECURITY.md).
 - **Third-party claims (2026-12-10, review of docs/pre-publish)**: ADR 0003 says Anthropic
   holds the bearer token and so has access to the mail in remote use. Any sentence saying "no
   third party" has access must be scoped to Google tokens or to local use; grep

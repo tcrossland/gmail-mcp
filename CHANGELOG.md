@@ -18,9 +18,9 @@ No version has been released yet: everything so far is under Unreleased.
   bearer token, with the Google client and token kept in Secret Manager. Setup:
   `docs/remote.md`.
 - `--manage` at sign-in opts a mailbox in to eighteen tools that label, archive, trash, mark
-  spam, manage labels and edit drafts. See "Tools that change mail" in the README.
+  spam, manage labels and edit drafts. See "Tools that change mail" in `docs/tools.md`.
 - `--send` at sign-in opts a mailbox in to `send_message`, `reply` and `forward`. See "Tools
-  that send mail" in the README.
+  that send mail" in `docs/tools.md`.
 - `download_attachment` reads an attachment of up to 12 MB.
 - Drafts and sent mail show your name beside the mailbox's address.
 - `gmail-mcp --version` prints the version, and `list_accounts` gives it as `server_version`.

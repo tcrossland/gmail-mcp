@@ -199,7 +199,7 @@ to steer Claude into copying one mailbox's content into a draft in another.
 
 To let Claude also label, archive, trash and mark mail as spam, manage labels and edit drafts
 in this mailbox, sign in with `--manage`. The tools and what opting in risks are under
-[Tools that change mail](../README.md#tools-that-change-mail). For a mailbox already linked
+[Tools that change mail](tools.md#tools-that-change-mail). For a mailbox already linked
 (leave out `--relink` for a new one):
 
 ```bash
@@ -244,7 +244,7 @@ To opt out, run the same command without `--manage` and remove those rules.
 
 To let Claude send, reply and forward from this mailbox, sign in with `--send`, keeping
 `--manage` if the mailbox has it. The tools and what opting in risks are under
-[Tools that send mail](../README.md#tools-that-send-mail).
+[Tools that send mail](tools.md#tools-that-send-mail).
 
 ```bash
 cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address> --relink --send
@@ -263,6 +263,60 @@ Read the recipients and the text before approving each one: sent mail can't be r
 These three tools send data out of the mail folder, which its settings otherwise prevent, so
 your approval of each call is what stands between a message's instructions and your mail
 leaving. To opt out, run the command without `--send` and remove those rules.
+
+## The command line
+
+| Command | What it does |
+|---|---|
+| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again; `--manage` adds the tools that change mail and `--send` the ones that send it. |
+| `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
+| `gmail-mcp remote rotate` | Replaces the service's bearer token. |
+| `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
+| `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
+| `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
+| `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
+| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token; `--manage` adds the tools that change mail and `--send` the ones that send it. |
+| `gmail-mcp status` | Checks the Keychain's token reaches the expected address. |
+| `gmail-mcp logout` | Revokes the token and removes it from the Keychain; `--forget-client` removes the client too, and `--keep-grant` leaves the token valid for a deployed server. |
+| `gmail-mcp serve` | Runs the MCP server over stdio. Claude Code starts it. |
+| `gmail-mcp new-bearer` | Makes a bearer token for `serve-http` and prints its SHA-256. |
+
+Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
+`--email`; the `remote` commands also take `--project` and `--region`. Run
+`uv run gmail-mcp <command> --help` for the rest, and `uv run gmail-mcp --version` for the
+version.
+
+## Where tokens live
+
+A mailbox linked with `remote link` keeps its secrets only in Secret Manager, in its own
+project: `gmail-mcp-<alias>-client` holds the OAuth client, `-refresh-token` the token,
+`-address` the address the sign-in verified and `-bearer-sha256` the bearer token's hash.
+
+A mailbox linked with `login` keeps them in your login keychain, under the service
+`gmail-mcp`: `<alias>/client`, `<alias>/refresh-token` and `<alias>/address`. Keychain Access
+shows them. If it is also deployed, Secret Manager holds a copy of each.
+
+The tokens are stored nowhere else.
+
+## Revoking access
+
+For a mailbox linked with `login`:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias>
+```
+
+`logout` revokes the token at Google and deletes it from the Keychain. A deployed server that
+shares the token stops working too.
+
+For a mailbox linked with `remote link`, remove the app at
+<https://myaccount.google.com/connections>, which works for any mailbox, or delete the
+mailbox's Google Cloud project.
+
+To take a mailbox down completely, see
+[Removing remote access](remote.md#removing-remote-access) for the Cloud Run service and its
+secrets, and [Removing a mailbox](#removing-a-mailbox) for the Keychain entries, the local
+registration and its permission rules.
 
 ## Removing a mailbox
 
