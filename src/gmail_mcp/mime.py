@@ -28,6 +28,12 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
         _clean_header(name, value)
         _, address = email.utils.parseaddr(value)
         if "@" not in address:
+            if "," in value:
+                raise DraftError(
+                    f"{name} has an entry with a comma: {value!r}. Give each address as its "
+                    "own list entry, and put a name that holds a comma in double quotes, as in "
+                    '"Smith, John" <john@example.com>'
+                )
             raise DraftError(f"{name} has an address without @: {value!r}")
         cleaned.append(value.strip())
     return ", ".join(cleaned)
