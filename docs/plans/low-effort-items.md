@@ -47,7 +47,17 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 - [x] One charset reader in `mime.py`
 
 ## Stage 4 — Docs, checks and review   [current]
-- [ ] README, SECURITY.md, changelog and backlog
+- [x] README, SECURITY.md, changelog and backlog
 - [ ] `minnel:code-reviewer` on the branch diff
 
 ## Deviations and decisions
+- 2026-12-10, Stage 2 — the address and subject checks also run in `forward` and
+  `update_draft`, before the signature is read, since they cost nothing there.
+- 2026-12-10, Stage 3 — a body whose charset name a header couldn't carry is now decoded
+  as UTF-8 without trying the name first. No codec Python knows has such a name.
+- 2026-12-10, Stage 4 — no changelog line beyond the tool count: each fix refines a
+  capability Unreleased already lists.
+- 2026-12-10, Stage 4 — checks before the review, on the commit that holds this note:
+  `uv sync --locked` ok; `uv run pytest` 653 passed; `uv run ruff check .` and `uv run ruff
+  format --check .` clean. The 14 label-tool tests and the 24 tests of the six fixes were
+  shown failing before their changes.

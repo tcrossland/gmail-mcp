@@ -25,7 +25,8 @@ can't make it do more than the tool call asked.
 - **Time.** A pattern that runs over mail is written to take time in step with the mail's
   length, and a test times it on long input, so a crafted message can't stall the server.
 - **Size.** A forward or a quoting reply refuses a message over 10 MB, a download refuses an
-  attachment over 12 MB, and new attachments are refused over 20 files or 10 MB together.
+  attachment over 12 MB, and new attachments are refused over 20 files or 10 MB together. A
+  quoting reply's files and the original it quotes share one 10 MB limit.
 
 A bug in any of these is a vulnerability. So is a way to reach a tool the mailbox didn't opt
 in to, to read a token, or to get past the bearer token of a deployed server.

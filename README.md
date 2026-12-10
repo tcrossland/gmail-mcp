@@ -95,7 +95,11 @@ version. None can send from another address.
 `create_draft`, `send_message` and `reply` take `attachments`: up to 20 files and 10 MB
 together. A file is given in the call as base64, or named by the `message_id` and `part_id`
 of an attachment already in the mailbox, which the server fetches itself. `update_draft`
-refuses a draft that has files.
+refuses a draft that has files. In a reply that quotes the original, the files share the
+10 MB with the quoted text and the pictures it shows; `quote_original` false leaves the
+whole 10 MB to the files. A file's name can't be an encoded word such as
+`=?utf-8?b?...?=`, which a mail program may show as some other name. A reply that quotes
+lists the pictures it carried as `inline_pictures` in its result, as a forward does.
 
 In claude.ai, naming a file in the mailbox is the form that works. A file uploaded to the
 chat can't be handed to the server: the model would have to write its base64 out in the
