@@ -43,6 +43,16 @@ Open at 8207bdc (see whether later commits closed them):
 - Fixtures: `tests/test_mime.py` still has the repo owner's real name as a display name;
   "Tom..." variants in test_gmail.py.
 
+Reviewed 2026-12-10, 41d9210 (`SENT_TO_CHECK` 10 to 50):
+- Closed by then: a failed message read (`GmailError`) is passed over, not the end of the loop.
+- The worst case is not 50 timeouts. `sent_sender_name` catches `GmailError` only, so a
+  network error or timeout leaves the loop and `server.named` gives up on the name. The slow
+  case is 50 reads that each answer: one list plus 50 sequential metadata GETs.
+- The name is not kept between starts, and `cloudrun.py` deploys with `--min-instances=0`,
+  so a mailbox with no name in the window pays the full walk on every cold start, before the
+  port opens (`named` runs ahead of `build_http_app` in `cli.py`). Unmeasured.
+- A found name mends itself: later sends carry it, so the next start stops at the first read.
+
 Unverified against real Gmail (owner only): whether a message someone else sends with the
 mailbox's address in From can carry the SENT label; whether `messages.list` with
 `labelIds=SENT` is newest first; whether Gmail keeps or rewrites the From name on an API send
