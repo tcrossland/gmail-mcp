@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 7 of 7
+**Status:** done (2026-12-10)
 
 ## Goal
 
@@ -59,7 +59,7 @@ opted in still has no tool that sends. Decision: ADR 0006
 - [x] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
 - Acceptance: no Critical finding outstanding.
 
-## Stage 7 — first real run (owner)   [current]
+## Stage 7 — first real run (owner)   [done]
 - [x] `remote link --relink --manage --send` on one mailbox: `list_accounts` reports
       `can_send: true`, which shows Google lists `gmail.send` beside `gmail.compose`.
 - [x] Send, reply, reply to all and forward a message with an attachment, to the owner's
