@@ -1,6 +1,6 @@
 # Plan: send, reply, forward and attachment download   (approved 2026-12-10)
 
-**Status:** in progress — Stage 6 of 7
+**Status:** in progress — Stage 7 of 7
 
 ## Goal
 
@@ -55,21 +55,21 @@ opted in still has no tool that sends. Decision: ADR 0006
 - Acceptance: a reader can opt a mailbox in and out from the docs alone, and the docs say
   what an opted-in mailbox risks.
 
-## Stage 6 — review   [current]
-- [ ] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
+## Stage 6 — review   [done]
+- [x] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
 - Acceptance: no Critical finding outstanding.
 
-## Stage 7 — first real run (owner)   [not started]
-- [ ] `remote link --relink --manage --send` on one mailbox: `list_accounts` reports
+## Stage 7 — first real run (owner)   [current]
+- [x] `remote link --relink --manage --send` on one mailbox: `list_accounts` reports
       `can_send: true`, which shows Google lists `gmail.send` beside `gmail.compose`.
-- [ ] Send, reply, reply to all and forward a message with an attachment, to the owner's
+- [x] Send, reply, reply to all and forward a message with an attachment, to the owner's
       other address. Send a draft that already exists.
 - [ ] Download an attachment in claude.ai, of a text type, an image and a PDF.
-- [ ] The other mailbox has no tool that sends.
-- [ ] A forward stays in its thread though its subject changes and it has no References.
-- [ ] Forward a message from Apple Mail with an attachment, and reply to one with a
-      Reply-To.
-- [ ] Forward a message whose attachment has a non-ASCII name: it isn't wrongly refused.
+- [x] The other mailbox has no tool that sends.
+- [x] A forward stays in its thread though its subject changes and it has no References.
+- [x] Reply to a message with a Reply-To: refused until `to` is given.
+- [ ] Forward a message from Apple Mail with an attachment.
+- [x] Forward a message whose attachment has a non-ASCII name: it isn't wrongly refused.
 - [ ] **Always ask** on the sending tools in Research mode and in a scheduled task.
 - [ ] Opt out: a relink without `--send` removes the tools.
 - Acceptance: every item holds.
@@ -137,6 +137,25 @@ Written before the code they cover, and seen failing.
 - 2026-12-10, Stage 6 — left as they are: a draft edited in Gmail between the check and the
   send goes as edited, with the earlier recipients reported; a file whose name Python and
   Gmail decode differently makes a forward refuse, naming the file.
+- 2026-12-10, Stage 7 — the owner deployed the branch to both services and signed one
+  mailbox in with `--manage --send`; `list_accounts` reported `can_send: true`, so Google
+  does list `gmail.send` beside `gmail.compose`. From claude.ai, each call approved by hand:
+  - `send_message` delivered a new message, and the other mailbox received it.
+  - `reply` went to the From address only, and `reply` to all added the Cc'd address and
+    left this mailbox out. Both arrived in the recipient's copy of the thread.
+  - `forward` carried a 180,679-byte picture named with an accent, which arrived at the same
+    size. It stayed in the sender's thread; the recipient sees a new conversation.
+  - `send_message` with a draft's id sent it and reported its recipients, so `drafts.send`
+    takes a body of the id alone and `drafts.get` reads with `format=metadata`.
+  - A reply to a newsletter with a Reply-To was refused, naming the address.
+  - The other mailbox, on the same code, had nine tools and none that sends.
+  - `download_attachment` returned the picture and claude.ai saved it as a file, but the
+    chat said it couldn't view it. A text file and a PDF weren't tried.
+  - **Always ask** stopped each send for approval. The prompt lists the call's arguments,
+    `Reply all: true` included, and offers an **Always allow** button beside **Allow once**.
+  - Mail the server sends shows the bare address as its sender, with no display name.
+  Still to do: a text file and a PDF download, a forward of Apple Mail's layout, Research
+  mode and a scheduled task, and opting out.
 
 ## Decisions
 
