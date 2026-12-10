@@ -179,6 +179,17 @@ Python 3.15 for the project. For claude.ai you also need the
 [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and a billing account; for
 Claude Code, a Mac and [Claude Code](https://code.claude.com).
 
+Clone the repository at a release tag, listed on its
+[tags page](https://github.com/tcrossland/gmail-mcp/tags):
+
+```bash
+git clone --depth 1 --branch <tag> https://github.com/tcrossland/gmail-mcp.git
+```
+
+Every command in these guides runs from that clone, and `remote deploy` builds the server's
+image from the clone's `Dockerfile`. There is no package to install: the `gmail-mcp` project
+on PyPI is someone else's and unrelated to this one.
+
 Each mailbox takes these steps, repeated under a new alias for each one:
 
 1. **Create its OAuth client** in a Google Cloud project of its own.
@@ -263,7 +274,8 @@ uv run ruff check . && uv run ruff format --check .
 The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
 touch the Keychain. CI runs the same commands on every pull request and on each push to `main`,
 and builds the `Dockerfile`'s image.
-Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Changes are listed in [CHANGELOG.md](CHANGELOG.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
+says how a change is made and reviewed.
 
 ### Updating the pinned dependencies
 

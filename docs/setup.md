@@ -9,8 +9,8 @@ Step 1 is needed however you use the mailbox. For claude.ai only, go from step 1
 [remote.md](remote.md), which signs in without the Keychain. Steps 2 to 5 set the mailbox up
 for Claude Code on this Mac; a mailbox set up that way can be deployed for claude.ai too.
 
-You need [uv](https://docs.astral.sh/uv/) installed and this repository cloned, and for steps
-2 to 5 a Mac.
+You need [uv](https://docs.astral.sh/uv/) installed and this repository cloned at a release
+tag ([README](../README.md#setting-up)), and for steps 2 to 5 a Mac.
 
 ## 1. Create the OAuth client in Google Cloud
 
