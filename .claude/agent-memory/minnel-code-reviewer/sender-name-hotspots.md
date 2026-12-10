@@ -40,8 +40,8 @@ Open at 8207bdc (see whether later commits closed them):
   mail, grant), each up to the client's 30 s timeout, where f99ddc2 paid two.
 - Mutants that survived at 8207bdc (17 tried, about 10 s): dropping `.strip()` in `own_name`;
   narrowing `own_name`'s `except Exception`. Earlier: dropping `from_name` in `update_draft`.
-- Fixtures: `tests/test_mime.py` still has the repo owner's real name as a display name;
-  "Tom..." variants in test_gmail.py.
+- Fixtures: a real display name once used in `tests/test_mime.py` is gone (checked
+  2026-12-10); `tests/test_gmail.py` keeps short "Tom..." strings for control-character cases.
 
 Reviewed 2026-12-10, 41d9210 (`SENT_TO_CHECK` 10 to 50):
 - Closed by then: a failed message read (`GmailError`) is passed over, not the end of the loop.

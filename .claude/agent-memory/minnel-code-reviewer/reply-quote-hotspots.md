@@ -17,17 +17,21 @@ Held, probed with hand-written MIME:
 - `create_draft` still only POSTs `/drafts`; `_send_reply` checks body and To before the raw
   fetch; errors and results pass `call` and `labelled`, so they name the alias.
 
-Open at b69f8f1:
+Found at b69f8f1 and closed by 005d3e0:
 - `read_original` reads From through `email.policy.default`, which raises `ValueError` for an
   encoded-word display name that decodes to CR or LF. `forward` always had this; the quoting
   default now brings it to `reply`, `send_message` and `create_draft`, as
-  "unexpected error: ValueError" with no pointer to `quote_original` false.
+  "unexpected error: ValueError" with no pointer to `quote_original` false. `_quoting` now
+  refuses it with that pointer. `forward` still reports it as an unexpected error.
+- U+2028 in a display name survived into the attribution line of the plain part.
+  `_attribution` now collapses whitespace to one line.
+- No test sent `send_message` with `quote_original` false through the tool; one does now.
+- SECURITY.md didn't say that quoted markup can close its quotation; it does now.
+
+Still open after 005d3e0:
 - The original's HTML sits inside `<blockquote>` uncleaned (owner's decision), so
   `</blockquote><p>text</p><blockquote>` puts the author's text outside the quotation in the
-  owner's reply. The plain part still marks it `>`. SECURITY.md doesn't say so.
-- U+2028 in a display name survives into the attribution line of the plain part.
-- No test sends `send_message` with `quote_original` false through the tool, so a slipped
-  positional argument in `server.send_message` would pass; `reply` and `create_draft` have one.
+  owner's reply. The plain part still marks it `>`. Documented, not prevented.
 - `send_message` with `draft_id` ignores `quote_original` without saying so.
 - A reply draft whose quote carries a picture is refused by `update_draft` (inline part), not
   rebuilt without the quote as its description suggests for other drafts.

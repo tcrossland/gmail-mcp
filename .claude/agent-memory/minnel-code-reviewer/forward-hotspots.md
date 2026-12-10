@@ -36,7 +36,8 @@ Re-reviewed 2026-12-10 at 3e52071 (`_QUOTE`, `&` in `_shown_by`'s boundary looka
 - Timing closed: 20 hostile shapes of 200,000 units (mixed whitespace kinds, repeated `src=`,
   `url( '`, `&quot;`, near-miss ids) each took under 0.13 s. The timing test has about 200x
   headroom under its 1 s limit; the old pattern would take minutes, with no pytest timeout.
-- Open: bare `&` in the lookahead ends an id, and `CONTENT_ID` allows `&` inside one. With
+- Closed by 945db25 (the lookahead now ends an id on a quote entity, not on any `&`). As
+  found: bare `&` in the lookahead ended an id, and `CONTENT_ID` allows `&` inside one. With
   parts `<a>` and `<a&b>`, `src=cid:a&b ` makes both pictures, against the comment "the whole
   id, not the start of a longer one". Reported in `inline_pictures`, and the sender could
   point at `a` anyway, so nothing is hidden. Narrower: `&quot;|&\#39;` in the lookahead (it

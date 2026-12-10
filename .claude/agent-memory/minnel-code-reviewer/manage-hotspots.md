@@ -38,7 +38,8 @@ seen by the reviewer: check them on the next review):
   permanently, never a received or sent message.
 
 Weak spots still open:
-- **Start-up**: one failed refresh at a cold start leaves that instance on eight tools, so
+- **Start-up**: one failed refresh at a cold start leaves that instance on the default
+  tools (nine since `download_attachment`; eight when this was found), so
   Cloud Run instances can differ. A retry was declined (plan Deviations), as were a fallback
   id in `_changed`, the mode in `status`, and renaming `server.addresses`: don't raise these
   again without new evidence.
