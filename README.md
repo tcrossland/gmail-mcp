@@ -148,8 +148,9 @@ backend `uv_build`, and `uv.lock` pins the rest with hashes. To move one:
 cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check .
 ```
 
-uv itself is pinned in the `Dockerfile` and in `.github/workflows/ci.yml`, which also pins its
-archive's checksum and each action's commit: move those with `uv_build`.
+uv itself is pinned in the `Dockerfile` and in `.github/workflows/ci.yml`: move both with
+`uv_build`, and replace the workflow's checksum with the new release's. The workflow also pins
+each action's commit.
 
 `uv tree --outdated` lists the packages with newer releases. After the update, restart Claude
 Code sessions in the mail folder so each server runs the new code.
