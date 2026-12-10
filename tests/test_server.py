@@ -306,6 +306,16 @@ def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
     assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True
 
 
+def test_a_server_says_how_to_show_a_link_to_gmail(make_session):
+    session, _ = make_session({})
+    for made in (
+        server.build_server(session),
+        server.build_server(session, manage=True, send=True),
+    ):
+        assert "view_url" in made.instructions
+        assert "titled with the subject" in made.instructions
+
+
 def test_a_server_says_whether_its_mailbox_can_send(make_session):
     session, _ = make_session({})
     for made in (server.build_server(session), server.build_server(session, manage=True)):
