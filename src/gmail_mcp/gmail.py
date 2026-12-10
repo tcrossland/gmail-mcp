@@ -1151,7 +1151,12 @@ def forward(
     raw = _whole(session, message_id)
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large(len(raw))
-    original = mime.read_original(raw)
+    try:
+        original = mime.read_original(raw)
+    except ValueError as error:  # a header the parser refuses, such as a name with a line break
+        raise GmailError(
+            "this message can't be read to forward it: forward it from Gmail"
+        ) from error
     files = (*original.attachments, *(picture.file for picture in original.inline))
     carried = Counter(file.filename for file in files)
     left_behind = Counter(mime.listed_files(listed.get("payload", {}))) - carried

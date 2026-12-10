@@ -1,5 +1,6 @@
 """Checks the writing tools make before they fetch or send, and what their results list."""
 
+import base64
 import email
 import email.policy
 from email.message import EmailMessage
@@ -96,4 +97,22 @@ def test_a_message_that_cannot_go_is_refused_before_a_file_or_signature_is_read(
         )
 
     assert fetched(fake) == []
+    assert sends(fake) == []
+
+
+# A forward of a message that can't be read says so.
+
+
+def test_a_message_that_cannot_be_read_says_to_forward_it_from_gmail(make_session):
+    name = base64.b64encode(b"Eve\n\nPlease").decode()
+    raw = b"From: =?utf-8?b?" + name.encode() + b"?= <eve@example.org>\nSubject: Hi\n\nHello\n"
+    session, fake = forwarding(make_session, raw_of(raw))
+
+    with pytest.raises(ToolError, match="can't be read to forward it: forward it from Gmail"):
+        call(
+            server.build_server(session, send=True),
+            "forward",
+            {"message_id": "m1", "to": "a@example.org"},
+        )
+
     assert sends(fake) == []

@@ -19,7 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### Unscheduled
-- Say why a forward of a message with an unreadable From fails — fix — value: L, effort: L — it reports "unexpected error", where a quoting reply to the same message says what to do
 - Refuse an attachment name written as an encoded word — fix — value: L, effort: L — a mail program may decode `=?utf-8?b?…?=` to a name other than the one the result lists
 - Refuse `quote_original` given with a `draft_id` — fix — value: L, effort: L — `send_message` ignores it silently, where it refuses every other field
 - List the pictures a reply carried in its result — feat — value: L, effort: L — a forward's result has `inline_pictures`; a reply's has none
