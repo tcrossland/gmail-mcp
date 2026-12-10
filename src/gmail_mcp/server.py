@@ -302,8 +302,9 @@ def _add_manage_tools(server: MCPServer, labelled, call) -> None:
     ) -> dict:
         """Replace a draft's recipients, subject and body with plain text; the old ones are
         lost, formatting included, so give every recipient again. It is not sent. A reply
-        draft stays in its thread, and an empty subject keeps the one the draft had. A draft
-        with an attachment, or from another From address, is refused: edit it in Gmail."""
+        draft stays in its thread, and an empty subject keeps the one the draft had. A draft with an
+        attachment, an inline image, a Reply-To or another From address is refused: edit it in
+        Gmail."""
         return labelled(
             call(
                 gmail.update_draft,

@@ -296,7 +296,7 @@ def test_tools_that_lose_or_overwrite_something_are_marked_destructive(make_sess
 def test_an_empty_answer_to_anything_but_a_delete_is_still_an_error(make_session):
     session, _ = make_session(
         {
-            ("GET", f"{API_PATH}/threads/t1"): httpx2.Response(200),
+            ("GET", f"{API_PATH}/threads/t1"): httpx2.Response(204),
             ("POST", f"{API_PATH}/threads/t1/trash"): httpx2.Response(200),
         }
     )
@@ -331,6 +331,33 @@ def draft_with(headers=(), parts=()):
             "attachment",
         ),
         (draft_with(headers=[{"name": "From", "value": "Me <other@example.com>"}]), "From"),
+        (
+            draft_with(headers=[{"name": "From", "value": "me@example.com, b@example.com"}]),
+            "From",
+        ),
+        (draft_with(headers=[{"name": "From", "value": "not an address"}]), "From"),
+        (draft_with(headers=[{"name": "Reply-To", "value": "desk@example.com"}]), "Reply-To"),
+        (
+            draft_with(
+                parts=[{"filename": "", "mimeType": "image/png", "body": {"attachmentId": "a1"}}]
+            ),
+            "attachment",
+        ),
+        (draft_with(parts=[{"mimeType": "text/calendar", "body": {"data": ""}}]), "attachment"),
+        (
+            draft_with(
+                parts=[
+                    {
+                        "mimeType": "multipart/related",
+                        "parts": [
+                            {"mimeType": "text/html", "body": {"data": ""}},
+                            {"mimeType": "image/gif", "body": {"attachmentId": "a2"}},
+                        ],
+                    }
+                ]
+            ),
+            "attachment",
+        ),
     ],
 )
 def test_a_draft_that_an_update_would_damage_is_left_alone(make_session, draft, reason):
@@ -345,7 +372,14 @@ def test_a_draft_that_an_update_would_damage_is_left_alone(make_session, draft, 
 
 
 def test_a_draft_from_this_mailbox_under_a_display_name_can_be_updated(make_session):
-    own = draft_with(headers=[{"name": "From", "value": "Me <ME@example.com>"}])
+    text = {
+        "mimeType": "multipart/alternative",
+        "parts": [
+            {"mimeType": "text/plain", "body": {"data": ""}},
+            {"mimeType": "text/html", "body": {"data": ""}},
+        ],
+    }
+    own = draft_with(headers=[{"name": "From", "value": "Me <ME@example.com>"}], parts=[text])
     session, _ = make_session({**ROUTES, ("GET", f"{API_PATH}/drafts/d1"): own})
     result = call(
         server.build_server(session, manage=True),

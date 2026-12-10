@@ -354,23 +354,28 @@ def update_draft(
     mailbox's address. It stays in its thread, with the headers that make it a reply; an
     empty subject keeps the one it had.
 
-    The rebuilt message can't carry an attachment or another From address, so a draft with
-    either is refused, not stripped. Formatting in the old body is lost.
+    The rebuilt message can't carry an attachment, an inline part, a Reply-To or another
+    From address, so a draft with any of them is refused, not stripped. Formatting in the old
+    body is lost.
     """
     path = f"/drafts/{_id(draft_id)}"
     old = session.request("GET", path, params={"format": "full"}).get("message", {})
     payload = old.get("payload", {})
     headers = mime.headers_of(payload)
-    if mime.body_text(payload, 0)["attachments"]:
+    if not mime.is_text_only(payload):
         raise GmailError(
-            "this draft has an attachment, which an update would drop: edit it in Gmail"
+            "this draft has an attachment or an inline part, which an update would drop: edit "
+            "it in Gmail"
         )
-    sender = email.utils.parseaddr(_unfold(headers.get("from")) or "")[1]
-    if sender and sender.casefold() != session.address.casefold():
-        raise GmailError(
-            f"this draft's From is {sender}, not this mailbox's address, which an update "
-            "would replace: edit it in Gmail"
-        )
+    if "reply-to" in headers:
+        raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
+    if "from" in headers:
+        senders = email.utils.getaddresses([_unfold(headers["from"]) or ""])
+        if [address.casefold() for _, address in senders] != [session.address.casefold()]:
+            raise GmailError(
+                "this draft's From isn't this mailbox's address alone, and an update would "
+                "replace it: edit it in Gmail"
+            )
     subject = subject or _unfold(headers.get("subject")) or ""
     raw = mime.build_raw_message(
         session.address,

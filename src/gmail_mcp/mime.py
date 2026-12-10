@@ -137,6 +137,20 @@ def html_to_text(markup: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
+def is_text_only(payload: dict) -> bool:
+    """Whether a message is nothing but its text: no attachment, inline image or other part
+    that a plain-text rebuild of it would drop."""
+    for part in _walk(payload):
+        if part.get("parts"):
+            continue
+        kind = part.get("mimeType") or "text/plain"
+        if kind not in ("text/plain", "text/html"):
+            return False
+        if part.get("filename") or part.get("body", {}).get("attachmentId"):
+            return False
+    return True
+
+
 def body_text(payload: dict, limit: int = MAX_BODY_CHARS) -> dict:
     """Plain-text body (HTML converted if there is no text part) and attachment names."""
     parts = list(_walk(payload))
