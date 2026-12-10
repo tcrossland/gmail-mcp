@@ -9,7 +9,7 @@ directly.
 
 It is for one person who wants Claude to search, read and draft across several of their own
 mailboxes without handing their Google tokens to anyone but Google. It runs on macOS,
-optionally with Google Cloud Run, and is not yet released.
+optionally with Google Cloud Run.
 
 ## What it can do
 
