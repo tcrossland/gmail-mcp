@@ -107,8 +107,9 @@ Total: about $0.12 a month, while image storage and egress stay inside their fre
   connector's send tool on the Workspace mailbox. Blocking that connector's send, forward and
   reply tools, and approving each draft, are the controls left; the owner sets them in
   claude.ai, where nothing in this repo checks them.
-- Research mode and cloud scheduled tasks call tools without per-call approval, so in those a
-  draft is created without the owner seeing it first. A draft still can't send itself.
+- A chat in auto mode, Research mode and cloud scheduled tasks call tools without per-call
+  approval, even for a tool set to needs approval, so in those a draft is created without the
+  owner seeing it first. A draft still can't send itself. (Auto mode observed 2026-12-10.)
 - Rotating a bearer token means a new secret version, a new revision and re-adding the
   connector in claude.ai. Old secret versions are destroyed rather than disabled, since
   disabled versions are still billed.

@@ -96,9 +96,10 @@ names that project for both mailboxes.
 
 Then clear the terminal, so the token isn't left in its scrollback.
 
-Two cases call tools without asking you: Research mode, and cloud scheduled tasks, which run
-unattended. A draft created there still can't send itself, but you won't see it before it's
-made.
+Three cases call tools without asking you, even a tool set to **Needs approval**: a chat in
+auto mode, Research mode, and cloud scheduled tasks, which run unattended. A draft created there
+still can't send itself, but you won't see it before it's made. Switch a chat to manual mode
+before asking it to draft.
 
 ## Updating the server
 
