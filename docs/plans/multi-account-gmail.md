@@ -348,7 +348,7 @@ scheduled tasks, which cannot see a local stdio server.
 ---
 
 ## Deviations
-- 2026-12-09, Stage 1 — Definition of Done commands, on `72b0686`: `uv sync --locked` ok;
+- 2026-12-09, Stage 1 — Definition of Done commands, on `e7997e7`: `uv sync --locked` ok;
   `uv run pytest` 68 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 - 2026-12-09, Stage 1 — after the re-review fixes, on the commit that holds this line:
   `uv sync --locked` ok; `uv run pytest` 70 passed; `uv run ruff check .` ok;
@@ -361,7 +361,7 @@ scheduled tasks, which cannot see a local stdio server.
   backlog for a search in each mailbox on or after 2026-12-17; a failure there is a fix to the
   Google Cloud setup or sign-in, not a reopened stage.
 - 2026-12-10, Stage 2 — Definition of Done commands on the uncommitted Stage 2 tree on
-  `3e4942e`, after the review fixes: `uv sync --locked` ok; `uv run pytest` 86 passed;
+  `f5a072b`, after the review fixes: `uv sync --locked` ok; `uv run pytest` 86 passed;
   `uv run ruff check .` ok; `uv run ruff format --check .` ok. Review (Sonnet) found no
   Critical; its four Warnings and four of its Suggestions are fixed. Not fixed: an empty
   `GMAIL_MCP_EMAIL` counting as set, a raw traceback for an unreadable secret file, tests for
@@ -373,22 +373,22 @@ scheduled tasks, which cannot see a local stdio server.
   URL gcloud prints, so the script switched hosts and made a second revision (the server now
   answers several hosts); the check hung without a timeout; and an interrupted run lost the
   new bearer token, printed only at the end (now printed when made).
-- 2026-12-10, Stage 2 — `gmail-mcp remote` on the uncommitted tree on `22153f2`:
+- 2026-12-10, Stage 2 — `gmail-mcp remote` on the uncommitted tree on `1091bff`:
   `uv sync --locked` ok; `uv run pytest` 106 passed (17 in `tests/test_cloudrun.py` against a
   fake `gcloud` and `security`); `uv run ruff check .` ok; `uv run ruff format --check .` ok.
   Not yet run against Google.
-- 2026-12-10, Stage 2 — Review of `530af3f` (Sonnet): no Critical. Fixed its seven Warnings:
+- 2026-12-10, Stage 2 — Review of `3ae723b` (Sonnet): no Critical. Fixed its seven Warnings:
   `rotate` shows the token before storing its hash, works before a first deploy, and checks
   the new token is accepted (deploy too); `remove` skips what's gone, keeps the project-wide
   build permission and matches budgets by project; the guide's check time is corrected;
   Keychain values are checked before storing. Also: aliases over 20 characters refused, bad
   `gcloud` JSON reported, `remote` refuses to run without a terminal. Not taken: its claim
   that `--filter-projects` needs the project number (Google's reference page gives the ID,
-  and the owner's deploy created a budget with it). On the uncommitted tree on `530af3f`:
+  and the owner's deploy created a budget with it). On the uncommitted tree on `3ae723b`:
   `uv sync --locked` ok; `uv run pytest` 115 passed; `uv run ruff check .` ok;
   `uv run ruff format --check .` ok.
-- 2026-12-10, Stage 2 — Re-review of the fixes (Sonnet), committed as `a8f5e71`: no Critical,
-  the seven fixes hold. Its two new Warnings are fixed on the uncommitted tree on `a8f5e71`,
+- 2026-12-10, Stage 2 — Re-review of the fixes (Sonnet), committed as `46ee771`: no Critical,
+  the seven fixes hold. Its two new Warnings are fixed on the uncommitted tree on `46ee771`,
   checked against the findings here rather than by a third review: existence checks now list
   (a failed lookup is an error, not "missing"; `remove` reads everything before deleting),
   and `check_token` accepts only a 4xx other than 401, 403, 404 and 421, retrying 5xx. Its
@@ -401,7 +401,7 @@ scheduled tasks, which cannot see a local stdio server.
   validation; the retry with a list worked. `create_draft` now takes one address or a list for
   `to`, `cc` and `bcc`; a string is one entry, never split. The same test found that a chat in
   auto mode creates drafts without asking, even with `create_draft` set to Needs approval;
-  manual mode asks. On the uncommitted tree on `d3ad193`: `uv sync --locked` ok;
+  manual mode asks. On the uncommitted tree on `3f52095`: `uv sync --locked` ok;
   `uv run pytest` 138 passed; `uv run ruff check .` ok; `uv run ruff format --check .` ok.
 
 ## Decisions
