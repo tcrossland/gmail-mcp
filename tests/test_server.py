@@ -222,3 +222,19 @@ def test_create_draft_still_takes_lists(make_session):
 )
 def test_addresses_never_splits_a_string_into_characters(value, expected):
     assert server.addresses(value) == expected
+
+
+def test_an_unexpected_error_is_logged_with_where_it_failed_but_not_its_message(
+    make_session, caplog
+):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    # A label without a name: a KeyError inside list_labels, whose message would be 'name'.
+    session, _ = make_session({("GET", f"{API_PATH}/labels"): {"labels": [{"id": "secret-id"}]}})
+    with pytest.raises(ToolError, match=r"\[work\] unexpected error: KeyError"):
+        anyio.run(server.build_server(session).call_tool, "list_labels", {})
+
+    logged = caplog.text
+    assert "[work] unexpected KeyError in list_labels" in logged
+    assert "gmail.py" in logged
+    assert "secret-id" not in logged
