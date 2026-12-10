@@ -8,3 +8,4 @@
 - [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate and its wiring tests, what update_draft refuses, what the second review's fixes changed
 - [Reply quote hotspots](reply-quote-hotspots.md) — quoted reply: what the attribution probes showed, From that makes read_original raise, markup that leaves the blockquote
 - [Forward hotspots](forward-hotspots.md) — formatted forward: what counts as a picture, `_POINTS_AT` timing probes, `&` ending an id early, reference forms not matched
+- [Read forms hotspots](read-forms-hotspots.md) — `format` on get_message/get_thread: what is decided, the empty-HTML-parts join, untested default limit
