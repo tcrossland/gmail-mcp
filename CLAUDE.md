@@ -1,15 +1,3 @@
-<!--
-  CLAUDE.md — starter template.
-  Drop in at the project root as `CLAUDE.md`, then fill the < > placeholders.
-
-  KEEP THIS LEAN. This file loads on EVERY turn. If something applies to only part
-  of the codebase, or only sometimes, it does NOT belong here:
-    - conditional / path-specific rules  -> .claude/rules/
-    - explanatory architecture           -> docs/architecture.md (linked below)
-    - detailed specs and plans           -> docs/plans/
-  A good ceiling is roughly one screen. If it grows past that, move things out.
--->
-
 # gmail-mcp
 
 Multi-account Gmail access for Claude through an MCP server, local for Claude Code or on the
@@ -27,9 +15,9 @@ access to the mail. It never sends mail.
   writes the steps and stops.
 - Every tool result names the mailbox alias it came from.
 
-Architecture (components, diagrams, rationale): see `docs/architecture.md`.
-Reference it on demand — do not paste it here, and do not `@`-import it (that pulls
-the whole document into every turn).
+Design decisions and their rationale: see `docs/design/`.
+Reference them on demand — do not paste them here, and do not `@`-import them (that pulls
+each whole document into every turn).
 
 ## Commands
 
@@ -84,7 +72,6 @@ other, so keep them consistent.
 
 ## Where to find more
 
-- Architecture: `docs/architecture.md`
 - Design decisions (ADRs): `docs/design/`
 - Plans (with folded status): `docs/plans/`
 - Backlog: `docs/backlog.md`
