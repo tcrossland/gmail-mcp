@@ -200,6 +200,7 @@ def serving_logs():
     package, client = logging.getLogger("gmail_mcp"), logging.getLogger("httpx2")
     before = (package.level, list(package.handlers), package.propagate, client.level)
     package.handlers.clear()
+    client.setLevel(logging.NOTSET)  # an earlier test's serve command may have raised it
     server.log_calls_to_stderr()
     server.log_calls_to_stderr()
     yield package
@@ -214,6 +215,7 @@ def test_the_serve_commands_let_info_lines_out_once(serving_logs):
     # pytest hangs its own capture handlers on the logger too
     assert [type(h) for h in serving_logs.handlers].count(logging.StreamHandler) == 1
     assert serving_logs.propagate is False
+    assert logging.getLogger("httpx2").getEffectiveLevel() == logging.WARNING
 
 
 def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, make_session, capsys):
@@ -223,13 +225,23 @@ def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, ma
             ("POST", f"{API_PATH}/threads/t1/trash"): THREAD,
         }
     )
-    mailbox = build_server(session, manage=True)  # the MCP library sets the root logger up
+    mailbox = build_server(session, manage=True)
     serving_logs.handlers[0].setStream(sys.stderr)  # the stream capsys reads
+    # Outside pytest the MCP library gives the root logger a stderr handler at INFO. Under
+    # pytest it doesn't, so do the same here.
+    root = logging.getLogger()
+    as_served = logging.StreamHandler(sys.stderr)
+    level = root.level
+    root.addHandler(as_served)
+    root.setLevel(logging.INFO)
 
     run(mailbox, "search_threads", {"query": "from:a@example.org subject:Quarterly"})
     run(mailbox, "trash_thread", {"thread_id": "t1"})
 
+    root.removeHandler(as_served)
+    root.setLevel(level)
     written = capsys.readouterr().err
+    assert "HTTP Request" not in written
     assert written.count("trash_thread ok") == 1
     assert "Quarterly" not in written
     assert "example.org" not in written

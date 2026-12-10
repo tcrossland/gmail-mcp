@@ -75,7 +75,7 @@ and when to sign in again.
 
 ## Stage 5 — Docs, checks and review   [current]
 - [x] README, `SECURITY.md`, changelog and backlog
-- [ ] `minnel:code-reviewer` on the branch diff
+- [x] `minnel:code-reviewer` on the branch diff
 
 ## Deviations
 - 2026-12-10, Stage 1 — `SECURITY.md`'s "Supported versions" was reworded here, not in Stage 5: the wording holds before and after the first tag.
@@ -89,5 +89,7 @@ and when to sign in again.
 - 2026-12-10, Stage 4 — the check covers `src` only. The tests give 47 findings, nearly all from reading `email` payloads without narrowing; they are left for later.
 - 2026-12-10, Stage 4 — 18 findings fixed by narrowing types, with no ignore comment. An inline picture with no name now passes `filename=None`, the default, in place of leaving the argument out.
 - 2026-12-10, checks on `26db192`: `uv sync --locked` clean; `uv run pytest` 699 passed; `uv run ruff check .` and `uv run ruff format --check .` clean; `uv run ty check src` clean.
+- 2026-12-10, review: no Critical findings. Three Warnings in the logging fixed in `387b48d`; a re-run on that commit found its tests couldn't fail, fixed in the commit after it and checked by removing each fix in turn.
+- 2026-12-10, checks after the review fixes: `uv run pytest` 701 passed; `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check src` clean.
 
 ## Corrections

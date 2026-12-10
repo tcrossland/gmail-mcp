@@ -26,6 +26,21 @@ Logging (`server._logged`, `server.log_calls_to_stderr`):
   identical (compared all 30 tools with the wrapper swapped for identity); errors re-raise
   unchanged; read tools aren't wrapped (`annotations is READ`, identity not equality).
 
+Re-run on 387b48d (2026-12-10): the three logging items above are fixed in a real process
+(probed outside pytest: one line per call, no `HTTP Request` lines for `search_threads` or
+`list_drafts`, failed label arguments as `label_ids=1 given`). What the tests don't hold:
+- **Under pytest the root logger already has handlers**, so the MCP library's
+  `basicConfig` does nothing and no root handler writes to stderr. A capsys test therefore
+  can't see httpx2's lines or a doubled line. Removing the `httpx2` `setLevel` line left
+  all of tests/test_owner_facts.py passing; `propagate = False` is held only by the
+  attribute assert. Ask for an assert on the logger's level, or a root stderr handler.
+- **The serve tests in tests/test_server.py leave logger state behind** (`propagate`
+  False, `httpx2` at WARNING, a stderr handler on `gmail_mcp`): `cli.main(["serve", ...])`
+  calls `log_calls_to_stderr` with no restore. caplog still records. A level assert must
+  reset `httpx2` to NOTSET first or it passes on the leaked state.
+- A failed `update_label` / `delete_label` still shows a single-word `label_id` (singular
+  is not in `LABEL_ARGUMENTS`); docs/remote.md says a single word is shown.
+
 Retries (`gmail.Session.request`):
 - The sleep is outside `_lock`; sync tools run in worker threads ([[mcp-sdk-behaviour]]), so
   a wait blocks neither the event loop nor other calls.

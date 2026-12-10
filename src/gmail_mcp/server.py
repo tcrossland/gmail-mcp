@@ -192,7 +192,7 @@ LOGGED_ARGUMENTS = (
     "add_label_ids",
     "remove_label_ids",
 )
-LABEL_ARGUMENTS = ("label_ids", "add_label_ids", "remove_label_ids")
+LABEL_ARGUMENTS = ("label_id", "label_ids", "add_label_ids", "remove_label_ids")
 LOGGED_RESULTS = ("message_id", "thread_id", "draft_id", "deleted_draft_id")
 
 
