@@ -3,13 +3,13 @@
 An [MCP](https://modelcontextprotocol.io) server that lets Claude read and draft mail in your
 own Gmail and Google Workspace mailboxes. Each mailbox gets its own server instance under a
 short alias, such as `work` or `home`, and every result names the mailbox it came from. It
-never sends mail, and no third party holds your Google tokens: the server runs on
-your Mac for Claude Code, or in your own Google Cloud project for claude.ai, and talks to the
-Gmail API directly.
+never sends mail, and no third party holds your Google tokens: the server runs on your Mac for
+Claude Code, or in your own Google Cloud project for claude.ai, and talks to the Gmail API
+directly.
 
 It is for one person who wants Claude to search, read and draft across several of their own
-mailboxes without granting a third party access to them. It runs on macOS, optionally with
-Google Cloud Run, and is not yet released.
+mailboxes without handing their Google tokens to a hosted service. It runs on macOS,
+optionally with Google Cloud Run, and is not yet released.
 
 ## What it can do
 
@@ -44,8 +44,8 @@ that the scopes are these two.
   unless you approve a prompt, Google's hosts are refused outright, and every tool that could
   send data elsewhere is denied. A session there can still read a token from the Keychain,
   but it has no route out of the machine without your approval.
-- **A prompt before each draft.** Reads run without asking; each draft waits for your
-  approval.
+- **A prompt before each draft.** In the mail folder, reads run without asking and each draft
+  waits for your approval.
 
 The reasoning is in the design decisions:
 [one server instance per mailbox](docs/design/0001-own-server-one-instance-per-mailbox.md),
@@ -111,8 +111,9 @@ only, not the Gmail API.
 
 claude.ai has none of the local folder's sandbox or deny rules. Its per-tool permissions are
 the controls there: approve each draft, and block the send tools of any other mail connector.
-A chat in auto mode, Research mode and cloud scheduled tasks call tools without asking,
-`create_draft` included, so switch a chat to manual mode before asking it to draft.
+Three cases call tools without asking, `create_draft` included: a chat in auto mode, Research
+mode, and cloud scheduled tasks. A draft made there still can't send itself, but you won't see
+it first. Switch a chat to manual mode before asking it to draft.
 
 ## Development
 
