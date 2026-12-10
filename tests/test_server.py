@@ -553,3 +553,16 @@ def test_list_drafts_passes_its_query_and_page_token(make_session):
     assert result["query"] == "subject:x"
     params = dict(fake.requests[-1].url.params)
     assert (params["q"], params["pageToken"]) == ("subject:x", "d-1")
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "path"),
+    [("search_threads", {"query": "x"}, "threads"), ("list_drafts", {}, "drafts")],
+)
+def test_an_empty_page_token_asks_for_the_first_page(make_session, tool, arguments, path):
+    session, fake = make_session({("GET", f"{API_PATH}/{path}"): {}})
+    mcp_server = server.build_server(session)
+
+    call(mcp_server, tool, arguments | {"page_token": ""})
+
+    assert "pageToken" not in dict(fake.requests[-1].url.params)

@@ -201,7 +201,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         """Search this mailbox with Gmail search syntax (e.g. 'from:x newer_than:7d').
         Returns threads, newest first, each with its latest message's headers and snippet.
         max_results is at most 50. When there are more, the result has next_page_token: call
-        again with the same query and that as page_token."""
+        again with the same query and max_results, and that as page_token."""
         found = call(gmail.search_threads, query, max_results, page_token or None)
         return labelled({"query": query} | page(found, "threads"))
 
@@ -255,7 +255,8 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
     def list_drafts(max_results: int = 10, query: str = "", page_token: str | None = None) -> dict:
         """Drafts in this mailbox, newest first, with headers and snippet. query narrows them
         with Gmail search syntax. max_results is at most 50. When there are more, the result
-        has next_page_token: call again with the same query and that as page_token."""
+        has next_page_token: call again with the same query and max_results, and that as
+        page_token."""
         found = call(gmail.list_drafts, max_results, query, page_token or None)
         return labelled(({"query": query} if query else {}) | page(found, "drafts"))
 

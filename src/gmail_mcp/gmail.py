@@ -32,7 +32,8 @@ FETCH_WORKERS = 8
 # Gmail message, thread and draft ids: letters, digits, hyphen, underscore. Checked before an id
 # goes into a URL path, so an argument can't walk the path to another endpoint or user.
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-# A page token goes back to Gmail as a query parameter, as it came: visible ASCII, no spaces.
+# What this server accepts as a page token: visible ASCII, no spaces. Its own limit, since Gmail
+# doesn't describe its tokens.
 PAGE_TOKEN = re.compile(r"[!-~]{1,2048}")
 # Gmail's limit on label ids in one modify request.
 MAX_LABELS_PER_CHANGE = 100
