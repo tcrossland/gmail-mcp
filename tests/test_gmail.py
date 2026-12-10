@@ -325,3 +325,60 @@ def test_naming_a_session_keeps_its_token(make_session):
     gmail.get_profile(named)
     assert (named.name, session.name) == ("Ada Example", "")
     assert fake.paths().count("POST /token") == 1
+
+
+def sent_mail(*senders):
+    """Routes for a Sent folder whose messages, newest first, carry these From headers."""
+    routes = {
+        ("GET", f"{API_PATH}/messages"): {
+            "messages": [{"id": f"s{i}"} for i in range(len(senders))]
+        }
+    }
+    for i, sender in enumerate(senders):
+        headers = [{"name": "From", "value": sender}] if sender is not None else []
+        routes[("GET", f"{API_PATH}/messages/s{i}")] = {
+            "id": f"s{i}",
+            "payload": {"headers": headers},
+        }
+    return routes
+
+
+def test_the_name_on_sent_mail_is_the_newest_one_beside_this_address(make_session):
+    session, fake = make_session(
+        sent_mail(
+            "me@example.com",
+            "Someone Else <alias@example.org>",
+            "Ada Example <ME@example.com>",
+            "Older Name <me@example.com>",
+        )
+    )
+
+    assert gmail.sent_sender_name(session) == "Ada Example"
+
+    listing, *reads = [r for r in fake.requests if r.method == "GET"]
+    assert dict(listing.url.params) == {"labelIds": "SENT", "maxResults": "10"}
+    assert [r.url.path.rsplit("/", 1)[1] for r in reads] == ["s0", "s1", "s2"], "stops when found"
+    assert all(
+        dict(r.url.params) == {"format": "metadata", "metadataHeaders": "From"} for r in reads
+    )
+
+
+def test_a_name_on_sent_mail_is_read_out_of_its_encoding(make_session):
+    session, _ = make_session(sent_mail("=?UTF-8?B?Sm9zw6kgw5FhbmTDug==?= <me@example.com>"))
+    assert gmail.sent_sender_name(session) == "José Ñandú"
+
+
+@pytest.mark.parametrize(
+    "senders",
+    [
+        (),
+        ("me@example.com", "<me@example.com>", None),
+        ("Someone Else <alias@example.org>",),
+        ("Ada Example <me@example.com>, Other <other@example.org>",),
+        ("Tom\x01C <me@example.com>",),
+        ("not an address",),
+    ],
+)
+def test_there_is_no_name_when_sent_mail_shows_none_for_this_address(make_session, senders):
+    session, _ = make_session(sent_mail(*senders))
+    assert gmail.sent_sender_name(session) == ""

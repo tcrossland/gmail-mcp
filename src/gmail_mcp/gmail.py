@@ -38,6 +38,7 @@ MAX_LABELS_PER_CHANGE = 100
 MAX_LABEL_NAME_CHARS = 225
 # Labels with their own calls, so a label change can't trash mail or mark it spam by accident.
 OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
+SENT_TO_CHECK = 10  # sent messages read at start-up in search of the sender's name
 # The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
 # Gmail itself: the whole message is held in memory, and sent as one JSON request.
 MAX_FORWARD_BYTES = 10_000_000
@@ -179,6 +180,27 @@ def sender_name(session: Session) -> str:
             name = entry.get("displayName")
             name = name.strip() if isinstance(name, str) else ""
             return name if mime.usable_sender_name(name, session.address) else ""
+    return ""
+
+
+def sent_sender_name(session: Session) -> str:
+    """The name beside this mailbox's address on its most recent sent mail that shows one.
+
+    Gmail's settings hold no name for an address whose name comes from the Google account, but
+    mail sent from Gmail itself carries it. Only the last few messages are looked at.
+    """
+    listing = session.request(
+        "GET", "/messages", params={"labelIds": "SENT", "maxResults": SENT_TO_CHECK}
+    )
+    for item in listing.get("messages", []):
+        message = session.request(
+            "GET",
+            f"/messages/{_id(item.get('id'))}",
+            params={"format": "metadata", "metadataHeaders": "From"},
+        )
+        sender = mime.headers_of(message.get("payload", {})).get("from", "")
+        if name := mime.own_name(sender, session.address):
+            return name
     return ""
 
 

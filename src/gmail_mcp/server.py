@@ -112,18 +112,31 @@ def grant_capabilities(session: gmail.Session) -> oauth.Capabilities:
 
 
 def named(session: gmail.Session) -> gmail.Session:
-    """The session with the sender's name Gmail holds for the mailbox, so mail and drafts made
-    here show it as Gmail's own do. Failing to find out leaves the bare address, as before."""
-    try:
-        name = gmail.sender_name(session)
-    except Exception as error:  # the name is a nicety: never a reason not to start
-        log.warning(
-            "[%s] couldn't read the sender's name (%s): mail shows the address alone",
-            session.alias,
-            type(error).__name__,
-        )
-        name = ""
-    return session.with_name(name)
+    """The session with the mailbox's sender's name, so mail and drafts made here show it as
+    Gmail's own do: from Gmail's settings, else from recent sent mail. Finding none leaves the
+    bare address, as before."""
+    for where, read in (
+        ("Gmail's settings", gmail.sender_name),
+        ("sent mail", gmail.sent_sender_name),
+    ):
+        try:
+            name = read(session)
+        except Exception as error:  # the name is a nicety: never a reason not to start
+            log.warning(
+                "[%s] couldn't read the sender's name from %s (%s)",
+                session.alias,
+                where,
+                type(error).__name__,
+            )
+            continue
+        if name:
+            return session.with_name(name)
+    log.warning(
+        "[%s] no sender's name in Gmail's settings or recent sent mail: "
+        "mail shows the address alone",
+        session.alias,
+    )
+    return session.with_name("")
 
 
 def build_server(session: gmail.Session, manage: bool = False, send: bool = False) -> MCPServer:

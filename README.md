@@ -29,9 +29,10 @@ Each instance has nine tools:
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 5 MB: text as text, a picture as a picture, any other file as itself. |
 
-A draft, and any mail a mailbox sends, shows the sender's name Gmail holds for the mailbox:
-the one under **Send mail as** in Gmail's settings. The server reads it when it starts, so a
-changed name shows after a restart. If it can't be read, they show the address alone.
+A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
+The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
+failing that the name on the mailbox's ten most recent sent messages. A changed name shows
+after a restart, and a mailbox with neither shows the address alone.
 
 By default there is no tool that sends, deletes, archives or labels mail. The OAuth grant
 holds two scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope

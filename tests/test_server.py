@@ -465,3 +465,38 @@ def unreachable(_request):
 def test_any_failure_reading_the_name_leaves_the_session_without_one(make_session, answer):
     session, _ = make_session({SEND_AS: answer})
     assert server.named(session).name == ""
+
+
+def sent(*senders):
+    routes = {
+        ("GET", "/gmail/v1/users/me/messages"): {
+            "messages": [{"id": f"s{i}"} for i in range(len(senders))]
+        }
+    }
+    for i, sender in enumerate(senders):
+        routes[("GET", f"/gmail/v1/users/me/messages/s{i}")] = {
+            "payload": {"headers": [{"name": "From", "value": sender}]}
+        }
+    return routes
+
+
+NO_NAME_IN_SETTINGS = {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": ""}]}}
+REFUSED = {SEND_AS: httpx2.Response(403, json={"error": {"message": "no"}})}
+
+
+@pytest.mark.parametrize("settings", [NO_NAME_IN_SETTINGS, REFUSED])
+def test_the_name_comes_from_sent_mail_when_the_settings_give_none(make_session, settings):
+    session, _ = make_session({**settings, **sent("Ada Example <me@example.com>")})
+    assert server.named(session).name == "Ada Example"
+
+
+def test_the_name_in_the_settings_wins_and_sent_mail_is_not_read(make_session):
+    session, fake = make_session({**NAMED, **sent("Older Name <me@example.com>")})
+    assert server.named(session).name == "Ada Example"
+    assert not [p for p in fake.paths() if "/messages" in p]
+
+
+def test_finding_no_name_anywhere_is_logged(make_session, caplog):
+    session, _ = make_session({**NO_NAME_IN_SETTINGS, **sent("me@example.com")})
+    assert server.named(session).name == ""
+    assert "[work] no sender's name in Gmail's settings or recent sent mail" in caplog.text

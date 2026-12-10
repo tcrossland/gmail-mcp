@@ -65,6 +65,19 @@ def usable_sender_name(name: str, address: str) -> bool:
     return True
 
 
+def own_name(from_header: str, address: str) -> str:
+    """The sender's name in a From header, if it names `address` alone and From can carry the
+    name again; otherwise empty."""
+    try:
+        senders = email.policy.default.header_factory("From", from_header).addresses
+    except Exception:  # a header the email package can't read names nobody
+        return ""
+    if len(senders) != 1 or senders[0].addr_spec.casefold() != address.casefold():
+        return ""
+    name = senders[0].display_name.strip()
+    return name if usable_sender_name(name, address) else ""
+
+
 @dataclass(frozen=True)
 class Attachment:
     """A file carried by a message: its name, its MIME type and its bytes."""
