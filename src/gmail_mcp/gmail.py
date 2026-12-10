@@ -419,7 +419,12 @@ def _quoting(
     raw = _whole(session, message_id)
     if len(raw) > MAX_FORWARD_BYTES:
         raise _too_large_to_quote(len(raw))
-    original = mime.read_original(raw)
+    try:
+        original = mime.read_original(raw)
+    except ValueError as error:  # a header the parser refuses, such as a name with a line break
+        raise GmailError(
+            "this message can't be read to quote it: reply with quote_original false"
+        ) from error
     return Body(
         mime.quoted_text(body or mime.html_to_text(html_body or ""), original),
         mime.quoted_html(html_body or mime.text_as_html(body), original)

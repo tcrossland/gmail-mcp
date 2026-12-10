@@ -41,7 +41,8 @@ in to, to read a token, or to get past the bearer token of a deployed server.
 - **What a forward carries.** A forward passes on the original's HTML unchanged, links and
   remote pictures included, and its attachments. The recipient's mail program handles them as it
   would have handled the original. A reply quotes the original's HTML the same way, without
-  the attachments.
+  the attachments. The quoted markup can close the quotation, so text from the original can
+  appear outside it in the HTML version; the plain version marks every quoted line.
 - **Your own Google Cloud project.** A deployed server is as safe as the project it runs in:
   who can read its secrets, deploy to it or see its logs is yours to control.
 

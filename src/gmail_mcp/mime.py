@@ -106,7 +106,7 @@ class Inline:
 
 @dataclass(frozen=True)
 class Original:
-    """What a forward carries of the message it forwards."""
+    """What a forward or a quoting reply carries of the message it answers or sends on."""
 
     sender: str
     date: str
@@ -380,8 +380,9 @@ QUOTE_STYLE = ' style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left
 
 
 def _attribution(original: Original) -> str:
+    # One line whatever the headers hold: a line break in a name would leave text unmarked.
     when = f"On {original.date}, " if original.date else ""
-    return f"{when}{original.sender} wrote:"
+    return " ".join(f"{when}{original.sender} wrote:".split())
 
 
 def quoted_text(body: str, original: Original) -> str:

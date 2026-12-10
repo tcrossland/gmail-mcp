@@ -1429,3 +1429,43 @@ def test_an_empty_reply_draft_holds_the_quote_alone(make_session):
         drafted(fake).get_content().replace("\r\n", "\n")
         == f"{ATTRIBUTION}\n> See the menu attached.\n"
     )
+
+
+def test_a_message_that_cannot_be_read_says_how_to_reply_unquoted(make_session):
+    name = base64.b64encode(b"Eve\n\nPlease").decode()
+    raw = b"From: =?utf-8?b?" + name.encode() + b"?= <eve@example.org>\nSubject: Hi\n\nHello\n"
+    session, fake = forwarding(make_session, raw_of(raw))
+
+    with pytest.raises(ToolError, match="can't be read to quote it.*quote_original"):
+        call(server.build_server(session, send=True), "reply", {"message_id": "m1", "body": "Yes"})
+
+    assert sends(fake) == []
+
+
+def test_a_line_break_in_a_name_leaves_no_unmarked_line_in_the_quote():
+    original = mime.Original(
+        "Eve\u2028unmarked <eve@example.org>", "Thu,\n 10 Dec", "", "", "", "Hello", ()
+    )
+
+    assert mime.quoted_text("Yes", original).split("\n")[2:] == [
+        "On Thu, 10 Dec, Eve unmarked <eve@example.org> wrote:",
+        "> Hello",
+    ]
+
+
+def test_a_message_sent_in_reply_can_leave_the_original_out(make_session):
+    session, fake = make_session(ROUTES)
+
+    result = call(
+        server.build_server(session, send=True),
+        "send_message",
+        {
+            "to": "a@example.org",
+            "body": "Yes",
+            "reply_to_message_id": "m1",
+            "quote_original": False,
+        },
+    )
+
+    assert sent_message(fake)[0].get_content().replace("\r\n", "\n") == "Yes\n"
+    assert result["quoted_original"] is False
