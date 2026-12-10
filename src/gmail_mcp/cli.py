@@ -51,6 +51,8 @@ def _wait_for_redirect(
     done = threading.Event()
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        timeout = 10  # drop a connection that sends nothing
+
         def do_GET(self):  # noqa: N802 - the stdlib's name
             query = urllib.parse.urlsplit(self.path).query
             state = urllib.parse.parse_qs(query).get("state", [""])[0]
@@ -68,7 +70,9 @@ def _wait_for_redirect(
         def log_message(self, *args):
             pass
 
-    with http.server.HTTPServer(("127.0.0.1", 0), Handler) as listener:
+    # One thread per connection: a browser can open a connection it never uses, and the
+    # redirect mustn't wait behind it.
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as listener:
         request = request_for(f"http://127.0.0.1:{listener.server_address[1]}/")
         expected["state"] = request.state
         thread = threading.Thread(target=listener.serve_forever, daemon=True)
