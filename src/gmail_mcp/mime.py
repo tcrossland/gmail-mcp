@@ -12,7 +12,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from email.headerregistry import Address
-from email.message import EmailMessage
+from email.message import EmailMessage, Message, MIMEPart
 
 MAX_BODY_CHARS = 20_000
 # The most HTML of one message a read returns. Markup runs several times the length of the
@@ -179,14 +179,14 @@ def build_raw_message(
         message.add_alternative(html_body, subtype="html")
         for picture in inline:
             maintype, _, subtype = picture.file.mime_type.partition("/")
-            named = {"filename": _clean_header("a picture's name", picture.file.filename)}
-            message.get_payload()[-1].add_related(
+            name = _clean_header("a picture's name", picture.file.filename)
+            list(message.iter_parts())[-1].add_related(
                 picture.file.data,
                 maintype=maintype,
                 subtype=subtype,
                 cid=f"<{_content_id(picture.content_id)}>",
                 disposition="inline",
-                **(named if picture.file.filename else {}),
+                filename=name or None,  # None, the default, gives the part no name
             )
     for attachment in attachments:
         maintype, _, subtype = attachment.mime_type.partition("/")
@@ -197,7 +197,7 @@ def build_raw_message(
             filename=_clean_header("an attachment's name", attachment.filename),
         )
         if attachment.charset:
-            message.get_payload()[-1].set_param("charset", attachment.charset)
+            list(message.iter_parts())[-1].set_param("charset", attachment.charset)
     return base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
 
 
@@ -232,7 +232,7 @@ _POINTS_AT = rf"""(?i:\b(?:src|background)\s*=\s*{_QUOTE}cid:|url\(\s*{_QUOTE}ci
 _ENDS = r"""(?=["'\s)>]|(?i:&quot;|&\#39;)|$)"""
 
 
-def _shown_by(part: EmailMessage, markup: str) -> str:
+def _shown_by(part: MIMEPart, markup: str) -> str:
     """The Content-ID under which this HTML shows this part as a picture, or nothing."""
     if part.get_content_maintype() != "image":
         return ""
@@ -244,7 +244,7 @@ def _shown_by(part: EmailMessage, markup: str) -> str:
     return content_id if shown else ""
 
 
-def _pictures(part: EmailMessage, markup: str):
+def _pictures(part: MIMEPart, markup: str):
     """Each part the HTML shows inside its text, not looking inside an attached message."""
     if part.get_content_maintype() == "multipart":
         for inner in part.iter_parts():
@@ -253,7 +253,7 @@ def _pictures(part: EmailMessage, markup: str):
         yield part
 
 
-def _file_parts(part: EmailMessage, markup: str = ""):
+def _file_parts(part: MIMEPart, markup: str = ""):
     """Every part of a message that is a file, wherever it sits: mail programs nest them
     differently. An attached message is one file, and its own attachments stay inside it.
 
@@ -276,12 +276,12 @@ def _file_parts(part: EmailMessage, markup: str = ""):
         yield part
 
 
-def _attachment(part: EmailMessage, index: int) -> Attachment:
+def _attachment(part: MIMEPart, index: int) -> Attachment:
     """One file with its bytes as they were sent. An attached message goes as a file, and a
     type that can't be written back becomes a plain binary one."""
     if part.get_content_maintype() == "message":
         inner = part.get_payload()
-        blocks = inner if isinstance(inner, list) else []
+        blocks = [b for b in inner if isinstance(b, Message)] if isinstance(inner, list) else []
         if part.get_content_type() == "message/rfc822" and blocks:
             data = blocks[0].as_bytes()
         else:  # a delivery report and the like: several blocks of headers
@@ -289,7 +289,7 @@ def _attachment(part: EmailMessage, index: int) -> Attachment:
         return Attachment(
             part.get_filename() or f"attached-{index}.eml", "application/octet-stream", data
         )
-    data = part.get_payload(decode=True) or b""
+    data = _decoded(part)
     kind = part.get_content_type()
     if not MIME_TYPE.fullmatch(kind):
         kind = "application/octet-stream"
@@ -297,11 +297,17 @@ def _attachment(part: EmailMessage, index: int) -> Attachment:
     return Attachment(part.get_filename() or f"attachment-{index}", kind, data, charset)
 
 
-def _text_of(part: EmailMessage) -> str:
+def _decoded(part: MIMEPart) -> bytes:
+    """A part's content as bytes, its transfer encoding undone; nothing for a multipart."""
+    data = part.get_payload(decode=True)
+    return data if isinstance(data, bytes) else b""
+
+
+def _text_of(part: MIMEPart) -> str:
     try:
         return part.get_content()
     except LookupError, UnicodeError:  # a charset Python doesn't know
-        return (part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+        return _decoded(part).decode("utf-8", errors="replace")
 
 
 def read_original(raw: bytes) -> Original:
@@ -333,11 +339,11 @@ def read_original(raw: bytes) -> Original:
     )
 
 
-def _picture(part: EmailMessage) -> Attachment:
+def _picture(part: MIMEPart) -> Attachment:
     kind = part.get_content_type()
     if not MIME_TYPE.fullmatch(kind):
         kind = "application/octet-stream"
-    return Attachment(part.get_filename() or "", kind, part.get_payload(decode=True) or b"")
+    return Attachment(part.get_filename() or "", kind, _decoded(part))
 
 
 def listed_files(part: dict) -> list[str]:

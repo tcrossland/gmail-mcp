@@ -36,6 +36,8 @@ jobs:
         run: uv run ruff check .
       - name: Check formatting
         run: uv run ruff format --check .
+      - name: Check types
+        run: uv run ty check src
 
   image:
     runs-on: ubuntu-24.04

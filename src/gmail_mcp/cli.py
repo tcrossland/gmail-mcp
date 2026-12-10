@@ -68,7 +68,7 @@ def _wait_for_redirect(
             self.end_headers()
             self.wfile.write(message)
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     # One thread per connection: a browser can open a connection it never uses, and the

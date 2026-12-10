@@ -107,11 +107,12 @@ class Session:
     def access_token(self) -> str:
         with self._lock:
             now = self.clock()
-            if not oauth.is_fresh(self._token, now):
-                self._token = oauth.refresh_access_token(
+            token = self._token
+            if token is None or not oauth.is_fresh(token, now):
+                token = self._token = oauth.refresh_access_token(
                     self.http, self.client, self.refresh_token, now
                 )
-            return self._token.token
+            return token.token
 
     def with_name(self, name: str) -> Session:
         """This session under a sender's name, keeping the access token it already holds."""
@@ -150,7 +151,7 @@ class Session:
             raise GmailError("Gmail returned a response that isn't JSON") from None
 
 
-def _id(value: str) -> str:
+def _id(value: object) -> str:
     if not isinstance(value, str) or not ID.fullmatch(value):
         raise GmailError(f"not a Gmail id: {value!r}")
     return value
@@ -381,7 +382,9 @@ def _decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def _attachment_part(session: Session, message_id: str, part_id: str) -> tuple[dict, str, bytes]:
+def _attachment_part(
+    session: Session, message_id: object, part_id: object
+) -> tuple[dict, str, bytes]:
     """An attachment's part as Gmail lists it, its content as Gmail encodes it, and its bytes.
 
     One over MAX_ATTACHMENT_BYTES is refused, before fetching it when Gmail gives its size.

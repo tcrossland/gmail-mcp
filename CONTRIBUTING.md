@@ -30,6 +30,10 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+```bash
+uv run ty check src
+```
+
 The tests use a fake Google endpoint and an in-memory keyring, so they need no network, no
 Google account and no Keychain.
 
@@ -46,5 +50,5 @@ Google account and no Keychain.
 
 ## How a pull request is reviewed
 
-CI runs the tests, the lint and format checks and an image build on every pull request, and
+CI runs the tests, the lint, format and type checks and an image build on every pull request, and
 `main` requires both jobs to pass. The maintainer reviews each pull request and merges it.

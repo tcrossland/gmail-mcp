@@ -19,7 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### 0.1.0
-- Type checking in CI — debt — value: L, effort: M — ruff runs, no type checker does
 
 ### Unscheduled
 - (none)

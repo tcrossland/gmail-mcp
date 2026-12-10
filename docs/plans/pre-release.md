@@ -1,6 +1,6 @@
 # Plan: the nine items before 0.1.0
 
-**Status:** in progress — Stage 4 of 5
+**Status:** in progress — Stage 5 of 5
 
 ## Goal
 
@@ -67,13 +67,13 @@ and when to sign in again.
 - Acceptance: tests show a POST answered 503 is not retried, a GET is, and a third failure
   surfaces Google's reason.
 
-## Stage 4 — Type checking in CI   [current]
-- [ ] Choose and pin a type checker; record its licence
-- [ ] Fix or annotate what it finds
-- [ ] Add it to CI and to the commands in `CLAUDE.md` and the README
+## Stage 4 — Type checking in CI   [done]
+- [x] Choose and pin a type checker; record its licence
+- [x] Fix or annotate what it finds
+- [x] Add it to CI and to the commands in `CLAUDE.md` and the README
 - Acceptance: the checker passes locally and in CI with no blanket ignore.
 
-## Stage 5 — Docs, checks and review   [not started]
+## Stage 5 — Docs, checks and review   [current]
 - [ ] README, `SECURITY.md`, changelog and backlog
 - [ ] `minnel:code-reviewer` on the branch diff
 
@@ -85,5 +85,8 @@ and when to sign in again.
 - 2026-12-10, Stage 2 — a logged id is shown only when it is letters, digits, `_` and `-`, at most 128 of them; anything else shows as `?`, so a call can't write mail or a forged line into the logs.
 - 2026-12-10, Stage 3 — no changelog line for the retry: before the first release Unreleased lists capabilities, and this refines the tools it already names. The README says what is retried.
 - 2026-12-10, Stage 3 — a 403 that Gmail labels as a rate limit is not retried: the plan named 429 and the server errors only.
+- 2026-12-10, Stage 4 — the checker is ty 1.4.0 (MIT, read from the LICENSE file in its package; no dependencies). It and mypy 2.4.1 both read the 3.15 syntax and found much the same; ty needs no stub packages.
+- 2026-12-10, Stage 4 — the check covers `src` only. The tests give 47 findings, nearly all from reading `email` payloads without narrowing; they are left for later.
+- 2026-12-10, Stage 4 — 18 findings fixed by narrowing types, with no ignore comment. An inline picture with no name now passes `filename=None`, the default, in place of leaving the argument out.
 
 ## Corrections

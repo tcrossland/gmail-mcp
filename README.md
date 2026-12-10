@@ -276,6 +276,10 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
+```bash
+uv run ty check src
+```
+
 The tests use a fake Google endpoint and an in-memory keyring: they need no network and don't
 touch the Keychain. CI runs the same commands on every pull request and on each push to `main`,
 and builds the `Dockerfile`'s image.
@@ -294,7 +298,7 @@ backend `uv_build`, and `uv.lock` pins the rest with hashes. To move one:
 3. Update the lockfile, then run the tests and checks:
 
 ```bash
-cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check .
+cd /path/to/gmail-mcp && uv lock && uv sync --locked && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run ty check src
 ```
 
 uv itself is pinned in the `Dockerfile` and in `.github/workflows/ci.yml`: move both with

@@ -166,7 +166,7 @@ def subprocess_runner(say: Callable[[str], None]) -> Runner:
                 return Result(127)
             raise
         relay = None
-        if read_fd is not None:
+        if read_fd is not None and write_fd is not None:
             os.close(write_fd)  # only the command, and anything it starts, can write now
             relay = threading.Thread(target=_relay, args=(read_fd,))
             relay.start()
