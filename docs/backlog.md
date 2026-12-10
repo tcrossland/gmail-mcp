@@ -19,9 +19,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 ## Next
 
 ### 0.1.0
-- Name the command to run when Google refuses the refresh token — fix — value: M, effort: L — an expired or revoked token surfaces as "token endpoint refused the request: invalid_grant", with no pointer to signing in again
-- `gmail-mcp --version`, and the version in `list_accounts` — feat — value: M, effort: L — after a release nothing says which version a deployed server runs; keep it out of `/health`, which answers without the bearer token
-- A log line for each call that changes or sends mail — feat — value: M, effort: L — the server logs warnings and errors only; the alias, tool and ids, with no content, would show afterwards what was sent or trashed
 - Retry a Gmail request on 429 and 5xx — feat — value: M, effort: M — a call fails on the first such response, and a long run of searches can meet Gmail's per-user rate limit
 - Type checking in CI — debt — value: L, effort: M — ruff runs, no type checker does
 

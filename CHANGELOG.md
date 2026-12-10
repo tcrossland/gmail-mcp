@@ -23,6 +23,11 @@ No version has been released yet: everything so far is under Unreleased.
   that send mail" in the README.
 - `download_attachment` reads an attachment of up to 12 MB.
 - Drafts and sent mail show your name beside the mailbox's address.
+- `gmail-mcp --version` prints the version, and `list_accounts` gives it as `server_version`.
+- Each call to a tool that drafts, changes or sends mail leaves a log line with the mailbox,
+  the tool and the ids involved, and no mail content. See "What the server logs" in
+  `docs/remote.md`.
+- When Google refuses a mailbox's token, the error says how to sign in again.
 
 ### Tools
 

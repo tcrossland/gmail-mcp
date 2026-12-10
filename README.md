@@ -19,7 +19,7 @@ Each instance has nine tools:
 
 | Tool | What it does |
 |---|---|
-| `list_accounts` | Names the mailbox and its address. |
+| `list_accounts` | Names the mailbox, its address and the server's version. |
 | `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. |
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
@@ -223,7 +223,8 @@ The command line:
 
 Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
 `--email`; the `remote` commands also take `--project` and `--region`. Run
-`uv run gmail-mcp <command> --help` for the rest.
+`uv run gmail-mcp <command> --help` for the rest, and `uv run gmail-mcp --version` for the
+version.
 
 ### Where tokens live
 

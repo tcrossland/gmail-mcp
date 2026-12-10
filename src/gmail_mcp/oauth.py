@@ -177,6 +177,13 @@ def _post_token(http: httpx2.Client, data: dict[str, str]) -> dict:
             detail = response.json().get("error", response.status_code)
         except ValueError:
             detail = response.status_code
+        if detail == "invalid_grant" and data.get("grant_type") == "refresh_token":
+            raise AuthError(
+                "Google refused this mailbox's token (invalid_grant): it has expired or been "
+                "revoked. Sign in again: `gmail-mcp login --relink` for a mailbox in the "
+                "Keychain, `gmail-mcp remote link --relink` for a deployed one. See "
+                '"Signing in again" in docs/remote.md'
+            )
         raise AuthError(f"token endpoint refused the request: {detail}")
     try:
         body = response.json()

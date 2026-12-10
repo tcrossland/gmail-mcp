@@ -1,6 +1,6 @@
 # Plan: the nine items before 0.1.0
 
-**Status:** in progress — Stage 2 of 5
+**Status:** in progress — Stage 3 of 5
 
 ## Goal
 
@@ -55,14 +55,14 @@ and when to sign in again.
 - Acceptance: no tracked file says the server cannot send; a reader with no clone can get
   one at a release; the checks pass.
 
-## Stage 2 — What the server tells its owner   [current]
-- [ ] `gmail-mcp --version`, and `server_version` in `list_accounts`
-- [ ] The sign-in-again error for a refused refresh token
-- [ ] The log line for calls that draft, change or send
+## Stage 2 — What the server tells its owner   [done]
+- [x] `gmail-mcp --version`, and `server_version` in `list_accounts`
+- [x] The sign-in-again error for a refused refresh token
+- [x] The log line for calls that draft, change or send
 - Acceptance: a test for each; the log line's test asserts no address, subject or body
   appears in it.
 
-## Stage 3 — Retries   [not started]
+## Stage 3 — Retries   [current]
 - [ ] Retry on 429, and on 5xx for a GET — files: `src/gmail_mcp/gmail.py`
 - Acceptance: tests show a POST answered 503 is not retried, a GET is, and a third failure
   surfaces Google's reason.
@@ -80,5 +80,8 @@ and when to sign in again.
 ## Deviations
 - 2026-12-10, Stage 1 — `SECURITY.md`'s "Supported versions" was reworded here, not in Stage 5: the wording holds before and after the first tag.
 - 2026-12-10, Stage 1 — the install paragraph links the repository's tags page, which lists a release whether or not a GitHub release was made for it.
+
+- 2026-12-10, Stage 2 — the refused-token message is a plain `AuthError` with new wording, not a new error type: nothing needs to tell the two apart.
+- 2026-12-10, Stage 2 — a logged id is shown only when it is letters, digits, `_` and `-`, at most 128 of them; anything else shows as `?`, so a call can't write mail or a forged line into the logs.
 
 ## Corrections

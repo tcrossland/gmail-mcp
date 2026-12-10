@@ -140,7 +140,23 @@ tools are on **Always allow**.
 ## Updating the server
 
 After a change to the code, run the step 1 command again. It keeps the secrets, the token and
-the host that exist, and deploys a new revision.
+the host that exist, and deploys a new revision. To check which version a deployed server
+runs, ask Claude to call `list_accounts`: the result's `server_version` is the version in the
+clone it was deployed from.
+
+## What the server logs
+
+Each call to a tool that drafts, changes or sends mail writes one line to the service's logs
+in Cloud Logging: the mailbox's alias, the tool, whether it worked, and the ids of the
+messages, threads, drafts and labels it named or made. For example:
+
+```text
+INFO gmail_mcp.server [work] trash_thread ok thread_id=18c2f0a1b2c3d4e5 result.thread_id=18c2f0a1b2c3d4e5
+```
+
+A line never holds an address, a subject, a label's name or any text of a message, and a
+value that isn't shaped like an id shows as `?`. The read tools write nothing. The local
+server writes the same lines to its standard error.
 
 ## Rotating the bearer token
 
