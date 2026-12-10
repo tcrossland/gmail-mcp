@@ -101,6 +101,18 @@ def test_body_falls_back_to_html_without_scripts():
     assert mime.body_text(payload)["text"] == "Hello\nWorld"
 
 
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<html><head><title>Offer</title><body><p>Hello</p></body></html>",
+        "<head><title>Offer</title><meta charset=utf-8><p>Hello</p>",
+        "<html><head><style>p{}</style><title>Offer</title></head><body><p>Hello</p></body></html>",
+    ],
+)
+def test_html_body_is_read_whether_or_not_the_head_is_closed(markup):
+    assert mime.body_text(part("text/html", markup))["text"] == "Hello"
+
+
 def test_body_decodes_declared_charset():
     payload = part("text/plain", "café", charset="iso-8859-1")
     assert mime.body_text(payload)["text"] == "café"

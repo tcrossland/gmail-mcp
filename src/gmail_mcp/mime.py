@@ -98,7 +98,9 @@ def _walk(part: dict):
 
 
 class _TextExtractor(html.parser.HTMLParser):
-    _SKIP = {"script", "style", "head"}
+    # The elements whose text isn't body text. Not `head`: its end tag is optional, so
+    # skipping to it can swallow the whole message.
+    _SKIP = {"script", "style", "title"}
     _BREAK = {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "blockquote"}
 
     def __init__(self) -> None:
