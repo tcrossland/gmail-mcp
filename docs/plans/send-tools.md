@@ -108,6 +108,10 @@ Written before the code they cover, and seen failing.
   until Stage 7 shows what claude.ai does with a file.
 - 2026-12-10, Stage 5 — three backlog items, not two: an allowed-recipient list joins new
   attachments and signatures.
+- 2026-12-10, Stage 6 — checks run before the review, on the commit after c848b5c that
+  holds this note: `uv sync --locked` ok; `uv run pytest` 371 passed; `uv run ruff check .`
+  all checks passed; `uv run ruff format --check .` 46 files already formatted; a link and
+  anchor check of the changed docs, 32 links, 0 problems.
 
 ## Decisions
 

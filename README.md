@@ -115,8 +115,8 @@ On claude.ai:
   allow**, `create_draft` and any tool that changes or sends mail to **Always ask**, and block
   the send tools of any other mail connector. **Needs approval** is weaker: a chat in auto mode can
   call such a tool without asking. Research mode and cloud scheduled tasks may call tools
-  unasked too. In a mailbox that can't send, a draft made there still can't send itself, but you won't see
-  it first.
+  unasked too. In a mailbox that can't send, a draft made there still can't send itself, but
+  you won't see it first.
   [The connector's settings](docs/remote.md#2-add-the-connector-in-claudeai) have the detail.
 
 In Claude Code:
