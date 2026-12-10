@@ -3,7 +3,7 @@
 An [MCP](https://modelcontextprotocol.io) server that lets Claude read and draft mail in your
 own Gmail and Google Workspace mailboxes. Each mailbox gets its own server instance under a
 short alias, such as `work` or `home`, and every result names the mailbox it came from. It
-never sends mail, and no hosted service sits between Claude and Google: the server runs on
+never sends mail, and no third party holds your Google tokens: the server runs on
 your Mac for Claude Code, or in your own Google Cloud project for claude.ai, and talks to the
 Gmail API directly.
 
@@ -29,6 +29,8 @@ Each instance has eight tools, which Claude Code shows as `mcp__gmail-<alias>__<
 There is no tool that sends, deletes, archives or labels mail. The OAuth grant holds two
 scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope that allows
 drafts without also allowing sending, so the guard against sending is that no code here sends.
+`tests/test_server.py` checks the tool list is exactly these eight, and `tests/test_oauth.py`
+that the scopes are these two.
 
 ## How it keeps mail and tokens safe
 
@@ -77,7 +79,8 @@ Each command takes `--alias`, and all but `import-client`, `logout` and `new-bea
 
 In your login keychain, under the service `gmail-mcp`: `<alias>/client` holds the OAuth
 client, `<alias>/refresh-token` the token, and `<alias>/address` the address the sign-in
-verified. Keychain Access shows them; nothing is stored outside the Keychain.
+verified. Keychain Access shows them. Local use stores nothing outside the Keychain; remote
+access also copies them to Secret Manager in the mailbox's own project.
 
 To add a mailbox, repeat the setup for it under a new alias.
 
@@ -108,6 +111,8 @@ only, not the Gmail API.
 
 claude.ai has none of the local folder's sandbox or deny rules. Its per-tool permissions are
 the controls there: approve each draft, and block the send tools of any other mail connector.
+A chat in auto mode, Research mode and cloud scheduled tasks call tools without asking,
+`create_draft` included, so switch a chat to manual mode before asking it to draft.
 
 ## Development
 
