@@ -42,7 +42,7 @@ A mailbox can opt in to sending. One that hasn't gets no tool that sends.
 - **Attachment download** is read-only and offered in every mailbox.
 - **Not offered:** inline images in new mail and send-as addresses. Attaching a new file and
   Gmail signatures were not offered at first; both were added on 2026-12-10 under the same
-  opt-in, with no new scope. See "Tools that send mail" in the README.
+  opt-in, with no new scope. See "Tools that send mail" in `docs/tools.md`.
 
 This amends ADR 0001 and ADR 0005, which said no tool sends mail in any mailbox.
 

@@ -193,7 +193,7 @@ version and checks the endpoint answers.
 
 A mailbox signed in with `--manage` also gets the tools that label, archive, trash, mark spam,
 manage labels and edit drafts, listed under
-[Tools that change mail](../README.md#tools-that-change-mail). Read what opting in risks
+[Tools that change mail](tools.md#tools-that-change-mail). Read what opting in risks
 there first. The sign-in asks for one more scope, `gmail.modify`: tick every box on Google's
 consent screen.
 
@@ -225,7 +225,7 @@ client, where revoking one can end the other.
 ## Letting a mailbox send mail
 
 A mailbox signed in with `--send` also gets `send_message`, `reply` and `forward`, listed
-under [Tools that send mail](../README.md#tools-that-send-mail). Read what opting in risks
+under [Tools that send mail](tools.md#tools-that-send-mail). Read what opting in risks
 there first: sent mail can't be recalled, and your approval of each call is the only check on
 where it goes.
 
