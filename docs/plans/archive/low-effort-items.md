@@ -1,6 +1,6 @@
 # Plan: the eight low-effort backlog items
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-10)
 
 ## Goal
 
@@ -46,7 +46,7 @@ Ship the eight backlog items tagged effort L: one new tool for a mailbox signed 
 ## Stage 3 — Tidy   [done]
 - [x] One charset reader in `mime.py`
 
-## Stage 4 — Docs, checks and review   [current]
+## Stage 4 — Docs, checks and review   [done]
 - [x] README, SECURITY.md, changelog and backlog
 - [x] `minnel:code-reviewer` on the branch diff
 
