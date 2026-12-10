@@ -14,6 +14,7 @@ until you have checked each one and can say which command or evidence confirms i
       or the PR description. While the files a command checks are unchanged, the reviewer
       cites that record rather than run the command again.
 - [ ] No new lint/format violations (`uv run ruff check . && uv run ruff format --check .`).
+- [ ] Type check passes, with no blanket ignore (`uv run ty check src`).
 - [ ] Project invariants in CLAUDE.md still hold.
 - [ ] Active plan in `docs/plans/` updated: current stage advanced, items ticked or deviations recorded.
 - [ ] Docs/comments updated if the public surface changed.
