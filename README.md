@@ -31,7 +31,7 @@ Each instance has nine tools:
 
 A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
 The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
-failing that the name on the newest of the mailbox's ten most recent sent messages that has
+failing that the name on the newest of the mailbox's 50 most recent sent messages that has
 one. A name changed in Gmail's settings shows after a restart; one taken from sent mail
 follows what was last sent under a name. A mailbox with neither shows the address alone.
 

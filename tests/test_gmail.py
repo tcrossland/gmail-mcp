@@ -357,7 +357,7 @@ def test_the_name_on_sent_mail_is_the_newest_one_beside_this_address(make_sessio
     assert gmail.sent_sender_name(session) == "Ada Example"
 
     listing, *reads = [r for r in fake.requests if r.method == "GET"]
-    assert dict(listing.url.params) == {"labelIds": "SENT", "maxResults": "10"}
+    assert dict(listing.url.params) == {"labelIds": "SENT", "maxResults": "50"}
     assert [r.url.path.rsplit("/", 1)[1] for r in reads] == ["s0", "s1", "s2"], "stops when found"
     assert all(
         dict(r.url.params) == {"format": "metadata", "metadataHeaders": "From"} for r in reads

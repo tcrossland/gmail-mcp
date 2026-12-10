@@ -38,7 +38,9 @@ MAX_LABELS_PER_CHANGE = 100
 MAX_LABEL_NAME_CHARS = 225
 # Labels with their own calls, so a label change can't trash mail or mark it spam by accident.
 OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
-SENT_TO_CHECK = 10  # sent messages read at start-up in search of the sender's name
+# Sent messages read at start-up in search of the sender's name. Mail this server sent before it
+# knew the name carries none, so the window has to reach past a run of it.
+SENT_TO_CHECK = 50
 # The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
 # Gmail itself: the whole message is held in memory, and sent as one JSON request.
 MAX_FORWARD_BYTES = 10_000_000
@@ -187,8 +189,8 @@ def sent_sender_name(session: Session) -> str:
     """The name beside this mailbox's address on its most recent sent mail that shows one.
 
     Gmail's settings hold no name for an address whose name comes from the Google account, but
-    mail sent from Gmail itself carries it. Only the last few messages are looked at, and one
-    that can't be read is passed over.
+    mail sent from Gmail itself carries it. Only the most recent messages are looked at, newest
+    first until one shows a name, and one that can't be read is passed over.
 
     This trusts the SENT label: any message Gmail files there with this address alone in From
     can supply the name, whichever program sent it. All it can supply is the name shown beside
