@@ -11,12 +11,11 @@ outcome to CHANGELOG.md (Unreleased), then delete the line here. Now names the
 active plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- [ ] Sign in straight to Secret Manager for a mailbox used only from claude.ai — plan: docs/plans/secret-manager-sign-in.md — feat — value: M, effort: M — why now: Cloud Run is the main use, yet a remote-only mailbox needs a Mac and keeps a second copy of its token in the Keychain
 
 ## Next
 
 ### Unscheduled
-- [ ] Sign in straight to Secret Manager for a mailbox used only from claude.ai — feat — value: M, effort: M — why now: Cloud Run is the main use, yet `login` stores the token in the macOS Keychain and `remote deploy` copies it out, so a remote-only mailbox needs a Mac and keeps a second copy of its token. Changes where tokens live, so it starts with an ADR. Do it before any scope change, so mailboxes sign in again once
 - [ ] Label, Trash and Spam tools, with draft update and delete, opt-in per mailbox — feat — value: H, effort: M — why now: the built-in connector offers them for one mailbox only. Changes the invariants on tools and scopes in `CLAUDE.md`, so it starts with an ADR; labels, Trash and Spam need `gmail.modify`, and every mailbox signs in again
 
 ## Later / maybe
