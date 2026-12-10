@@ -846,3 +846,12 @@ def test_an_interrupt_stops_the_command_and_does_not_wait_for_it(monkeypatch):
 
     assert time.monotonic() - began < 5
     assert started[0].poll() is not None
+
+
+def test_a_deploy_limits_how_many_requests_an_instance_takes_at_once():
+    fake = deployed_fake()
+
+    (deploy,) = fake.gcloud_calls("run", "deploy")
+
+    assert "--concurrency=4" in deploy
+    assert "--max-instances=2" in deploy

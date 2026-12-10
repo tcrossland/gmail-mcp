@@ -92,7 +92,10 @@ It prints a heading for each step:
 - **Build role and deploy:** lets Cloud Build build the image and deploys it, which takes a
   few minutes. A Cloud Run service has two URLs; the server answers to the predictable one,
   `https://gmail-mcp-<alias>-<project-number>.<region>.run.app`, and to any URL the service
-  already had, so a connector added with that one keeps working.
+  already had, so a connector added with that one keeps working. The service runs at most
+  two instances, each handling four requests at once: a call that carries large attachments
+  holds about 110 MB, and Cloud Run's default of 80 at once could exhaust an instance's
+  512 MiB in the middle of a send.
 - **Check:** a request without the token must get 401 and `/health` 200, and a new token must
   be accepted. Each check retries while the new revision starts, for up to about two minutes,
   then stops with what it got.

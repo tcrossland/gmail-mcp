@@ -96,3 +96,5 @@ to 12 MB, and files attached to new mail and drafts.
   bf89284 found no Critical and one Warning: a call carrying a 10 MB file peaks at about
   107 MB of memory, and a deployed service runs at Cloud Run's defaults of 512 MiB and 80
   requests an instance, so a few such calls at once could end the instance mid-send.
+- 2026-12-10, Stage 5 — the owner chose `--concurrency=4` on deploy for the memory Warning:
+  four such calls fit in 512 MiB, at no extra cost.

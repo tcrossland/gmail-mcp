@@ -34,6 +34,9 @@ APIS = (
     "billingbudgets.googleapis.com",
 )
 SECRETS_DIR = "/secrets"
+# Requests one instance handles at once. A call carrying 10 MB of attachments peaks near
+# 110 MB, so four fit in Cloud Run's default 512 MiB where its default of 80 would not.
+CONCURRENCY = 4
 CHECK_ATTEMPTS = 6
 CHECK_PAUSE = 5.0
 CHECK_TIMEOUT = 10.0
@@ -516,6 +519,7 @@ def deploy_service(c: Cloud, hosts: list[str]) -> None:
         "--no-invoker-iam-check",
         "--min-instances=0",
         "--max-instances=2",
+        f"--concurrency={CONCURRENCY}",
         "--update-env-vars=" + ",".join(f"{k}={v}" for k, v in env.items()),
         "--set-secrets=" + ",".join(mounts),
     )
