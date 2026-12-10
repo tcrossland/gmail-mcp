@@ -1,6 +1,6 @@
 ---
 name: sender-name-hotspots
-description: Weak spots in the sender's display name found at start-up (server.named, gmail.sender_name, gmail.sent_sender_name, mime.own_name, mime.usable_sender_name), from the 2026-12-10 reviews of f4e36c3 and 8207bdc
+description: Weak spots in the sender's display name found at start-up (server.named, gmail.sender_name, gmail.sent_sender_name, mime.own_name, mime.usable_sender_name), from the 2026-12-10 reviews of f4e36c3, 8207bdc, 41d9210 and 0dbe0df
 metadata:
   type: project
 ---
@@ -19,8 +19,6 @@ What held up (probed with the repo's `.venv` python, Python 3.15 stdlib):
   the raw and the decoded form. Encoded words that decode to CR/LF, NUL, U+2028 or a lone
   surrogate give "". Two addresses, a group of two, a trailing second angle-addr, an unquoted
   comma and a wrong address give "". It never raised for a `str`.
-- Closed since f4e36c3: `usable_sender_name` now rejects Cc/Cs/Zl/Zp and anything the header
-  can't be built with; `Session.with_name` keeps the token, so no doubled refresh.
 - `session.name` is used only as `from_name` (three call sites in gmail.py); it reaches no
   tool result, so a hostile name is not text Claude reads.
 
@@ -31,17 +29,10 @@ Open at 8207bdc (see whether later commits closed them):
   unverified; the rest of gmail.py runs them through `_unfold`.
 - `own_name` raises AttributeError for a non-string header value (None, int): the indexing
   sits outside its `try`. `server.named` catches it, at the cost of the whole sent-mail source.
-- One failed message read (a 404 for a message deleted since the listing) ends the loop.
 - Format characters (Cf: U+202E, U+200B) pass `usable_sender_name`. Display only.
 - The README's "A changed name shows after a restart" doesn't hold for the sent-mail source:
   the name is whatever the newest named sent message carries, including this server's own
   sends under the old name.
-- Start-up with Google unreachable: three failed token refreshes in a row (settings, sent
-  mail, grant), each up to the client's 30 s timeout, where f99ddc2 paid two.
-- Mutants that survived at 8207bdc (17 tried, about 10 s): dropping `.strip()` in `own_name`;
-  narrowing `own_name`'s `except Exception`. Earlier: dropping `from_name` in `update_draft`.
-- Fixtures: a real display name once used in `tests/test_mime.py` is gone (checked
-  2026-12-10); `tests/test_gmail.py` keeps short "Tom..." strings for control-character cases.
 
 Reviewed 2026-12-10, 41d9210 (`SENT_TO_CHECK` 10 to 50):
 - Closed by then: a failed message read (`GmailError`) is passed over, not the end of the loop.
@@ -51,7 +42,18 @@ Reviewed 2026-12-10, 41d9210 (`SENT_TO_CHECK` 10 to 50):
 - The name is not kept between starts, and `cloudrun.py` deploys with `--min-instances=0`,
   so a mailbox with no name in the window pays the full walk on every cold start, before the
   port opens (`named` runs ahead of `build_http_app` in `cli.py`). Unmeasured.
-- A found name mends itself: later sends carry it, so the next start stops at the first read.
+
+Reviewed 2026-12-10, 0dbe0df (`_written_by_gmail`: a sent message counts only when its
+Message-ID ends `@mail.gmail.com>`):
+- Held: httpx2 sends the list as repeated `metadataHeaders=` keys, the form `HEADERS_ONLY`
+  and `read_original` already use; `mime.headers_of` lower-cases names, so `Message-Id`
+  reads too; the server sets no Message-ID of its own, so its API sends get Gmail's.
+- A non-string Message-ID value raises AttributeError out of the loop; `server.named` then
+  drops the name without trying further (same shape as the `own_name` item above).
+- Surviving mutant: `"@mail.gmail.com>" in id` for the `endswith`. No test has text after
+  the Gmail form.
+- Owner-only: the Message-ID premise itself, and that mail sent as the mailbox from a
+  desktop client over SMTP (the owner's own name) no longer counts.
 
 Unverified against real Gmail (owner only): whether a message someone else sends with the
 mailbox's address in From can carry the SENT label; whether `messages.list` with
