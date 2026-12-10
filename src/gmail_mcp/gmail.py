@@ -828,4 +828,8 @@ def forward(
         original.attachments,
         original.inline,
     )
-    return {**sent, "attachments": [a.filename for a in original.attachments]}
+    return {
+        **sent,
+        "attachments": [a.filename for a in original.attachments],
+        "inline_pictures": [p.file.filename or "(no name)" for p in original.inline],
+    }

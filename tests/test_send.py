@@ -1046,3 +1046,96 @@ def test_a_picture_whose_content_id_only_starts_another_stays_an_attachment(make
 
     assert list(shown_inside(message)) == ["<logo2@example.org>"]
     assert [a.get_filename() for a in message.iter_attachments()] == ["logo.png"]
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<p>hello</p><!-- cid:pic1 -->",
+        "<p>the acid:pic1 test</p>",
+        "<p>cid:pic1</p>",
+        '<a title="cid:pic1">x</a>',
+    ],
+)
+def test_a_file_is_not_hidden_by_text_that_only_mentions_its_content_id(make_session, markup):
+    raw = formatted(markup, {"cid": "<pic1>", "filename": "invoice.png"})
+
+    message, result = forward_of(make_session, raw)
+
+    assert [a.get_filename() for a in message.iter_attachments()] == ["invoice.png"]
+    assert result["attachments"] == ["invoice.png"]
+    assert result["inline_pictures"] == []
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        '<img src="CID:pic1">',
+        "<img SRC = 'cid:pic1'>",
+        "<img src=cid:pic1>",
+        '<td background="cid:pic1">x</td>',
+        '<div style="background: url(cid:pic1)">x</div>',
+        "<div style=\"background: url( 'cid:pic1' )\">x</div>",
+    ],
+)
+def test_a_picture_is_found_however_the_html_points_at_it(make_session, markup):
+    message, result = forward_of(make_session, formatted(markup, {"cid": "<pic1>"}))
+
+    assert shown_inside(message) == {"<pic1>": PNG}
+    assert result["inline_pictures"] == ["(no name)"]
+
+
+def test_the_result_of_a_forward_names_the_pictures_inside_its_text(make_session):
+    raw = formatted('<img src="cid:pic1">', {"cid": "<pic1>", "filename": "logo.png"})
+
+    message, result = forward_of(make_session, raw)
+
+    assert result["inline_pictures"] == ["logo.png"]
+    assert result["attachments"] == []
+    picture = next(p for p in message.walk() if p.get_content_maintype() == "image")
+    assert picture.get_content_disposition() == "inline"
+
+
+def test_pictures_and_files_travel_together_in_one_forward(make_session):
+    raw = formatted('<img src="cid:pic1">', {"cid": "<pic1>"})
+    both = email.message_from_bytes(base64.urlsafe_b64decode(raw["raw"]), policy=email.policy.SMTP)
+    both.add_attachment(PDF, maintype="application", subtype="pdf", filename="menu.pdf")
+
+    message, result = forward_of(make_session, raw_of(both))
+
+    assert message.get_content_type() == "multipart/mixed"
+    body, file = message.iter_parts()
+    assert body.get_content_type() == "multipart/alternative"
+    plain, formatted_part = body.iter_parts()
+    assert plain.get_content_type() == "text/plain"
+    assert formatted_part.get_content_type() == "multipart/related"
+    assert shown_inside(message) == {"<pic1>": PNG}
+    assert file.get_filename() == "menu.pdf" and file.get_payload(decode=True) == PDF
+    assert result["attachments"] == ["menu.pdf"]
+
+
+def test_a_forward_is_refused_when_a_listed_picture_could_not_be_read_out(make_session):
+    raw = formatted('<img src="cid:pic1">', {"cid": "<pic1>", "filename": "logo.png"})
+    listed = {"parts": [{"filename": "logo.png"}, {"filename": "other.png"}]}
+    session, fake = forwarding(make_session, raw, listed)
+
+    with pytest.raises(ToolError, match=r"other\.png.*forward it from Gmail"):
+        call(
+            server.build_server(session, send=True),
+            "forward",
+            {"message_id": "m1", "to": "a@example.org"},
+        )
+
+    assert sends(fake) == []
+
+
+@pytest.mark.parametrize("content_id", ["a>\r\nX: 1", "a b", "", "<a>"])
+def test_a_message_is_not_built_around_a_content_id_a_header_cannot_carry(content_id):
+    from gmail_mcp import mime
+
+    picture = mime.Inline(content_id, mime.Attachment("", "image/png", PNG))
+
+    with pytest.raises(mime.DraftError, match="Content-ID"):
+        mime.build_raw_message(
+            "me@example.com", ["a@example.org"], "s", "b", html_body="<p>b</p>", inline=[picture]
+        )

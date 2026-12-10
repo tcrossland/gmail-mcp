@@ -172,6 +172,7 @@ def build_raw_message(
                 maintype=maintype,
                 subtype=subtype,
                 cid=f"<{_content_id(picture.content_id)}>",
+                disposition="inline",
                 **(named if picture.file.filename else {}),
             )
     for attachment in attachments:
@@ -206,6 +207,11 @@ def _content_id(value: str) -> str:
     return value
 
 
+# Where HTML points at a picture: a src or background attribute, or url(...) in a style. Text,
+# a comment or another attribute that only mentions the id doesn't make a part a picture.
+_POINTS_AT = r"""(?i:\b(?:src|background)\s*=\s*["']?\s*cid:|url\(\s*["']?\s*cid:)"""
+
+
 def _shown_by(part: EmailMessage, markup: str) -> str:
     """The Content-ID under which this HTML shows this part as a picture, or nothing."""
     if part.get_content_maintype() != "image":
@@ -214,8 +220,8 @@ def _shown_by(part: EmailMessage, markup: str) -> str:
     if not CONTENT_ID.fullmatch(content_id):
         return ""
     # The whole id, not the start of a longer one: a file must not be hidden as a picture.
-    named = re.search(re.escape(f"cid:{content_id}") + r"""(?=["'\s)>]|$)""", markup)
-    return content_id if named else ""
+    shown = re.search(_POINTS_AT + re.escape(content_id) + r"""(?=["'\s)>]|$)""", markup)
+    return content_id if shown else ""
 
 
 def _pictures(part: EmailMessage, markup: str):
@@ -232,8 +238,9 @@ def _file_parts(part: EmailMessage, markup: str = ""):
     differently. An attached message is one file, and its own attachments stay inside it.
 
     A part with a name, or marked as an attachment, is a file whatever its type. Without
-    either, plain text and HTML are the body, a picture with a Content-ID is one the HTML
-    shows, and anything else (a nameless PDF, a calendar invite) is still a file.
+    either, plain text and HTML are the body, a picture with a Content-ID that the HTML
+    doesn't show is left out, and anything else (a nameless PDF, a calendar invite) is still
+    a file. A picture the HTML does show travels beside it and is not a file here.
     """
     kind = part.get_content_maintype()
     if kind == "multipart":
@@ -353,12 +360,12 @@ def forwarded_html(comment_html: str, original: Original) -> str:
     Subject or a name is text whoever wrote it. The markup is not cleaned: the recipient's mail
     program treats it as it would have treated the original.
     """
-    headers = "<br>".join(html.escape(line) for line in _forwarded_headers(original))
+    headers = [html.escape(line) for line in _forwarded_headers(original)]
     if original.html:
-        quoted = f"<div>{headers}<br><br></div>{original.html}"
+        quoted = f"<div>{'<br>'.join(headers)}<br><br></div>{original.html}"
     else:
-        shown = html.escape(original.text)
-        quoted = f'<pre style="white-space: pre-wrap">{headers}\n\n{shown}</pre>'
+        shown = "\n".join([*headers, "", html.escape(original.text)])
+        quoted = f'<pre style="white-space: pre-wrap">{shown}</pre>'
     return f"{comment_html}<br>{quoted}" if comment_html else quoted
 
 

@@ -58,3 +58,21 @@ the owner's approval of what the prompt shows.
 mutating a scratch copy (repo `.venv` python, `PYTHONPATH=<copy>/src`) takes about 3 s a run.
 To load an old revision's module beside the installed one, use `importlib.util` on the file:
 a `sys.path` entry loses to the editable install.
+
+## Formatted forward (reviewed 2026-12-10 at c774d05)
+
+`mime._shown_by` decides a part travels beside the HTML instead of as a file. Probed with
+hand-written MIME; re-check before citing:
+- Held: headers escaped in `forwarded_html`; a plain note escaped by `text_as_html`; no file
+  name or Content-ID reaches the markup; `_pictures` and `_file_parts` don't look inside a
+  `message/rfc822`; a 2231 name with CRLF raises `DraftError`; structure is
+  mixed(alternative(plain, related(html, pictures)), files).
+- Open: `_shown_by` searches the whole markup, so `cid:x` in a comment or in visible text
+  (even `acid:x `) turns an image marked `Content-Disposition: attachment` into a picture. It
+  still travels, inside multipart/related, but the result's `attachments` list omits it.
+- Open: `CID:` in upper case isn't matched, so a nameless picture is dropped and the HTML
+  goes out with a broken image; `forward`'s result names no inline pictures.
+- stdlib: `add_related(..., filename=...)` writes `Content-Disposition: attachment`, not
+  inline; only a nameless picture gets `inline`.
+- `_content_id` in `build_raw_message` can't fail from `forward` (`_shown_by` filters first)
+  and no test calls it directly: removing it should survive the suite.
