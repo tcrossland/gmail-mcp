@@ -12,6 +12,7 @@ import base64
 import email.utils
 import re
 import threading
+import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,7 @@ FETCH_WORKERS = 8
 # Gmail message, thread and draft ids: letters, digits, hyphen, underscore. Checked before an id
 # goes into a URL path, so an argument can't walk the path to another endpoint or user.
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+HEX = re.compile(r"[0-9a-f]{1,16}")
 # What this server accepts as a page token: visible ASCII, no spaces. Its own limit, since Gmail
 # doesn't describe its tokens.
 PAGE_TOKEN = re.compile(r"[!-~]{1,2048}")
@@ -155,6 +157,37 @@ def _page(token: str | None) -> dict:
 def _next(listing: dict) -> str:
     token = listing.get("nextPageToken")
     return token if isinstance(token, str) else ""
+
+
+GMAIL_WEB = "https://mail.google.com/mail/"
+
+
+def _view_url(address: str, item: dict) -> str:
+    """Where Gmail shows a result: its thread, or for a draft the draft open for editing.
+
+    The draft form is the one Gmail's own links use: the thread id as a decimal number, then
+    the draft's id. Empty when the ids aren't ids, so nothing else can get into a link.
+    """
+    thread_id, draft_id = item.get("thread_id"), item.get("draft_id")
+    if not isinstance(thread_id, str) or not ID.fullmatch(thread_id):
+        return ""
+    mailbox = f"{GMAIL_WEB}?authuser={urllib.parse.quote(address, safe='@')}"
+    if isinstance(draft_id, str) and ID.fullmatch(draft_id) and HEX.fullmatch(thread_id):
+        return f"{mailbox}#all?compose=thread-f:{int(thread_id, 16)}%2Bmsg-a:{draft_id}"
+    return f"{mailbox}#all/{thread_id}"
+
+
+def linked(address: str, value):
+    """`value` with a `view_url` on each result in it that names a thread or a draft. A
+    result's own contents get none: the messages of a thread share the thread's link."""
+    if isinstance(value, list):
+        return [linked(address, item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if "thread_id" in value:
+        url = _view_url(address, value)
+        return {**value, "view_url": url} if url else value
+    return {key: linked(address, item) for key, item in value.items()}
 
 
 def message_summary(message: dict) -> dict:

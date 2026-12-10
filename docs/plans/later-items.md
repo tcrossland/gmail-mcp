@@ -1,6 +1,6 @@
 # Plan: links, signatures, larger downloads and new attachments
 
-**Status:** in progress — Stage 1 of 5
+**Status:** in progress — Stage 2 of 5
 
 ## Goal
 
@@ -43,12 +43,12 @@ to 12 MB, and files attached to new mail and drafts.
 
 ---
 
-## Stage 1 — Link results to Gmail   [current]
-- [ ] `view_url` on every result naming a thread or a draft — files: `gmail.py`, `server.py`
+## Stage 1 — Link results to Gmail   [done]
+- [x] `view_url` on every result naming a thread or a draft — files: `gmail.py`, `server.py`
 - Acceptance: tests show the link on reads, searches, drafts and sends, and none inside a
   thread's messages.
 
-## Stage 2 — Gmail signature   [not started]
+## Stage 2 — Gmail signature   [current]
 - [ ] `include_signature` on the five tools — files: `gmail.py`, `mime.py`, `server.py`
 - Acceptance: tests show the signature after the text and before a quote, in both versions,
   and a mailbox without one reported as such.

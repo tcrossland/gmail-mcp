@@ -148,7 +148,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
     alias, address = session.alias, session.address
 
     def labelled(payload: dict) -> dict:
-        return {"mailbox": alias, "address": address, **payload}
+        return {"mailbox": alias, "address": address, **gmail.linked(address, payload)}
 
     def call(fn, *args):
         try:
