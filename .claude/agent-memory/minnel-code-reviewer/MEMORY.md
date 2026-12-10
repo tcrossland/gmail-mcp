@@ -10,3 +10,4 @@
 - [Forward hotspots](forward-hotspots.md) — formatted forward: what counts as a picture, `_POINTS_AT` timing probes, `&` ending an id early, reference forms not matched
 - [Read forms hotspots](read-forms-hotspots.md) — `format` on get_message/get_thread: what is decided, what 870711c closed, the shared HEADERS_ONLY dict
 - [Later items hotspots](later-items-hotspots.md) — view_url, include_signature, new attachments: what bf89284 closed, the 16 MiB body limit probes, memory per call, names that still pass
+- [Write checks hotspots](write-checks-hotspots.md) — encoded-word names, check_envelope, the shared reply limit, update_message_labels: the stdlib decodes names itself, surviving mutants

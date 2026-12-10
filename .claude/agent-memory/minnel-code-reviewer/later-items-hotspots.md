@@ -36,16 +36,14 @@ Still open at bf89284:
   allocations (tracemalloc, fake Gmail). `cloudrun.deploy_service` sets no `--memory` or
   `--concurrency`, so 512 MiB and 80 requests an instance: four or so such calls at once from
   the token holder can end the instance mid-send.
-- Names that still pass `usable_file_name`: `=?utf-8?b?..?=` (a reader may decode it to
-  another name than the result shows), U+200F, U+061C, U+200B, U+FEFF.
+- Names that still pass `usable_file_name`: U+200F, U+061C, U+200B, U+FEFF. Encoded words
+  are now refused by `mime.holds_encoded_word`, with gaps: see [[write-checks-hotspots]].
 - `part_charset` splits on `;` without regard for quotes: `name="a;charset=evil.txt"` yields
   `evil.txt`. Bounded by `mime.CHARSET`, and the sender could name any charset anyway. It is
   the third charset reader in mime.py (`_decode_part`, and `get_content_charset` in the
   forward path).
 - Surviving mutant: `_new_attachment` passing the charset for a non-text type too.
 - A mailbox file of size 0 is still attached empty, while empty `content` is refused.
-- Cheap refusals (bad To/Cc, line break in Subject, bad `reply_to_message_id` on
-  create_draft) still come after the fetches; the plan records this as left.
 - The two limit tests in tests/test_remote.py go through TestClient, which sets
   Content-Length: the streamed count is the SDK's, not covered by a project test.
 
