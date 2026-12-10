@@ -254,7 +254,9 @@ def _written_by_gmail(message_id: str) -> bool:
     """Whether a Message-ID is one Gmail wrote: it gives `<...@mail.gmail.com>` to mail
     composed in its own apps or sent through its API, while a program that hands mail over
     by SMTP keeps the id it made."""
-    return message_id.strip().casefold().endswith("@mail.gmail.com>")
+    return isinstance(message_id, str) and message_id.strip().casefold().endswith(
+        "@mail.gmail.com>"
+    )
 
 
 def sent_sender_name(session: Session) -> str:

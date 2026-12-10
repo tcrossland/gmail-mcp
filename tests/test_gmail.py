@@ -373,6 +373,8 @@ def test_the_name_on_sent_mail_is_the_newest_one_beside_this_address(make_sessio
         "<20261210.1234@diskstation.example.com>",
         "<abc@mail.gmail.com.example.org>",
         "<abc@notmail.gmail.com>",
+        "<abc@mail.gmail.com>.nas.example>",
+        7,
         "mail.gmail.com",
         "",
         None,
