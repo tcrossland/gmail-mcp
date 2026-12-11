@@ -27,6 +27,24 @@ Gaps found (Note level); the first and third were closed by 870711c:
 - Tests didn't pin the default limit at the tool level; one now does. The thread "headers"
   test still doesn't assert `mailbox`.
 
+## Summaries and body charset, light review 2026-12-11 of 088883e
+
+`gmail.HEADERS_ONLY` is gone, so the items above that name it are history. Summaries
+(`gmail.message_listed`; `MESSAGE_SUMMARY`, `THREAD_SUMMARIES`, `DRAFT_SUMMARY`) ask for
+format=full with a `fields` mask. Only `REPLY_HEADERS` and `_from_written` still use metadata.
+- A mask can't pick headers by name, so every header of each message comes back, where
+  metadata gave six. `message_summary` picks by name, so answers are unchanged; the cost is
+  response size, largest in `search_threads` (every message of up to 50 threads).
+- No test applies the mask: FakeGoogle ignores `fields`, and the nesting test hands
+  `message_listed` a payload directly. Only string asserts pin the mask.
+- A file nested past `PARTS_DEPTH` goes unlisted; only a code comment says so.
+- `mime._decode_part` reads a body UTF-8 first. Probed: Shift_JIS, GBK, Big5, EUC-KR bytes
+  aren't valid UTF-8 and fall back. ISO-2022-JP and UTF-7 bytes are pure ASCII, so they read
+  right only if Gmail transcodes every body; that rested on one Outlook message.
+- Surviving mutant: dropping `body=False` in `mime.decode_text` passes all 819 tests.
+- Unverified against live Gmail at 088883e: that the mask is accepted and returns nested
+  filenames, and the transcoding claim. Ask whether the owner has tried both since.
+
 **Why:** the html form returns what `html_to_text` used to strip (comments, hidden elements,
 script), so the tool description's warning is the only guard.
 **How to apply:** when `body_html`, `_form` or the tool descriptions change, check the warning
