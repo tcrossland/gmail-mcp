@@ -144,6 +144,29 @@ def test_an_html_body_is_read_as_utf8_whatever_its_header_names():
     assert mime.body_html(payload)["html"] == "<p>documentación</p>"
 
 
+@pytest.mark.parametrize(
+    ("label", "fields"),
+    [
+        ("To", {"to": ["Ann <a@bücher.example>"]}),
+        ("Cc", {"to": ["a@example.org"], "cc": ["a@bücher.example"]}),
+        ("Bcc", {"to": ["a@example.org"], "bcc": ["jürgen@example.org"]}),
+        ("From", {"to": ["a@example.org"], "sender": ("Ann", "a@bücher.example")}),
+        ("Reply-To", {"to": ["a@example.org"], "reply_to": "a@bücher.example"}),
+    ],
+)
+def test_an_address_outside_ascii_is_refused_by_name(label, fields):
+    with pytest.raises(mime.DraftError, match=f"{label} has an address .* outside ASCII"):
+        mime.build_raw_message(subject="Hi", body="body", **fields)
+
+
+def test_a_name_outside_ascii_beside_an_ascii_address_is_written():
+    raw = mime.build_raw_message(
+        ["Jürgen <j@example.org>"], "Hi", "body", sender=("Zoë", "z@example.org")
+    )
+
+    assert raw
+
+
 def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
     payload = part("text/plain", "plain ascii")
     payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=idna"}]

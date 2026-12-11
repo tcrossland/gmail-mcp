@@ -32,6 +32,17 @@ def _clean_header(name: str, value: str) -> str:
     return value
 
 
+def _ascii_address(name: str, address: str) -> None:
+    """Refuse an address with a character outside ASCII, such as `a@bücher.example`. A header
+    can't carry one as it stands, and building the message would fail without saying which
+    address it was. A name beside the address may hold any character."""
+    if not address.isascii():
+        raise DraftError(
+            f"{name} has an address with a character outside ASCII, which this server can't "
+            f"write: {address!r}. For a domain, give its ASCII form, which starts xn--"
+        )
+
+
 def _clean_addresses(name: str, values: Sequence[str]) -> str:
     cleaned = []
     for value in values:
@@ -45,6 +56,7 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
                     '"Smith, John" <john@example.com>'
                 )
             raise DraftError(f"{name} has an address without @: {value!r}")
+        _ascii_address(name, address)
         cleaned.append(value.strip())
     return ", ".join(cleaned)
 
@@ -119,6 +131,7 @@ def _sender_header(name: str, address: str) -> Address:
     local, at, domain = address.rpartition("@")
     if not at or not local or not domain:
         raise DraftError(f"From has an address without @: {address!r}")
+    _ascii_address("From", address)
     return Address(display_name=name, username=local, domain=domain)
 
 
