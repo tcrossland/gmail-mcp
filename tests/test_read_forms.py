@@ -40,15 +40,21 @@ PLAIN = {
     "threadId": "t1",
     "payload": {"mimeType": "text/plain", "headers": HEADERS, "body": {"data": b64("Just text.")}},
 }
-BARE = {"id": "m1", "threadId": "t1", "snippet": "See the menu", "payload": {"headers": HEADERS}}
+# What Gmail sends for the summary's field mask: headers, and each part's id and name.
+BARE = {
+    "id": "m1",
+    "threadId": "t1",
+    "snippet": "See the menu",
+    "payload": {"headers": HEADERS, "parts": [{}, {}, {"partId": "2", "filename": "menu.pdf"}]},
+}
 
 
 def message_route(request):
-    return BARE if request.url.params.get("format") == "metadata" else FORMATTED
+    return BARE if "fields" in request.url.params else FORMATTED
 
 
 def thread_route(request):
-    one = BARE if request.url.params.get("format") == "metadata" else FORMATTED
+    one = BARE if "fields" in request.url.params else FORMATTED
     return {"id": "t1", "messages": [one, {**one, "id": "m3"}]}
 
 
@@ -70,6 +76,13 @@ def asked_for(fake) -> list[str]:
     return [r.url.params.get("format") for r in fake.requests if r.method == "GET"]
 
 
+def fields_asked(fake) -> str:
+    """The field mask of the last read, which must name no body."""
+    fields = fake.requests[-1].url.params["fields"]
+    assert "body" not in fields and "data" not in fields
+    return fields
+
+
 def test_a_message_read_as_headers_has_no_body_and_asks_gmail_for_none(make_session):
     session, fake = make_session(ROUTES)
 
@@ -79,8 +92,8 @@ def test_a_message_read_as_headers_has_no_body_and_asks_gmail_for_none(make_sess
     assert result["snippet"] == "See the menu"
     assert "body" not in result
     assert result["mailbox"] == "work"
-    assert asked_for(fake) == ["metadata"]
-    assert fake.requests[-1].url.params.get_list("metadataHeaders") == list(gmail.SUMMARY_HEADERS)
+    assert result["attachments"] == ["menu.pdf"]
+    assert fields_asked(fake).startswith("id,threadId,labelIds,snippet,payload(headers,")
 
 
 def test_a_thread_read_as_headers_lists_each_message_without_a_body(make_session):
@@ -90,7 +103,23 @@ def test_a_thread_read_as_headers_lists_each_message_without_a_body(make_session
 
     assert [m["message_id"] for m in result["messages"]] == ["m1", "m3"]
     assert all("body" not in m and m["subject"] == "Lunch" for m in result["messages"])
-    assert asked_for(fake) == ["metadata"]
+    assert all(m["attachments"] == ["menu.pdf"] for m in result["messages"])
+    assert fields_asked(fake).startswith("id,messages(id,threadId,")
+
+
+def test_a_file_nested_inside_other_parts_is_named_in_a_summary():
+    nested = {"partId": "0.1.2", "filename": "deep.pdf"}
+    for _ in range(gmail.PARTS_DEPTH - 1):
+        nested = {"parts": [{"filename": ""}, nested]}
+
+    listed = gmail.message_listed({"id": "m1", "payload": {"parts": [nested]}})
+
+    assert listed["attachments"] == ["deep.pdf"]
+    assert gmail.MESSAGE_SUMMARY["fields"].count("parts(") == gmail.PARTS_DEPTH
+
+
+def test_a_message_with_no_files_says_so_in_a_summary():
+    assert gmail.message_listed({"id": "m1", "payload": {"headers": HEADERS}})["attachments"] == []
 
 
 def test_a_message_read_as_html_gives_its_markup_and_its_attachments(make_session):

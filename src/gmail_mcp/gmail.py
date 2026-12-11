@@ -28,8 +28,35 @@ log = logging.getLogger(__name__)
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 SUMMARY_HEADERS = ("From", "Reply-To", "To", "Cc", "Subject", "Date")
-# What a read asks Gmail for when it wants those headers and no body.
-HEADERS_ONLY = {"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)}
+
+
+def _parts_mask(depth: int) -> str:
+    mask = "partId,filename"
+    for _ in range(depth):
+        mask = f"partId,filename,parts({mask})"
+    return mask
+
+
+# What a summary is made from: a message's headers and the names of its files, and none of
+# its content. Gmail's "metadata" format leaves the parts out, so this asks for the whole
+# message and names the fields to send back. A mask can't pick headers by name, so every
+# header comes back, not the six a summary shows. Nor can it follow parts to any depth, so
+# it names them ten levels down: a file nested deeper, as in a forward of a forward of a
+# forward, goes unlisted here, and the text format still lists it.
+PARTS_DEPTH = 10
+_SUMMARY_FIELDS = f"id,threadId,labelIds,snippet,payload(headers,{_parts_mask(PARTS_DEPTH)})"
+
+
+def _summary_only(wrapper: str | None = None) -> dict:
+    fields = f"id,{wrapper}({_SUMMARY_FIELDS})" if wrapper else _SUMMARY_FIELDS
+    return {"format": "full", "fields": fields}
+
+
+MESSAGE_SUMMARY, THREAD_SUMMARIES, DRAFT_SUMMARY = (
+    _summary_only(),
+    _summary_only("messages"),
+    _summary_only("message"),
+)
 MAX_RESULTS_CAP = 50
 # A thread's bodies together. Past this, older messages come back cut short or empty, each
 # marked truncated; `get_message` still reads one of them up to its own limit.
@@ -238,6 +265,12 @@ def message_summary(message: dict) -> dict:
     }
 
 
+def message_listed(message: dict) -> dict:
+    """A summary with the names of the message's files, for an answer that carries no body."""
+    files = mime.attachment_parts(message.get("payload", {}))
+    return {**message_summary(message), "attachments": [part["filename"] for part in files]}
+
+
 def message_full(message: dict, limit: int = mime.MAX_BODY_CHARS) -> dict:
     body = mime.body_text(message.get("payload", {}), limit)
     return {**message_summary(message), "body": body}
@@ -256,12 +289,12 @@ def thread_messages(messages: list[dict], budget: int = MAX_THREAD_CHARS) -> lis
     return shaped[::-1]
 
 
-def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
-    """The metadata of each path, in order, a few requests at a time."""
+def _fetch_each(session: Session, paths: list[str], params: dict) -> list[dict]:
+    """What `params` asks for of each path, in order, a few requests at a time."""
     if not paths:
         return []
     with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-        return list(pool.map(lambda path: session.request("GET", path, params=HEADERS_ONLY), paths))
+        return list(pool.map(lambda path: session.request("GET", path, params=params), paths))
 
 
 def get_profile(session: Session) -> dict:
@@ -278,10 +311,10 @@ def search_threads(
     )
     ids = [_id(item["id"]) for item in listing.get("threads", [])]
     results = []
-    threads = _fetch_each(session, [f"/threads/{i}" for i in ids])
+    threads = _fetch_each(session, [f"/threads/{i}" for i in ids], THREAD_SUMMARIES)
     for thread_id, thread in zip(ids, threads, strict=True):
         messages = thread.get("messages", [])
-        latest = message_summary(messages[-1]) if messages else {}
+        latest = message_listed(messages[-1]) if messages else {}
         results.append({"thread_id": thread_id, "message_count": len(messages), "latest": latest})
     return Page(results, _next(listing))
 
@@ -295,12 +328,12 @@ def _form(value: str, allowed: Sequence[str]) -> str:
 def get_thread(session: Session, thread_id: str, form: str = "text") -> dict:
     """Every message of a thread: with its text, or as "headers", which fetches no body."""
     bare = _form(form, ("text", "headers")) == "headers"
-    params = HEADERS_ONLY if bare else {"format": "full"}
+    params = THREAD_SUMMARIES if bare else {"format": "full"}
     thread = session.request("GET", f"/threads/{_id(thread_id)}", params=params)
     messages = thread.get("messages", [])
     return {
         "thread_id": thread.get("id"),
-        "messages": [message_summary(m) for m in messages] if bare else thread_messages(messages),
+        "messages": [message_listed(m) for m in messages] if bare else thread_messages(messages),
     }
 
 
@@ -310,7 +343,7 @@ def get_message(session: Session, message_id: str, form: str = "text") -> dict:
     form = _form(form, ("text", "html", "headers"))
     path = f"/messages/{_id(message_id)}"
     if form == "headers":
-        return message_summary(session.request("GET", path, params=HEADERS_ONLY))
+        return message_listed(session.request("GET", path, params=MESSAGE_SUMMARY))
     message = session.request("GET", path, params={"format": "full"})
     if form == "html":
         return {**message_summary(message), "body": mime.body_html(message.get("payload", {}))}
@@ -796,7 +829,7 @@ def create_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_written(session, draft.get("message", {}).get("id"), sender.address),
+        **_from_written(session, draft.get("message", {}).get("id"), sender.address),
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
@@ -812,9 +845,9 @@ def list_drafts(
     params = {"maxResults": _cap(max_results)} | ({"q": query} if query else {})
     listing = session.request("GET", "/drafts", params=params | _page(page_token))
     ids = [_id(item["id"]) for item in listing.get("drafts", [])]
-    drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids])
+    drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids], DRAFT_SUMMARY)
     items = [
-        {"draft_id": draft_id, **message_summary(draft.get("message", {}))}
+        {"draft_id": draft_id, **message_listed(draft.get("message", {}))}
         for draft_id, draft in zip(ids, drafts, strict=True)
     ]
     return Page(items, _next(listing))
@@ -910,16 +943,18 @@ def _label_name(name: str) -> str:
     return cleaned
 
 
-def _from_written(session: Session, message_id: object, expected: str) -> str:
-    """The sender Gmail wrote on a draft or message made here: the address it went from, with
-    the name that address's mail carries. `expected` is the address the server meant, which
-    is the answer when the read fails.
+def _from_written(session: Session, message_id: object, expected: str) -> dict:
+    """An answer's `from`: the sender Gmail wrote on a draft or message made here, the
+    address it went from with the name that address's mail carries. `expected` is the
+    address the server meant, which is the answer when the read fails, marked
+    `from_unconfirmed`: Gmail writes the primary on mail from an address it no longer
+    accepts, so the address meant may not be the one used.
 
     The mail is already stored or sent by the time this is read, so a failure here must not
-    fail the call or hold its answer up: the read is tried once, briefly, and the answer
-    gives the address alone if it fails. A caller left waiting might take a send for failed
-    and send again.
+    fail the call or hold its answer up: the read is tried once, briefly. A caller left
+    waiting might take a send for failed and send again.
     """
+    unconfirmed = {"from": expected, "from_unconfirmed": True}
     try:
         stored = session.request(
             "GET",
@@ -929,14 +964,15 @@ def _from_written(session: Session, message_id: object, expected: str) -> str:
             params={"format": "metadata", "metadataHeaders": ["From"]},
         )
         headers = mime.headers_of(stored.get("payload", {}))
-        return mime.sender_shown(headers.get("from", "")) or expected
+        shown = mime.sender_shown(headers.get("from", ""))
+        return {"from": shown} if shown else unconfirmed
     except Exception as error:  # whatever went wrong, the mail itself is made
         log.warning(
-            "[%s] couldn't read the sender Gmail wrote (%s): answering with the address alone",
+            "[%s] couldn't read the sender Gmail wrote (%s): answering with the address meant",
             session.alias,
             type(error).__name__,
         )
-        return expected
+        return unconfirmed
 
 
 def _label(label: dict) -> dict:
@@ -1046,7 +1082,7 @@ def update_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_written(session, draft.get("message", {}).get("id"), sender.address),
+        **_from_written(session, draft.get("message", {}).get("id"), sender.address),
         "to": list(to),
         "subject": subject,
         **signed,
@@ -1067,7 +1103,7 @@ def _sent(session: Session, message: dict, expected: str, **details) -> dict:
         "sent": True,
         "message_id": message.get("id"),
         "thread_id": message.get("threadId"),
-        "from": _from_written(session, message.get("id"), expected),
+        **_from_written(session, message.get("id"), expected),
         **details,
     }
 

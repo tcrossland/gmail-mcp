@@ -12,12 +12,12 @@ eighteen more that change mail, and one signed in with `--send` gets three that 
 | Tool | What it does |
 |---|---|
 | `list_accounts` | Names the mailbox, its address, the addresses its mail can be from and the server's version. |
-| `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. |
-| `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
-| `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
+| `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. Each result names the attachments of the thread's latest message. |
+| `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers, snippet and attachment names, with no body, to scan a long thread. |
+| `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers, snippet and attachment names, with no body, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |
 | `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It can carry files and your Gmail signature, and can be from [another of the mailbox's addresses](#sending-from-another-address). It isn't sent. |
-| `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |
+| `list_drafts` | Lists drafts, newest first, up to 50 a page, each with the names of its attachments; a search query narrows them. |
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 12 MB: text as text, a picture as a picture, any other file as itself. |
 
@@ -134,8 +134,10 @@ Workspace mailbox). For any other address the server writes the header itself, w
 from Gmail's settings.
 
 Each answer's `from` is read back from the draft or message Gmail stored, in one short try.
-If that read fails, the answer gives the address alone; the draft is still made, or the mail
-still sent.
+If that read fails, the draft is still made, or the mail still sent. The answer then gives
+the address the server meant, with `from_unconfirmed` set to true: Gmail writes the primary
+address on mail from an address it no longer accepts, so check the draft or the sent message
+in Gmail when it matters which address was used.
 
 ## Sending from another address
 

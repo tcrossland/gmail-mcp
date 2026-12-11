@@ -625,7 +625,7 @@ def test_a_draft_from_a_default_that_is_not_the_primary_is_sent(make_session):
     result = call(mcp_server, "send_message", {"draft_id": "d1"})
 
     assert changes(fake) == ["POST /gmail/v1/users/me/drafts/send"]
-    assert result["from"] == "Tax@Example.com"
+    assert (result["from"], result["from_unconfirmed"]) == ("Tax@Example.com", True)
 
 
 @pytest.mark.parametrize(

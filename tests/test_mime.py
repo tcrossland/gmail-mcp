@@ -129,6 +129,74 @@ def test_other_line_separators_and_nul_are_refused_in_headers(char):
         mime.build_raw_message(["a@example.org"], f"Hi{char}there", "body")
 
 
+def test_a_body_gmail_hands_back_as_utf8_is_read_as_utf8_whatever_its_header_names():
+    """Gmail gives a body's bytes in UTF-8 and leaves the sender's Content-Type as it came."""
+    payload = part("text/plain", "documentación")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}]
+
+    assert mime.body_text(payload)["text"] == "documentación"
+
+
+def test_a_body_in_an_escape_coded_charset_is_read_in_that_charset():
+    """ISO-2022-JP is all ASCII bytes, so it would pass for UTF-8 and read as escapes."""
+    payload = part("text/plain", "こんにちは", charset="iso-2022-jp")
+
+    assert mime.body_text(payload)["text"] == "こんにちは"
+
+
+def test_an_escape_in_a_utf8_body_does_not_send_it_to_the_named_charset():
+    """A pasted terminal log holds escapes too; only an ISO-2022 header means escape codes."""
+    payload = part("text/plain", "café \x1b[31m")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=windows-1252"}]
+
+    assert mime.body_text(payload)["text"] == "café \x1b[31m"
+
+
+def test_an_iso_2022_body_gmail_handed_back_as_utf8_is_read_as_utf8():
+    payload = part("text/plain", "こんにちは")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=ISO-2022-JP"}]
+
+    assert mime.body_text(payload)["text"] == "こんにちは"
+
+
+def test_a_file_is_read_in_the_charset_its_header_names_even_when_its_bytes_are_utf8():
+    """Only a body is Gmail's to re-encode: a file's bytes are the sender's own."""
+    file = part("text/csv", "Ã³", charset="iso-8859-1", filename="a.csv")
+    as_utf8 = base64.urlsafe_b64encode("ó".encode()).decode()  # the same bytes as Ã³ in Latin-1
+
+    assert mime.decode_text(file, as_utf8) == "Ã³"
+
+
+def test_an_html_body_is_read_as_utf8_whatever_its_header_names():
+    payload = part("text/html", "<p>documentación</p>")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/html; charset=windows-1252"}]
+
+    assert mime.body_html(payload)["html"] == "<p>documentación</p>"
+
+
+@pytest.mark.parametrize(
+    ("label", "fields"),
+    [
+        ("To", {"to": ["Ann <a@bücher.example>"]}),
+        ("Cc", {"to": ["a@example.org"], "cc": ["a@bücher.example"]}),
+        ("Bcc", {"to": ["a@example.org"], "bcc": ["jürgen@example.org"]}),
+        ("From", {"to": ["a@example.org"], "sender": ("Ann", "a@bücher.example")}),
+        ("Reply-To", {"to": ["a@example.org"], "reply_to": "a@bücher.example"}),
+    ],
+)
+def test_an_address_outside_ascii_is_refused_by_name(label, fields):
+    with pytest.raises(mime.DraftError, match=f"{label} has an address .* outside ASCII"):
+        mime.build_raw_message(subject="Hi", body="body", **fields)
+
+
+def test_a_name_outside_ascii_beside_an_ascii_address_is_written():
+    raw = mime.build_raw_message(
+        ["Jürgen <j@example.org>"], "Hi", "body", sender=("Zoë", "z@example.org")
+    )
+
+    assert raw
+
+
 def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
     payload = part("text/plain", "plain ascii")
     payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=idna"}]

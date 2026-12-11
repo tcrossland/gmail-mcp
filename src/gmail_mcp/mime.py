@@ -32,6 +32,17 @@ def _clean_header(name: str, value: str) -> str:
     return value
 
 
+def _ascii_address(name: str, address: str) -> None:
+    """Refuse an address with a character outside ASCII, such as `a@bücher.example`. A header
+    can't carry one as it stands, and building the message would fail without saying which
+    address it was. A name beside the address may hold any character."""
+    if not address.isascii():
+        raise DraftError(
+            f"{name} has an address with a character outside ASCII, which this server can't "
+            f"write: {address!r}. For a domain, give its ASCII form, which starts xn--"
+        )
+
+
 def _clean_addresses(name: str, values: Sequence[str]) -> str:
     cleaned = []
     for value in values:
@@ -45,6 +56,7 @@ def _clean_addresses(name: str, values: Sequence[str]) -> str:
                     '"Smith, John" <john@example.com>'
                 )
             raise DraftError(f"{name} has an address without @: {value!r}")
+        _ascii_address(name, address)
         cleaned.append(value.strip())
     return ", ".join(cleaned)
 
@@ -119,6 +131,7 @@ def _sender_header(name: str, address: str) -> Address:
     local, at, domain = address.rpartition("@")
     if not at or not local or not domain:
         raise DraftError(f"From has an address without @: {address!r}")
+    _ascii_address("From", address)
     return Address(display_name=name, username=local, domain=domain)
 
 
@@ -486,11 +499,24 @@ def holds_encoded_word(name: str) -> bool:
     return bool(ENCODED_WORD.search(name))
 
 
-def _decode_part(part: dict) -> str:
+def _decode_part(part: dict, *, body: bool = True) -> str:
+    """A part's text. A body part is read as UTF-8 when its bytes are UTF-8, whatever charset
+    its headers name: Gmail hands a body back in UTF-8 and leaves the sender's Content-Type
+    as it came, so trusting the header turns `ó` into `Ã³`. Bytes that aren't UTF-8 are read
+    in the named charset. So is a body whose header names an ISO-2022 charset, when its bytes
+    are all ASCII: that family writes Japanese and Korean in ASCII bytes with escape codes,
+    which are valid UTF-8 as they stand and would read as the codes. A file's bytes are the
+    sender's own, so `body=False` trusts the header."""
     data = part.get("body", {}).get("data")
     if not data:
         return ""
     raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+    escape_coded = (part_charset(part) or "").lower().startswith("iso-2022") and raw.isascii()
+    if body and not escape_coded:
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
     try:
         return raw.decode(part_charset(part) or "utf-8", errors="replace")
     except LookupError, UnicodeError:
@@ -504,7 +530,7 @@ def attachment_parts(payload: dict) -> list[dict]:
 
 def decode_text(part: dict, data: str) -> str:
     """Base64url `data` as text, in the charset the part's headers name."""
-    return _decode_part({**part, "body": {"data": data}})
+    return _decode_part({**part, "body": {"data": data}}, body=False)
 
 
 def _walk(part: dict):

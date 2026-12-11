@@ -33,8 +33,7 @@ Open at dfc96cb (see whether later commits closed them):
 `tests/conftest.py` FakeGoogle: any GET whose `metadataHeaders` is exactly `["From"]` and whose path starts `/messages/` is
 answered from `written_from` and recorded in `read_back`, not `requests`, so `fake.paths()`
 never shows it. A test that needs to see the read-back must look at `read_back`. Only
-`_from_written` asks for that header list today (`HEADERS_ONLY` and `REPLY_HEADERS` are
-longer); a new caller asking for From alone would be swallowed the same way.
+`_from_written` asks for that header list today (`REPLY_HEADERS` is longer); a new caller asking for From alone would be swallowed the same way.
 
 What held up:
 - Reverting the fix fails tests: `message["From"] is None` in test_send, test_gmail,
@@ -44,6 +43,10 @@ What held up:
 - `reply_recipients` and `reply` read the original's From, not anything the server wrote.
 - `sender_shown` never raised for a `str`: an encoded word that decodes to a newline gives
   "", which `_from_written` turns into the bare address.
+- Since 9918757 `_from_written` returns a dict, spread into the answer: `{"from": ...}`, or
+  the address meant plus `from_unconfirmed: True` when the read fails or shows nothing.
+  All three callers (create_draft, update_draft, `_sent`) were updated (checked 2026-12-11).
+  The tool descriptions in server.py don't mention the field; docs/tools.md does.
 
 Unverified against real Gmail (owner only):
 - A personal Gmail account (the live check on 2026-12-11 was one Workspace mailbox).

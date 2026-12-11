@@ -905,6 +905,7 @@ def test_mail_goes_out_with_no_from_and_answers_with_the_one_gmail_wrote(make_se
     message, _ = sent_message(fake)
     assert message["From"] is None
     assert result["from"] == "Ada Example <me@example.com>"
+    assert "from_unconfirmed" not in result
     (read,) = fake.read_back
     assert read.url.path == f"{API_PATH}/messages/{result['message_id']}"
 
@@ -921,6 +922,7 @@ def test_mail_that_went_out_is_reported_sent_even_if_its_sender_cannot_be_read(
     result = call(server.build_server(session, send=True), tool, arguments)
 
     assert (result["sent"], result["from"]) == (True, "me@example.com")
+    assert result["from_unconfirmed"] is True  # the address meant, not one Gmail was seen to use
     assert fake.paths().count(f"POST {API_PATH}/messages/send") == 1
     assert "[work] couldn't read the sender Gmail wrote" in caplog.text
 

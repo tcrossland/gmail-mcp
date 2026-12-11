@@ -287,9 +287,14 @@ def test_not_signed_in_names_the_login_command():
         cloudrun.check_signed_in(make_cloud(FakeCloud(accounts=["other@example.org"]))[0])
 
 
-def test_unreadable_billing_says_the_account_may_not_own_the_project():
-    with pytest.raises(cloudrun.DeployError, match="project's owner"):
+def test_unreadable_billing_names_a_rate_limit_and_the_owner_as_causes():
+    with pytest.raises(cloudrun.DeployError) as refused:
         cloudrun.deploy(make_cloud(FakeCloud(billing=None))[0])
+
+    message = str(refused.value)
+    assert "its error is above" in message
+    assert "429" in message and "again in a minute" in message
+    assert f"is {EMAIL} the project's owner?" in message
 
 
 def test_unlinked_billing_needs_a_billing_account_then_links_it():
