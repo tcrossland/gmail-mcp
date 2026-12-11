@@ -14,7 +14,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none)
+- `docs/plans/send-as-addresses.md` — Send from a mailbox's other "Send mail as" addresses — feat — value: M, effort: M — a `from` argument on the tools that send and draft, accepted only for an address Gmail lists as verified, with that address's name and signature; a reply defaults to the address the original went to; amends ADR 0006, which leaves send-as addresses out
 
 ## Next
 
@@ -23,7 +23,6 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 
 ### Unscheduled
 - Link a mailbox for Claude Code when it was linked with `remote link` — feat — value: M, effort: M — such a mailbox has nothing in the Keychain, and the client that Secret Manager holds is not in the form `import-client` reads, so the only way to add the local server today is to fetch the client's file from Google again
-- Send from a mailbox's other "Send mail as" addresses — feat — value: M, effort: M — a `from` argument on the tools that send and draft, accepted only for an address Gmail lists as verified, with that address's name and signature; a reply defaults to the address the original went to; amends ADR 0006, which leaves send-as addresses out
 
 ## Later / maybe
 - Inline pictures in new mail — feat — value: L, effort: M — new attachments go as files only; the built-in Gmail connector can show one inside the text
