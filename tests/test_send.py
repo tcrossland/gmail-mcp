@@ -216,7 +216,7 @@ def test_sending_a_new_message_carries_its_fields(make_session):
     assert message["Cc"] == "c@example.org"
     assert message["Bcc"] == "d@example.org"
     assert message["Subject"] == "Hi"
-    assert message.get_content().strip() == "Hello there"
+    assert message.get_body(("plain",)).get_content().strip() == "Hello there"
     assert result["to"] == ["a@example.org", "b@example.org"]
     assert result["cc"] == ["c@example.org"]
     assert result["bcc"] == ["d@example.org"]
@@ -995,10 +995,12 @@ def test_a_plain_note_on_a_formatted_forward_is_shown_as_text(make_session):
     assert markup.startswith("a &lt;b&gt;bold&lt;/b&gt; claim<br>line two")
 
 
-def test_a_forward_of_a_plain_message_with_a_plain_note_has_no_html_version(make_session):
+def test_a_forward_of_a_plain_message_with_a_plain_note_has_an_html_version_too(make_session):
     message, _ = forward_of(make_session, original_raw(), body="FYI")
 
-    assert message.get_body(("html",)) is None
+    markup = message.get_body(("html",)).get_content()
+    assert markup.startswith('FYI<br><pre style="white-space: pre-wrap">')
+    assert "Subject: Lunch" in markup
 
 
 def test_headers_stay_text_in_a_forward_that_keeps_the_original_markup(make_session):
@@ -1247,7 +1249,7 @@ def test_a_reply_quotes_the_original_after_its_own_text(make_session):
     message, result = reply_to(make_session, original_raw())
 
     assert (
-        message.get_content().replace("\r\n", "\n")
+        message.get_body(("plain",)).get_content().replace("\r\n", "\n")
         == f"Yes\n\n{ATTRIBUTION}\n> See the menu attached.\n"
     )
     assert list(message.iter_attachments()) == []
@@ -1265,10 +1267,13 @@ def test_a_reply_to_a_formatted_message_quotes_its_formatting(make_session):
     assert plain.endswith(f"{ATTRIBUTION}\n> See the menu.\n")
 
 
-def test_a_reply_to_a_plain_message_with_a_plain_body_has_no_html_version(make_session):
+def test_a_reply_to_a_plain_message_with_a_plain_body_quotes_it_as_html_too(make_session):
     message, _ = reply_to(make_session, original_raw())
 
-    assert message.get_body(("html",)) is None
+    markup = message.get_body(("html",)).get_content()
+    assert markup.startswith("Yes<br><div>")
+    assert f'<blockquote{mime.QUOTE_STYLE}><pre style="white-space: pre-wrap">' in markup
+    assert "<br>&gt; " not in markup, "the original is set off as a quotation, not with > marks"
 
 
 def test_a_formatted_reply_to_a_plain_message_quotes_its_text_as_text(make_session):
@@ -1309,7 +1314,7 @@ def test_text_the_original_already_quoted_goes_one_level_deeper(make_session):
     sent, _ = reply_to(make_session, plain_original("Fine.\n\n> Shall we?\n\n\n"))
 
     assert (
-        sent.get_content().replace("\r\n", "\n")
+        sent.get_body(("plain",)).get_content().replace("\r\n", "\n")
         == f"Yes\n\n{ATTRIBUTION}\n> Fine.\n>\n>> Shall we?\n"
     )
 
@@ -1324,7 +1329,7 @@ def test_a_reply_can_leave_the_original_out_and_then_never_fetches_it(make_sessi
     )
 
     message, _ = sent_message(fake)
-    assert message.get_content().replace("\r\n", "\n") == "Yes\n"
+    assert message.get_body(("plain",)).get_content().replace("\r\n", "\n") == "Yes\n"
     assert result["quoted_original"] is False
     assert [r.url.params.get("format") for r in fake.requests if r.method == "GET"] == ["metadata"]
 
@@ -1376,7 +1381,7 @@ def test_a_message_sent_in_reply_quotes_the_original(make_session):
 
     message, _ = sent_message(fake)
     assert (
-        message.get_content().replace("\r\n", "\n")
+        message.get_body(("plain",)).get_content().replace("\r\n", "\n")
         == f"Yes\n\n{ATTRIBUTION}\n> See the menu attached.\n"
     )
     assert result["quoted_original"] is True
@@ -1391,7 +1396,9 @@ def test_a_new_message_quotes_nothing(make_session):
         {"to": "a@example.org", "subject": "Hi", "body": "Hello"},
     )
 
-    assert sent_message(fake)[0].get_content().replace("\r\n", "\n") == "Hello\n"
+    assert (
+        sent_message(fake)[0].get_body(("plain",)).get_content().replace("\r\n", "\n") == "Hello\n"
+    )
     assert "quoted_original" not in result
 
 
@@ -1441,7 +1448,7 @@ def test_a_reply_draft_can_leave_the_original_out(make_session):
         },
     )
 
-    assert drafted(fake).get_content().replace("\r\n", "\n") == "Yes\n"
+    assert drafted(fake).get_body(("plain",)).get_content().replace("\r\n", "\n") == "Yes\n"
     assert result["quoted_original"] is False
 
 
@@ -1455,7 +1462,7 @@ def test_an_empty_reply_draft_holds_the_quote_alone(make_session):
     )
 
     assert (
-        drafted(fake).get_content().replace("\r\n", "\n")
+        drafted(fake).get_body(("plain",)).get_content().replace("\r\n", "\n")
         == f"{ATTRIBUTION}\n> See the menu attached.\n"
     )
 
@@ -1496,5 +1503,5 @@ def test_a_message_sent_in_reply_can_leave_the_original_out(make_session):
         },
     )
 
-    assert sent_message(fake)[0].get_content().replace("\r\n", "\n") == "Yes\n"
+    assert sent_message(fake)[0].get_body(("plain",)).get_content().replace("\r\n", "\n") == "Yes\n"
     assert result["quoted_original"] is False

@@ -13,6 +13,59 @@ def decode(raw: str) -> email.message.EmailMessage:
     return email.message_from_bytes(data, policy=email.policy.default)
 
 
+def test_text_alone_gets_an_html_version_that_shows_the_same_lines():
+    """Gmail opens a draft with no HTML version as plain text, and wraps it hard on sending."""
+    long = " ".join(["word"] * 60)
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", f"{long}\n<b>second</b> line"))
+
+    assert message.get_content_type() == "multipart/alternative"
+    plain, markup = (
+        message.get_body((kind,)).get_content().replace("\r\n", "\n") for kind in ("plain", "html")
+    )
+    assert plain.strip() == f"{long}\n<b>second</b> line"
+    assert markup.strip() == f"{long}<br>&lt;b&gt;second&lt;/b&gt; line"
+
+
+def test_text_as_html_keeps_indentation_columns_and_tabs():
+    text = "def f():\n    return 1\n\tx  y   z\n\n  - item\na b"
+
+    shown = mime.text_as_html(text)
+
+    assert shown == (
+        "def f():<br>&nbsp;&nbsp;&nbsp;&nbsp;return 1<br>"
+        "&nbsp;&nbsp;&nbsp;&nbsp;x &nbsp;y &nbsp;&nbsp;z<br><br>&nbsp;&nbsp;- item<br>a b"
+    )
+
+
+def test_text_as_html_keeps_a_line_of_spaces_and_an_indent_after_a_crlf():
+    assert mime.text_as_html("a\r\n  \r\n  x") == "a\r<br>&nbsp;&nbsp;\r<br>&nbsp;&nbsp;x"
+
+
+@pytest.mark.parametrize("files", [[], [mime.Attachment("a.txt", "text/plain", b"x")]])
+def test_a_message_with_no_body_still_has_an_html_version(files):
+    """A draft with a subject alone is one the owner then writes in Gmail."""
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", "", attachments=files))
+
+    assert message.get_body(("html",)) is not None
+    assert message.get_body(("plain",)).get_content().strip() == ""
+
+
+def test_an_html_version_that_was_given_is_kept_as_it_is():
+    message = decode(
+        mime.build_raw_message(["a@example.org"], "Hi", "Hello", html_body="<i>Hello</i>")
+    )
+
+    assert message.get_body(("html",)).get_content().strip() == "<i>Hello</i>"
+
+
+def test_inline_pictures_are_left_out_when_no_html_version_was_given():
+    picture = mime.Inline(mime.Attachment("a.png", "image/png", b"png"), "a@example.org")
+
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", "Hello", inline=[picture]))
+
+    assert [part.get_content_type() for part in message.iter_parts()] == ["text/plain", "text/html"]
+
+
 def test_raw_message_carries_to_subject_and_body_and_no_from():
     raw = mime.build_raw_message(
         ["A <a@example.org>"],
@@ -29,7 +82,7 @@ def test_raw_message_carries_to_subject_and_body_and_no_from():
     assert message["Cc"] == "c@example.org"
     assert message["Subject"] == "Hello"
     assert message["In-Reply-To"] == "<m1@x>"
-    assert message.get_content().strip() == "Body text"
+    assert message.get_body(("plain",)).get_content().strip() == "Body text"
 
 
 @pytest.mark.parametrize(

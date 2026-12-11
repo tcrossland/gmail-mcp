@@ -12,4 +12,5 @@
 - [Later items hotspots](later-items-hotspots.md) — view_url, include_signature, new attachments: what bf89284 closed, the 16 MiB body limit probes, memory per call, names that still pass
 - [Logging and retry hotspots](logging-retry-hotspots.md) — tool-call log lines, MCPServer's root logging, httpx2 logging search queries, doubled lines, retry on 429 for sends
 - [Write checks hotspots](write-checks-hotspots.md) — encoded-word names, check_envelope, the shared reply limit, update_message_labels: the stdlib decodes names itself, surviving mutants
+- [HTML version hotspots](html-version-hotspots.md) — HTML part on every message since 3441e67: spaces `text_as_html` collapses, the empty body with none, plain quotes as `<br>` text, unverified live
 - [Send-as hotspots](send-as-hotspots.md) — from_address / ADR 0007: what probes showed held, the nameless primary when it is not the default, Reply-To compare in update_draft

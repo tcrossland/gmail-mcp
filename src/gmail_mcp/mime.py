@@ -152,9 +152,12 @@ def build_raw_message(
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
-    With `html_body` the message carries both versions, and a missing plain one is made from
-    the HTML. `inline` pictures travel beside the HTML version, which shows them by
-    Content-ID; without an HTML version they are left out.
+    The message carries a plain and an HTML version, each made from the other when only one
+    is given, and both empty when neither is. Text alone would do for a recipient, but Gmail
+    opens a draft that has no HTML version in its plain-text mode, and mail sent from that
+    mode goes out with a line break every 70 characters or so (seen 2026-12-11). `inline`
+    pictures travel beside the HTML version, which shows them by Content-ID; with no
+    `html_body` given they are left out.
 
     With no `sender` the message has no From header. Gmail writes one on whatever is stored
     or sent through the mailbox's own sign-in: the mailbox's default address, with the name
@@ -182,8 +185,8 @@ def build_raw_message(
     if references:
         message["References"] = _clean_header("References", references)
     message.set_content(body)
+    message.add_alternative(html_body or text_as_html(body), subtype="html")
     if html_body:
-        message.add_alternative(html_body, subtype="html")
         for picture in inline:
             maintype, _, subtype = picture.file.mime_type.partition("/")
             name = _clean_header("a picture's name", picture.file.filename)
@@ -378,9 +381,22 @@ def forwarded_text(comment: str, original: Original) -> str:
     return (f"{comment}\n\n" if comment else "") + "\n".join(lines)
 
 
+_INDENT = re.compile(r"^ +", re.MULTILINE)
+_SPACES = re.compile(r" {2,}")
+TAB_AS_SPACES = "    "
+
+
 def text_as_html(text: str) -> str:
-    """Plain text as HTML that shows the same characters and line breaks."""
-    return html.escape(text).replace("\n", "<br>")
+    """Plain text as HTML that shows the same characters, line breaks and spacing.
+
+    HTML shows a run of spaces as one and drops those that start a line, so indented lines
+    and columns set out with spaces would close up. The spaces that would be lost are written
+    as non-breaking ones, and a tab as four spaces. A style such as `white-space: pre-wrap`
+    would do the same only where a mail program keeps styles."""
+    shown = html.escape(text.replace("\t", TAB_AS_SPACES))
+    shown = _INDENT.sub(lambda run: "&nbsp;" * len(run.group()), shown)
+    shown = _SPACES.sub(lambda run: " " + "&nbsp;" * (len(run.group()) - 1), shown)
+    return shown.replace("\n", "<br>")
 
 
 def forwarded_html(comment_html: str, original: Original) -> str:
@@ -575,7 +591,7 @@ def html_to_text(markup: str) -> str:
 
 def is_text_only(payload: dict) -> bool:
     """Whether a message is nothing but its text: no attachment, inline image or other part
-    that a plain-text rebuild of it would drop."""
+    that a rebuild of it from its text would drop."""
     for part in _walk(payload):
         if part.get("parts"):
             continue

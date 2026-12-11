@@ -753,9 +753,7 @@ def _quoting(
         ) from error
     return Body(
         mime.quoted_text(body or mime.html_to_text(html_body or ""), original),
-        mime.quoted_html(html_body or mime.text_as_html(body), original)
-        if html_body or original.html
-        else None,
+        mime.quoted_html(html_body or mime.text_as_html(body), original),
         original.inline,
     )
 
@@ -1430,9 +1428,7 @@ def forward(
         cc,
         bcc,
         RepliedTo(thread_id=listed.get("threadId")),
-        mime.forwarded_html(html_body or mime.text_as_html(body), original)
-        if html_body or original.html
-        else None,
+        mime.forwarded_html(html_body or mime.text_as_html(body), original),
         original.attachments,
         original.inline,
         sender=sender,

@@ -260,7 +260,7 @@ def test_updating_a_draft_keeps_its_thread_and_reply_headers(make_session):
     assert message["Subject"] == "Re: Lunch"
     assert message["In-Reply-To"] == "<orig@example.org>"
     assert message["References"] == "<first@example.org> <orig@example.org>"
-    assert "See you at one." in message.get_payload(decode=True).decode()
+    assert "See you at one." in message.get_payload(0).get_payload(decode=True).decode()
     assert result["draft_id"] == "d1"
     assert result["subject"] == "Re: Lunch"
 
