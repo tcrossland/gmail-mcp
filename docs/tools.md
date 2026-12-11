@@ -75,7 +75,9 @@ Each sends at once. A message, like a draft, carries a plain-text and an HTML ve
 no `html_body` in the call, the HTML version shows the same text, line breaks and spacing,
 with a tab as four spaces: Gmail opens a draft that has only plain text in its plain-text
 mode, and mail sent from that mode goes out with a line break every 70 characters or so
-(seen 2026-12-11). The mail is from the
+(seen 2026-12-11). When you edit a draft in Gmail and send it from there, Gmail writes the
+plain-text version again from the HTML and wraps it; the HTML version, which mail programs
+show, is not wrapped. The mail is from the
 mailbox's own address, or from another address you have verified for it in Gmail: see
 [Sending from another address](#sending-from-another-address). None can send from an address
 Gmail doesn't list for the mailbox.
