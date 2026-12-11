@@ -375,8 +375,11 @@ def ensure_billing(c: Cloud, billing_account: str | None) -> str:
     project = c.target.project
     found = gcloud(c, "billing", "projects", "describe", project, "--format=json", check=False)
     if not found.ok:
+        # gcloud's own error went to the terminal, and isn't captured to tell the causes apart.
         raise DeployError(
-            f"{c.target.email} can't read {project}'s billing; is it the project's owner?"
+            f"gcloud couldn't read {project}'s billing; its error is above. If that says 429 or "
+            "names a quota, Google is limiting requests: run the command again in a minute. "
+            f"Otherwise, is {c.target.email} the project's owner?"
         )
     info = found.json() or {}
     if not info.get("billingEnabled"):
