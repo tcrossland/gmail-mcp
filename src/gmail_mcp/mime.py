@@ -486,11 +486,21 @@ def holds_encoded_word(name: str) -> bool:
     return bool(ENCODED_WORD.search(name))
 
 
-def _decode_part(part: dict) -> str:
+def _decode_part(part: dict, *, body: bool = True) -> str:
+    """A part's text. A body part is read as UTF-8 when its bytes are UTF-8, whatever charset
+    its headers name: Gmail hands a body back in UTF-8 and leaves the sender's Content-Type
+    as it came, so trusting the header turns `ó` into `Ã³`. Bytes that aren't UTF-8 are read
+    in the named charset. A file's bytes are the sender's own, so `body=False` trusts the
+    header."""
     data = part.get("body", {}).get("data")
     if not data:
         return ""
     raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+    if body:
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            pass
     try:
         return raw.decode(part_charset(part) or "utf-8", errors="replace")
     except LookupError, UnicodeError:
@@ -504,7 +514,7 @@ def attachment_parts(payload: dict) -> list[dict]:
 
 def decode_text(part: dict, data: str) -> str:
     """Base64url `data` as text, in the charset the part's headers name."""
-    return _decode_part({**part, "body": {"data": data}})
+    return _decode_part({**part, "body": {"data": data}}, body=False)
 
 
 def _walk(part: dict):

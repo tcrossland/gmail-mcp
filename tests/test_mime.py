@@ -129,6 +129,21 @@ def test_other_line_separators_and_nul_are_refused_in_headers(char):
         mime.build_raw_message(["a@example.org"], f"Hi{char}there", "body")
 
 
+def test_a_body_gmail_hands_back_as_utf8_is_read_as_utf8_whatever_its_header_names():
+    """Gmail gives a body's bytes in UTF-8 and leaves the sender's Content-Type as it came."""
+    payload = part("text/plain", "documentación")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=iso-8859-1"}]
+
+    assert mime.body_text(payload)["text"] == "documentación"
+
+
+def test_an_html_body_is_read_as_utf8_whatever_its_header_names():
+    payload = part("text/html", "<p>documentación</p>")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/html; charset=windows-1252"}]
+
+    assert mime.body_html(payload)["html"] == "<p>documentación</p>"
+
+
 def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
     payload = part("text/plain", "plain ascii")
     payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=idna"}]
