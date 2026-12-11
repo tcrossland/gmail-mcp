@@ -83,7 +83,7 @@ def test_a_mailbox_with_no_signature_sends_without_one_and_says_so(make_session,
 
     message, _ = sent_message(fake)
     assert text_of(message) == "Hello\n"
-    assert message.get_body(("html",)) is None
+    assert html_of(message) == "Hello\n"
     assert result["signature_included"] is False
 
 

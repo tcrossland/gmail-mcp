@@ -71,7 +71,10 @@ A mailbox you sign in with `--send` gets three more tools.
 | `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original is quoted after the new text, with its formatting and the pictures shown inside its text, unless the call sets `quote_original` to false. A message with a Reply-To address is refused until the call names who the reply goes to. |
 | `forward` | Sends a message on with its text, formatting and attachments, after an optional note. The original's HTML goes as it came. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
 
-Each sends at once, as plain text with an optional HTML version. The mail is from the
+Each sends at once. A message, like a draft, carries a plain-text and an HTML version. With
+no `html_body` in the call, the HTML version shows the same text and line breaks: Gmail
+opens a draft that has only plain text in its plain-text mode, and mail sent from that mode
+goes out with a line break every 70 characters or so (seen 2026-12-11). The mail is from the
 mailbox's own address, or from another address you have verified for it in Gmail: see
 [Sending from another address](#sending-from-another-address). None can send from an address
 Gmail doesn't list for the mailbox.

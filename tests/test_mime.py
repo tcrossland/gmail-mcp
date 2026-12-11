@@ -13,6 +13,35 @@ def decode(raw: str) -> email.message.EmailMessage:
     return email.message_from_bytes(data, policy=email.policy.default)
 
 
+def test_text_alone_gets_an_html_version_that_shows_the_same_lines():
+    """Gmail opens a draft with no HTML version as plain text, and wraps it hard on sending."""
+    long = " ".join(["word"] * 60)
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", f"{long}\n<b>second</b> line"))
+
+    assert message.get_content_type() == "multipart/alternative"
+    plain, markup = (
+        message.get_body((kind,)).get_content().replace("\r\n", "\n") for kind in ("plain", "html")
+    )
+    assert plain.strip() == f"{long}\n<b>second</b> line"
+    assert markup.strip() == f"{long}<br>&lt;b&gt;second&lt;/b&gt; line"
+
+
+def test_an_html_version_that_was_given_is_kept_as_it_is():
+    message = decode(
+        mime.build_raw_message(["a@example.org"], "Hi", "Hello", html_body="<i>Hello</i>")
+    )
+
+    assert message.get_body(("html",)).get_content().strip() == "<i>Hello</i>"
+
+
+def test_inline_pictures_are_left_out_when_no_html_version_was_given():
+    picture = mime.Inline(mime.Attachment("a.png", "image/png", b"png"), "a@example.org")
+
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", "Hello", inline=[picture]))
+
+    assert [part.get_content_type() for part in message.iter_parts()] == ["text/plain", "text/html"]
+
+
 def test_raw_message_carries_to_subject_and_body_and_no_from():
     raw = mime.build_raw_message(
         ["A <a@example.org>"],
@@ -29,7 +58,7 @@ def test_raw_message_carries_to_subject_and_body_and_no_from():
     assert message["Cc"] == "c@example.org"
     assert message["Subject"] == "Hello"
     assert message["In-Reply-To"] == "<m1@x>"
-    assert message.get_content().strip() == "Body text"
+    assert message.get_body(("plain",)).get_content().strip() == "Body text"
 
 
 @pytest.mark.parametrize(

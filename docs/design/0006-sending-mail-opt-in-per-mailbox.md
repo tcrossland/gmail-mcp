@@ -60,6 +60,11 @@ the default **Send mail as** address, not always the mailbox's own. A mailbox ca
 from any address Gmail lists for it as verified, so "the From address is always the
 mailbox's own" and "send-as addresses" under "Not offered" no longer hold.
 
+**Amended 2026-12-11.** Every message and draft now carries an HTML version. When the call
+gives none, the server makes one that shows the same text and line breaks. Gmail opens a
+draft with only plain text in its plain-text mode, and mail sent from that mode had a line
+break about every 70 characters.
+
 ## Consequences
 
 - Sent mail can't be recalled. Every tool added before this one could be undone, or lost

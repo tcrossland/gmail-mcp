@@ -152,9 +152,11 @@ def build_raw_message(
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
-    With `html_body` the message carries both versions, and a missing plain one is made from
-    the HTML. `inline` pictures travel beside the HTML version, which shows them by
-    Content-ID; without an HTML version they are left out.
+    The message carries a plain and an HTML version, each made from the other when only one
+    is given. Text alone would do for a recipient, but Gmail opens a draft that has no HTML
+    version in its plain-text mode, and mail sent from that mode goes out with a line break
+    every 70 characters or so (seen 2026-12-11). `inline` pictures travel beside the HTML
+    version, which shows them by Content-ID; with no `html_body` given they are left out.
 
     With no `sender` the message has no From header. Gmail writes one on whatever is stored
     or sent through the mailbox's own sign-in: the mailbox's default address, with the name
@@ -166,6 +168,9 @@ def build_raw_message(
         raise DraftError("a message needs at least one To address")
     if not body and html_body:
         body = html_to_text(html_body)
+    given_html = bool(html_body)
+    if body and not html_body:
+        html_body = text_as_html(body)
     message = EmailMessage(policy=email.policy.SMTP)
     if sender:
         message["From"] = _sender_header(*sender)
@@ -184,7 +189,7 @@ def build_raw_message(
     message.set_content(body)
     if html_body:
         message.add_alternative(html_body, subtype="html")
-        for picture in inline:
+        for picture in inline if given_html else ():
             maintype, _, subtype = picture.file.mime_type.partition("/")
             name = _clean_header("a picture's name", picture.file.filename)
             list(message.iter_parts())[-1].add_related(
