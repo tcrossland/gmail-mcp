@@ -137,6 +137,21 @@ def test_a_body_gmail_hands_back_as_utf8_is_read_as_utf8_whatever_its_header_nam
     assert mime.body_text(payload)["text"] == "documentación"
 
 
+def test_a_body_in_an_escape_coded_charset_is_read_in_that_charset():
+    """ISO-2022-JP is all ASCII bytes, so it would pass for UTF-8 and read as escapes."""
+    payload = part("text/plain", "こんにちは", charset="iso-2022-jp")
+
+    assert mime.body_text(payload)["text"] == "こんにちは"
+
+
+def test_a_file_is_read_in_the_charset_its_header_names_even_when_its_bytes_are_utf8():
+    """Only a body is Gmail's to re-encode: a file's bytes are the sender's own."""
+    file = part("text/csv", "Ã³", charset="iso-8859-1", filename="a.csv")
+    as_utf8 = base64.urlsafe_b64encode("ó".encode()).decode()  # the same bytes as Ã³ in Latin-1
+
+    assert mime.decode_text(file, as_utf8) == "Ã³"
+
+
 def test_an_html_body_is_read_as_utf8_whatever_its_header_names():
     payload = part("text/html", "<p>documentación</p>")
     payload["headers"] = [{"name": "Content-Type", "value": "text/html; charset=windows-1252"}]

@@ -503,13 +503,15 @@ def _decode_part(part: dict, *, body: bool = True) -> str:
     """A part's text. A body part is read as UTF-8 when its bytes are UTF-8, whatever charset
     its headers name: Gmail hands a body back in UTF-8 and leaves the sender's Content-Type
     as it came, so trusting the header turns `ó` into `Ã³`. Bytes that aren't UTF-8 are read
-    in the named charset. A file's bytes are the sender's own, so `body=False` trusts the
-    header."""
+    in the named charset. So are bytes that are all ASCII with an escape character among
+    them: that is how ISO-2022-JP writes Japanese, it is valid UTF-8 as it stands, and text
+    Gmail had already turned into UTF-8 would hold no escapes. A file's bytes are the
+    sender's own, so `body=False` trusts the header."""
     data = part.get("body", {}).get("data")
     if not data:
         return ""
     raw = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
-    if body:
+    if body and not (raw.isascii() and b"\x1b" in raw):
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:

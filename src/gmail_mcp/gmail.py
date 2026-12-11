@@ -39,9 +39,11 @@ def _parts_mask(depth: int) -> str:
 
 # What a summary is made from: a message's headers and the names of its files, and none of
 # its content. Gmail's "metadata" format leaves the parts out, so this asks for the whole
-# message and names the fields to send back. A mask can't follow parts to any depth, so it
-# names them to a depth mail doesn't reach in practice; a file nested deeper goes unlisted.
-PARTS_DEPTH = 6
+# message and names the fields to send back. A mask can't pick headers by name, so every
+# header comes back, not the six a summary shows. Nor can it follow parts to any depth, so
+# it names them ten levels down: a file nested deeper, as in a forward of a forward of a
+# forward, goes unlisted here, and the text format still lists it.
+PARTS_DEPTH = 10
 _SUMMARY_FIELDS = f"id,threadId,labelIds,snippet,payload(headers,{_parts_mask(PARTS_DEPTH)})"
 
 

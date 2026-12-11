@@ -27,9 +27,6 @@ No version has been released yet: everything so far is under Unreleased.
   **Send mail as** addresses the mail is from; `list_accounts` lists them as `send_from`.
 - A reply goes from the address the message was sent to, when that is one of the mailbox's
   own; `from_address` overrides it.
-- Search results, draft lists and the `headers` format name each message's attachments, as
-  `attachments`.
-- An answer whose sender couldn't be read back from Gmail says so, as `from_unconfirmed`.
 - `gmail-mcp --version` prints the version, and `list_accounts` gives it as `server_version`.
 - Each call to a tool that drafts, changes or sends mail leaves a log line with the mailbox,
   the tool and the ids involved, and no mail content. See "What the server logs" in
