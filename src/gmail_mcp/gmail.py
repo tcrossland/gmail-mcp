@@ -28,8 +28,33 @@ log = logging.getLogger(__name__)
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 SUMMARY_HEADERS = ("From", "Reply-To", "To", "Cc", "Subject", "Date")
-# What a read asks Gmail for when it wants those headers and no body.
-HEADERS_ONLY = {"format": "metadata", "metadataHeaders": list(SUMMARY_HEADERS)}
+
+
+def _parts_mask(depth: int) -> str:
+    mask = "partId,filename"
+    for _ in range(depth):
+        mask = f"partId,filename,parts({mask})"
+    return mask
+
+
+# What a summary is made from: a message's headers and the names of its files, and none of
+# its content. Gmail's "metadata" format leaves the parts out, so this asks for the whole
+# message and names the fields to send back. A mask can't follow parts to any depth, so it
+# names them to a depth mail doesn't reach in practice; a file nested deeper goes unlisted.
+PARTS_DEPTH = 6
+_SUMMARY_FIELDS = f"id,threadId,labelIds,snippet,payload(headers,{_parts_mask(PARTS_DEPTH)})"
+
+
+def _summary_only(wrapper: str | None = None) -> dict:
+    fields = f"id,{wrapper}({_SUMMARY_FIELDS})" if wrapper else _SUMMARY_FIELDS
+    return {"format": "full", "fields": fields}
+
+
+MESSAGE_SUMMARY, THREAD_SUMMARIES, DRAFT_SUMMARY = (
+    _summary_only(),
+    _summary_only("messages"),
+    _summary_only("message"),
+)
 MAX_RESULTS_CAP = 50
 # A thread's bodies together. Past this, older messages come back cut short or empty, each
 # marked truncated; `get_message` still reads one of them up to its own limit.
@@ -238,6 +263,12 @@ def message_summary(message: dict) -> dict:
     }
 
 
+def message_listed(message: dict) -> dict:
+    """A summary with the names of the message's files, for an answer that carries no body."""
+    files = mime.attachment_parts(message.get("payload", {}))
+    return {**message_summary(message), "attachments": [part["filename"] for part in files]}
+
+
 def message_full(message: dict, limit: int = mime.MAX_BODY_CHARS) -> dict:
     body = mime.body_text(message.get("payload", {}), limit)
     return {**message_summary(message), "body": body}
@@ -256,12 +287,12 @@ def thread_messages(messages: list[dict], budget: int = MAX_THREAD_CHARS) -> lis
     return shaped[::-1]
 
 
-def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
-    """The metadata of each path, in order, a few requests at a time."""
+def _fetch_each(session: Session, paths: list[str], params: dict) -> list[dict]:
+    """What `params` asks for of each path, in order, a few requests at a time."""
     if not paths:
         return []
     with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
-        return list(pool.map(lambda path: session.request("GET", path, params=HEADERS_ONLY), paths))
+        return list(pool.map(lambda path: session.request("GET", path, params=params), paths))
 
 
 def get_profile(session: Session) -> dict:
@@ -278,10 +309,10 @@ def search_threads(
     )
     ids = [_id(item["id"]) for item in listing.get("threads", [])]
     results = []
-    threads = _fetch_each(session, [f"/threads/{i}" for i in ids])
+    threads = _fetch_each(session, [f"/threads/{i}" for i in ids], THREAD_SUMMARIES)
     for thread_id, thread in zip(ids, threads, strict=True):
         messages = thread.get("messages", [])
-        latest = message_summary(messages[-1]) if messages else {}
+        latest = message_listed(messages[-1]) if messages else {}
         results.append({"thread_id": thread_id, "message_count": len(messages), "latest": latest})
     return Page(results, _next(listing))
 
@@ -295,12 +326,12 @@ def _form(value: str, allowed: Sequence[str]) -> str:
 def get_thread(session: Session, thread_id: str, form: str = "text") -> dict:
     """Every message of a thread: with its text, or as "headers", which fetches no body."""
     bare = _form(form, ("text", "headers")) == "headers"
-    params = HEADERS_ONLY if bare else {"format": "full"}
+    params = THREAD_SUMMARIES if bare else {"format": "full"}
     thread = session.request("GET", f"/threads/{_id(thread_id)}", params=params)
     messages = thread.get("messages", [])
     return {
         "thread_id": thread.get("id"),
-        "messages": [message_summary(m) for m in messages] if bare else thread_messages(messages),
+        "messages": [message_listed(m) for m in messages] if bare else thread_messages(messages),
     }
 
 
@@ -310,7 +341,7 @@ def get_message(session: Session, message_id: str, form: str = "text") -> dict:
     form = _form(form, ("text", "html", "headers"))
     path = f"/messages/{_id(message_id)}"
     if form == "headers":
-        return message_summary(session.request("GET", path, params=HEADERS_ONLY))
+        return message_listed(session.request("GET", path, params=MESSAGE_SUMMARY))
     message = session.request("GET", path, params={"format": "full"})
     if form == "html":
         return {**message_summary(message), "body": mime.body_html(message.get("payload", {}))}
@@ -812,9 +843,9 @@ def list_drafts(
     params = {"maxResults": _cap(max_results)} | ({"q": query} if query else {})
     listing = session.request("GET", "/drafts", params=params | _page(page_token))
     ids = [_id(item["id"]) for item in listing.get("drafts", [])]
-    drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids])
+    drafts = _fetch_each(session, [f"/drafts/{i}" for i in ids], DRAFT_SUMMARY)
     items = [
-        {"draft_id": draft_id, **message_summary(draft.get("message", {}))}
+        {"draft_id": draft_id, **message_listed(draft.get("message", {}))}
         for draft_id, draft in zip(ids, drafts, strict=True)
     ]
     return Page(items, _next(listing))

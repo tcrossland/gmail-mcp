@@ -62,7 +62,10 @@ def test_search_returns_latest_message_headers_per_thread(make_session):
                         "id": "m2",
                         "threadId": "t1",
                         "snippet": "hi",
-                        "payload": {"headers": headers(From="a@example.org", Subject="New")},
+                        "payload": {
+                            "headers": headers(From="a@example.org", Subject="New"),
+                            "parts": [{"partId": "0"}, {"partId": "1", "filename": "a.pdf"}],
+                        },
                     },
                 ],
             },
@@ -86,13 +89,14 @@ def test_search_returns_latest_message_headers_per_thread(make_session):
                 "cc": "",
                 "subject": "New",
                 "date": "",
+                "attachments": ["a.pdf"],
             },
         }
     ]
     listing = fake.requests[1].url.params
     assert listing["q"] == "from:a"
     assert listing["maxResults"] == str(gmail.MAX_RESULTS_CAP)
-    assert fake.requests[2].url.params.get_list("metadataHeaders") == list(gmail.SUMMARY_HEADERS)
+    assert dict(fake.requests[2].url.params) == gmail.THREAD_SUMMARIES
 
 
 def test_reply_draft_threads_under_the_original_and_sends_from_this_mailbox(make_session):
