@@ -11,7 +11,6 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
-from email.headerregistry import Address
 from email.message import EmailMessage, Message, MIMEPart
 
 MAX_BODY_CHARS = 20_000
@@ -59,7 +58,7 @@ def check_envelope(
     _clean_header("Subject", subject)
 
 
-# Unicode categories a sender's name must not hold: control characters, lone surrogates, and
+# Unicode categories a file's name must not hold: control characters, lone surrogates, and
 # line and paragraph separators.
 UNUSABLE_IN_A_NAME = frozenset({"Cc", "Cs", "Zl", "Zp"})
 # Characters that change the direction of the text after them, so a name could disguise the
@@ -67,36 +66,16 @@ UNUSABLE_IN_A_NAME = frozenset({"Cc", "Cs", "Zl", "Zp"})
 DIRECTION_MARKS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
-def usable_sender_name(name: str, address: str) -> bool:
-    """Whether `name` can go in From beside `address`: found out by writing that header, so a
-    name accepted here can't make a later message fail to build."""
-    if not name or any(
-        char in DIRECTION_MARKS or unicodedata.category(char) in UNUSABLE_IN_A_NAME for char in name
-    ):
-        return False
-    try:
-        message = EmailMessage(policy=email.policy.SMTP)
-        message["From"] = Address(name, addr_spec=address)
-        message.as_bytes()
-    except Exception:  # whatever the email package objects to, the name isn't usable
-        return False
-    return True
-
-
-def own_name(from_header: str, address: str) -> str:
-    """The sender's name in a From header, if it names `address` alone and From can carry the
-    name again; otherwise empty."""
-    if not isinstance(from_header, str):
+def sender_shown(from_header: str) -> str:
+    """A From header as a person reads it: on one line, with an encoded name decoded. Empty
+    for a header the email package can't read."""
+    if not isinstance(from_header, str) or not from_header.strip():
         return ""
     unfolded = " ".join(from_header.split())  # Gmail may hand a long header back folded
     try:
-        senders = email.policy.default.header_factory("From", unfolded).addresses
-    except Exception:  # a header the email package can't read names nobody
+        return str(email.policy.default.header_factory("From", unfolded))
+    except Exception:  # a header that can't be read is shown as nothing, not as an error
         return ""
-    if len(senders) != 1 or senders[0].addr_spec.casefold() != address.casefold():
-        return ""
-    name = senders[0].display_name.strip()
-    return name if usable_sender_name(name, address) else ""
 
 
 @dataclass(frozen=True)
@@ -133,7 +112,6 @@ class Original:
 
 
 def build_raw_message(
-    from_address: str,
     to: Sequence[str],
     subject: str,
     body: str,
@@ -143,27 +121,22 @@ def build_raw_message(
     references: str | None = None,
     html_body: str | None = None,
     attachments: Sequence[Attachment] = (),
-    from_name: str = "",
     inline: Sequence[Inline] = (),
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
     With `html_body` the message carries both versions, and a missing plain one is made from
     the HTML. `inline` pictures travel beside the HTML version, which shows them by
-    Content-ID; without an HTML version they are left out. `from_name` is shown beside
-    `from_address` as the sender's name.
+    Content-ID; without an HTML version they are left out.
+
+    The message has no From header. Gmail writes one on whatever is stored or sent through
+    the mailbox's own sign-in: the mailbox's address, with the name its owner's mail carries.
     """
     if not to:
         raise DraftError("a message needs at least one To address")
     if not body and html_body:
         body = html_to_text(html_body)
     message = EmailMessage(policy=email.policy.SMTP)
-    sender = _clean_addresses("From", [from_address])
-    if from_name:
-        # Address quotes and encodes the name, so nothing in it can add a second sender.
-        message["From"] = Address(_clean_header("From", from_name), addr_spec=sender)
-    else:
-        message["From"] = sender
     message["To"] = _clean_addresses("To", to)
     if cc:
         message["Cc"] = _clean_addresses("Cc", cc)

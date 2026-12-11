@@ -1,73 +1,60 @@
 ---
 name: sender-name-hotspots
-description: Weak spots in the sender's display name found at start-up (server.named, gmail.sender_name, gmail.sent_sender_name, mime.own_name, mime.usable_sender_name), from the 2026-12-10 reviews of f4e36c3, 8207bdc, 41d9210 and 0dbe0df
+description: Gmail writes From itself since 84e829b; the answer's `from` is read back by gmail._from_written and shown by mime.sender_shown. Weak spots from the 2026-12-11 review, and what is still unverified against real Gmail
 metadata:
   type: project
 ---
 
-Reviewed 2026-12-10: feat/sender-name at f4e36c3, then feat/sender-name-from-sent at 8207bdc.
-Re-check each against the current code before citing it. Related: [[send-hotspots]],
-[[manage-hotspots]], [[mcp-sdk-behaviour]].
+Reviewed 2026-12-11: fix/let-gmail-write-from at 84e829b, then dfc96cb. Re-check each item against the
+current code before citing it. Related: [[send-hotspots]], [[manage-hotspots]],
+[[logging-retry-hotspots]].
 
-What held up (probed with the repo's `.venv` python, Python 3.15 stdlib):
-- `Address(name, addr_spec=...)` under `email.policy.SMTP` gives one From header with one
-  address, the mailbox's, for hostile names (quotes, backslash, commas, angle brackets, group
-  syntax, a ready-made encoded word, 5000 characters, long non-ASCII). `formataddr` is an
-  equivalent mutant.
-- `mime.own_name` (8207bdc), 60 hostile From values: every name it returned built a message
-  with one From, one address, no extra header, and `gmail._from_this_mailbox` accepted both
-  the raw and the decoded form. Encoded words that decode to CR/LF, NUL, U+2028 or a lone
-  surrogate give "". Two addresses, a group of two, a trailing second angle-addr, an unquoted
-  comma and a wrong address give "". It never raised for a `str`.
-- Until 6315eeb `session.name` was used only as `from_name`. Since 6315eeb (reviewed
-  2026-12-11) `gmail._from_shown` puts it in the `from` of create_draft, update_draft and
-  `_sent`, so the name is now text Claude reads; `usable_sender_name` is the only filter
-  (format characters such as U+200B pass).
-- `_from_shown` at 6315eeb used `email.utils.formataddr`: same text as the From header for
-  ASCII names (quotes, commas, backslash, angle brackets), but an RFC 2047 encoded word
-  (`=?utf-8?b?...?=`) for any non-ASCII name, where `str(Address(name, addr_spec=...))`
-  gives the readable form. Its tests had ASCII names only. Check whether this was fixed.
+History, so an old name isn't looked for: the start-up lookup (`server.named`,
+`gmail.sender_name`, `gmail.sent_sender_name`, `Session.name`/`with_name`, `mime.own_name`,
+`mime.usable_sender_name`, `_from_shown`, `SENT_TO_CHECK`) was removed in 84e829b, after a
+device's notifications lent their name to the mailbox. `mime.build_raw_message` takes no
+sender and writes no From.
 
-Open at 8207bdc (see whether later commits closed them):
-- `own_name` gives "" for a folded From: `header_factory` raises ValueError on CR or LF and
-  the `except` swallows it. The server's own From folds once the name passes about 60
-  characters or is long non-ASCII. Whether Gmail's API returns header values folded is
-  unverified; the rest of gmail.py runs them through `_unfold`.
-- `own_name` raises AttributeError for a non-string header value (None, int): the indexing
-  sits outside its `try`. `server.named` catches it, at the cost of the whole sent-mail source.
-- Format characters (Cf: U+202E, U+200B) pass `usable_sender_name`. Display only.
-- The README's "A changed name shows after a restart" doesn't hold for the sent-mail source:
-  the name is whatever the newest named sent message carries, including this server's own
-  sends under the old name.
+Closed by dfc96cb (re-reviewed 2026-12-11): the read-back is one try (`once=True` on
+`Session.request`) with `timeout=FROM_READ_SECONDS`, a failure logs a warning with the alias
+and the error's type, and `conftest.FAILED_FROM_READS` (500, ConnectError, malformed
+payloads) runs against the send tools, create_draft and update_draft. The author's mutants
+`except GmailError` and dropping `once=True` now fail.
 
-Reviewed 2026-12-10, 41d9210 (`SENT_TO_CHECK` 10 to 50):
-- Closed by then: a failed message read (`GmailError`) is passed over, not the end of the loop.
-- The worst case is not 50 timeouts. `sent_sender_name` catches `GmailError` only, so a
-  network error or timeout leaves the loop and `server.named` gives up on the name. The slow
-  case is 50 reads that each answer: one list plus 50 sequential metadata GETs.
-- The name is not kept between starts, and `cloudrun.py` deploys with `--min-instances=0`,
-  so a mailbox with no name in the window pays the full walk on every cold start, before the
-  port opens (`named` runs ahead of `build_http_app` in `cli.py`). Unmeasured.
+Open at dfc96cb (see whether later commits closed them):
+- The 5 s is httpx's per-phase timeout (connect, read, write, pool each), not a deadline for
+  the whole read; "at most five seconds" in the docstring overstates it.
+- `session.request` fetches an access token inside the same `try`, on the client's 30 s
+  timeout. It only matters if the token expires between the send and the read.
+- `mime.sender_shown` shows whatever From Gmail returns: two addresses, another address, a
+  direction mark (U+202E) all pass through as text Claude reads. Nothing compares it with
+  `session.address`. The old filters went with `usable_sender_name`.
 
-Reviewed 2026-12-10, 0dbe0df (`_written_by_gmail`: a sent message counts only when its
-Message-ID ends `@mail.gmail.com>`):
-- Held: httpx2 sends the list as repeated `metadataHeaders=` keys, the form `HEADERS_ONLY`
-  and `read_original` already use; `mime.headers_of` lower-cases names, so `Message-Id`
-  reads too; the server sets no Message-ID of its own, so its API sends get Gmail's.
-- A non-string Message-ID value raises AttributeError out of the loop; `server.named` then
-  drops the name without trying further (same shape as the `own_name` item above).
-- Surviving mutant: `"@mail.gmail.com>" in id` for the `endswith`. No test has text after
-  the Gmail form.
-- Owner-only: the Message-ID premise itself, and that mail sent as the mailbox from a
-  desktop client over SMTP (the owner's own name) no longer counts.
+`tests/conftest.py` FakeGoogle: any GET whose `metadataHeaders` is exactly `["From"]` and whose path starts `/messages/` is
+answered from `written_from` and recorded in `read_back`, not `requests`, so `fake.paths()`
+never shows it. A test that needs to see the read-back must look at `read_back`. Only
+`_from_written` asks for that header list today (`HEADERS_ONLY` and `REPLY_HEADERS` are
+longer); a new caller asking for From alone would be swallowed the same way.
 
-Unverified against real Gmail (owner only): whether a message someone else sends with the
-mailbox's address in From can carry the SENT label; whether `messages.list` with
-`labelIds=SENT` is newest first; whether Gmail keeps or rewrites the From name on an API send
-and on drafts; whether `sendAsEmail` matches the profile's address for googlemail.com.
+What held up:
+- Reverting the fix fails tests: `message["From"] is None` in test_send, test_gmail,
+  test_manage, test_mime and test_owner_facts.
+- `_from_this_mailbox` (update_draft, send_draft) reads the From Gmail stored, as it did
+  before; it takes `Name <address>` and a missing From.
+- `reply_recipients` and `reply` read the original's From, not anything the server wrote.
+- `sender_shown` never raised for a `str`: an encoded word that decodes to a newline gives
+  "", which `_from_written` turns into the bare address.
 
-**Why:** the name comes from Google, not from a tool argument, but it lands in the one header
-the "never another From address" promise rests on, and a bad value costs every compose tool.
-**How to apply:** start any review touching `named`, `sender_name`, `sent_sender_name`,
-`own_name` or `from_name` here. Mutate a `git archive` copy in the scratchpad and run
-test_gmail, test_server and test_mime only.
+Unverified against real Gmail (owner only):
+- A personal Gmail account (the live check on 2026-12-11 was one Workspace mailbox).
+- A mailbox whose default **Send mail as** is another address: whether Gmail then writes
+  that address in From. If it does, mail leaves from an address the server never checked,
+  and update_draft and send_draft refuse the server's own drafts.
+- Whether a name changed in settings shows on the next draft, as docs/tools.md says.
+- Whether messages.get can answer 404 straight after messages.send.
+
+**Why:** the send has happened before the read-back starts, so anything that makes the call
+look failed invites a second send.
+**How to apply:** start any review touching `_from_written`, `sender_shown`, `_sent` or
+FakeGoogle's read-back here. Mutate a `git archive` copy in the scratchpad with
+`PYTHONPATH=<copy>/src` and the repo's `.venv` python; the whole suite runs in about 6 s.

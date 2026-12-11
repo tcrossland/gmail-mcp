@@ -116,14 +116,19 @@ unless the call sets it.
 
 ## The sender's name
 
-A draft, and any mail a mailbox sends, shows the mailbox's sender's name beside its address.
-The server finds it when it starts: the name under **Send mail as** in Gmail's settings, or
-failing that the name on the newest of the mailbox's 50 most recent sent messages that has
-one. Only mail sent from Gmail itself or through its API counts, so a device that sends
-notifications as the mailbox doesn't lend it its name, and nor does mail you send from a
-desktop program over SMTP. A name changed in Gmail's settings
-shows after a restart; one taken from sent mail follows what was last sent under a name. A
-mailbox with neither shows the address alone.
+A draft, and any mail a mailbox sends, shows the same sender as mail you write in Gmail: the
+mailbox's address, with your name beside it when the Google account has one. Gmail writes
+that itself. The server builds each message with no From header, and Gmail adds one when it
+stores the draft or sends the message (seen 2026-12-11 on a Google Workspace mailbox).
+
+So the name is the one Gmail shows under **Send mail as** in its settings. Nothing else that
+sends as the mailbox, such as a device's notifications, has any say in it. Not tried: a
+mailbox whose default **Send mail as** address is another one, where Gmail might write that
+address instead.
+
+Each answer's `from` is read back from the draft or message Gmail stored, in one short try.
+If that read fails, the answer gives the address alone; the draft is still made, or the mail
+still sent.
 
 ## Trying a request again
 

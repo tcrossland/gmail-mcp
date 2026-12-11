@@ -251,27 +251,32 @@ def test_a_served_call_writes_one_line_and_a_search_writes_none(serving_logs, ma
 
 
 @pytest.mark.parametrize(
-    ("name", "shown"),
+    ("written", "shown"),
     [
-        ("Ada Example", "Ada Example <me@example.com>"),
-        ("Example, Ada", '"Example, Ada" <me@example.com>'),
-        ("Zoë Example", "Zoë Example <me@example.com>"),
+        ("Ada Example <me@example.com>", "Ada Example <me@example.com>"),
+        ('"Example, Ada" <me@example.com>', '"Example, Ada" <me@example.com>'),
+        ("=?UTF-8?B?Wm/DqyBFeGFtcGxl?= <me@example.com>", "Zoë Example <me@example.com>"),
+        ("Ada\r\n Example <me@example.com>", "Ada Example <me@example.com>"),
+        ("me@example.com", "me@example.com"),
         ("", "me@example.com"),
+        (None, "me@example.com"),
     ],
 )
-def test_a_draft_answers_with_the_sender_as_the_draft_shows_it(make_session, name, shown):
+def test_a_draft_answers_with_the_sender_gmail_wrote_on_it(make_session, written, shown):
     made = {"id": "d1", "message": {"id": "m9", "threadId": "t9"}}
     session, fake = make_session({("POST", f"{API_PATH}/drafts"): made})
-    mailbox = build_server(session.with_name(name) if name else session)
+    fake.written_from = written
+    mailbox = build_server(session)
 
     answer = run(mailbox, "create_draft", {"to": "a@example.org", "body": "hi"})
     result = answer.structured_content or json.loads(answer.content[0].text)
 
     raw = fake.json_body(-1)["message"]["raw"]
     sent = email.message_from_bytes(base64.urlsafe_b64decode(raw), policy=email.policy.default)
+    assert sent["From"] is None, "the server leaves From for Gmail to write"
     assert result["from"] == shown
-    assert str(sent["From"]) == shown
     assert result["address"] == "me@example.com"
+    assert [r.url.path for r in fake.read_back][:1] == [f"{API_PATH}/messages/m9"]
 
 
 @pytest.mark.parametrize("answered", [{}, {"type": None}, {"type": "user"}])

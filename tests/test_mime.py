@@ -13,9 +13,8 @@ def decode(raw: str) -> email.message.EmailMessage:
     return email.message_from_bytes(data, policy=email.policy.default)
 
 
-def test_raw_message_carries_from_to_subject_and_body():
+def test_raw_message_carries_to_subject_and_body_and_no_from():
     raw = mime.build_raw_message(
-        "me@example.com",
         ["A <a@example.org>"],
         "Hello",
         "Body text",
@@ -25,7 +24,7 @@ def test_raw_message_carries_from_to_subject_and_body():
     )
     message = decode(raw)
 
-    assert message["From"] == "me@example.com"
+    assert message["From"] is None, "Gmail writes From itself"
     assert message["To"] == "A <a@example.org>"
     assert message["Cc"] == "c@example.org"
     assert message["Subject"] == "Hello"
@@ -43,17 +42,17 @@ def test_raw_message_carries_from_to_subject_and_body():
 def test_line_breaks_in_headers_are_refused(field, kwargs):
     args = {"to": ["a@example.org"], "subject": "Hi", **kwargs}
     with pytest.raises(mime.DraftError, match=field):
-        mime.build_raw_message("me@example.com", args["to"], args["subject"], "body")
+        mime.build_raw_message(args["to"], args["subject"], "body")
 
 
 def test_address_without_at_sign_is_refused():
     with pytest.raises(mime.DraftError, match="without @"):
-        mime.build_raw_message("me@example.com", ["not-an-address"], "Hi", "body")
+        mime.build_raw_message(["not-an-address"], "Hi", "body")
 
 
 def test_draft_needs_a_recipient():
     with pytest.raises(mime.DraftError, match="at least one"):
-        mime.build_raw_message("me@example.com", [], "Hi", "body")
+        mime.build_raw_message([], "Hi", "body")
 
 
 def test_reply_subject_adds_re_once():
@@ -127,7 +126,7 @@ def test_long_body_is_truncated_and_says_so():
 @pytest.mark.parametrize("char", ["\x0b", "\x0c", "\x85", " ", "\x00"])
 def test_other_line_separators_and_nul_are_refused_in_headers(char):
     with pytest.raises(mime.DraftError, match="Subject"):
-        mime.build_raw_message("me@example.com", ["a@example.org"], f"Hi{char}there", "body")
+        mime.build_raw_message(["a@example.org"], f"Hi{char}there", "body")
 
 
 def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
@@ -141,60 +140,27 @@ def test_charset_that_fails_to_decode_falls_back_instead_of_failing():
 @pytest.mark.parametrize("value", ["a@example.com, b@example.com", "Smith, John <j@example.com>"])
 def test_a_comma_in_one_address_entry_is_refused_with_what_to_do(value):
     with pytest.raises(mime.DraftError, match="own list entry"):
-        mime.build_raw_message("me@example.com", [value], "s", "b")
+        mime.build_raw_message([value], "s", "b")
 
 
 def test_a_quoted_name_with_a_comma_is_one_address():
-    raw = mime.build_raw_message("me@example.com", ['"Smith, John" <j@example.com>'], "s", "b")
+    raw = mime.build_raw_message(['"Smith, John" <j@example.com>'], "s", "b")
     assert b'To: "Smith, John" <j@example.com>' in base64.urlsafe_b64decode(raw)
 
 
-def from_header(name):
-    raw = mime.build_raw_message("me@example.com", ["a@example.org"], "Hi", "x", from_name=name)
-    return decode(raw)["From"]
-
-
-def test_a_sender_name_goes_in_from_beside_the_address():
-    assert str(from_header("Ada Example")) == "Ada Example <me@example.com>"
-
-
-@pytest.mark.parametrize("name", ["Example, Ada", "José Ñandú", 'Tom "TC" C', "a@b <x@evil.org>"])
-def test_an_awkward_sender_name_still_gives_one_sender_at_this_address(name):
-    (sender,) = from_header(name).addresses
-    assert (sender.display_name, sender.addr_spec) == (name, "me@example.com")
-
-
-def test_a_sender_name_with_a_line_break_is_refused():
-    with pytest.raises(mime.DraftError, match="From"):
-        from_header("Tom\r\nBcc: x@evil.org")
-
-
 @pytest.mark.parametrize(
-    ("header", "name"),
+    ("header", "shown"),
     [
-        ("Ada Example <me@example.com>", "Ada Example"),
-        ("  Ada Example   <ME@Example.com>", "Ada Example"),
-        ("Ada\r\n Example\r\n <me@example.com>", "Ada Example"),
-        ('"Example, Ada" <me@example.com>', "Example, Ada"),
-        ("=?UTF-8?B?Sm9zw6kgw5FhbmTDug==?= <me@example.com>", "José Ñandú"),
-        ('"Ada <x@evil.org>" <me@example.com>', "Ada <x@evil.org>"),
-        ("me@example.com", ""),
-        ("Ada Example <other@example.org>", ""),
-        ("Ada Example <me@example.com>, Other <other@example.org>", ""),
-        ("Ada Example <me@example.com>\r\nBcc: x@evil.org", ""),
-        ("=?UTF-8?B?QWRhDQpCY2M6IHhAZXZpbC5vcmc=?= <me@example.com>", ""),
-        ("Ada \u202eelpmaxE <me@example.com>", ""),
+        ("Ada Example <me@example.com>", "Ada Example <me@example.com>"),
+        ("Ada\r\n Example\r\n <me@example.com>", "Ada Example <me@example.com>"),
+        ('"Example, Ada" <me@example.com>', '"Example, Ada" <me@example.com>'),
+        ("=?UTF-8?B?Wm/DqyBFeGFtcGxl?= <me@example.com>", "Zoë Example <me@example.com>"),
+        ("me@example.com", "me@example.com"),
         ("", ""),
+        ("   ", ""),
         (None, ""),
         (7, ""),
     ],
 )
-def test_own_name_reads_the_name_beside_this_address_alone(header, name):
-    assert mime.own_name(header, "me@example.com") == name
-
-
-def test_a_name_that_reverses_the_text_after_it_is_not_usable():
-    assert not mime.usable_sender_name("Ada \u202eelpmaxE", "me@example.com")
-    assert mime.usable_sender_name("علی\u200cرضا", "me@example.com"), (
-        "a joiner inside a name is fine"
-    )
+def test_a_sender_is_shown_on_one_line_with_its_name_decoded(header, shown):
+    assert mime.sender_shown(header) == shown

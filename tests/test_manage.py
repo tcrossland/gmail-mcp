@@ -254,7 +254,7 @@ def test_updating_a_draft_keeps_its_thread_and_reply_headers(make_session):
     assert sent["threadId"] == "t1"
     raw = sent["raw"]
     message = email.message_from_bytes(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
-    assert message["From"] == "me@example.com"
+    assert message["From"] is None, "Gmail writes From itself"
     assert message["To"] == "a@example.org"
     assert message["Cc"] == "b@example.org"
     assert message["Subject"] == "Re: Lunch"
