@@ -605,6 +605,50 @@ def _sender(session: Session, from_address: str | None) -> Sender:
     return sender_for(senders(session), from_address)
 
 
+def _own(entries: Sequence[Sender]) -> frozenset[str]:
+    """The addresses that are this mailbox's own, casefolded: the ones it can send from."""
+    return frozenset(entry.address.casefold() for entry in entries if entry.usable)
+
+
+def _listed(*values: str | None) -> list[str]:
+    """The bare addresses in some address headers, casefolded."""
+    found = email.utils.getaddresses([value for value in values if value])
+    return [address.casefold() for _, address in found if "@" in address]
+
+
+def reply_sender(
+    entries: Sequence[Sender], headers: dict[str, str], from_address: str | None = None
+) -> Sender:
+    """The entry a reply is from: the one `from_address` names, else the address the original
+    was sent to. A reply to mail the mailbox sent goes from the address that sent it. When
+    the original names none of the mailbox's addresses, or more than one, it is the default.
+
+    Gmail's own "reply from the same address" setting does nothing for mail made through its
+    API, so the server chooses.
+    """
+    if from_address is not None:
+        return sender_for(entries, from_address)
+    own = _own(entries)
+    written_by = set(_listed(headers.get("from")))
+    sent_here = bool(written_by) and written_by <= own
+    named = written_by if sent_here else set(_listed(headers.get("to"), headers.get("cc"))) & own
+    if len(named) != 1:
+        return sender_for(entries, None)
+    (address,) = named
+    return next(entry for entry in entries if entry.usable and entry.address.casefold() == address)
+
+
+def draft_sender(entries: Sequence[Sender], headers: dict[str, str]) -> Sender | None:
+    """The entry a stored draft is from, when its From is one of the mailbox's addresses and
+    no other; None for any other From. A draft with no From is from the default."""
+    if "from" not in headers:
+        return sender_for(entries, None)
+    written_by = _listed(_unfold(headers["from"]))
+    if len(written_by) != 1 or written_by[0] not in _own(entries):
+        return None
+    return next(e for e in entries if e.usable and e.address.casefold() == written_by[0])
+
+
 def _written_by(sender: Sender) -> dict:
     """What the message builder is told about the sender. The default address gets no From
     header: Gmail writes that one, with the name its own apps use."""
@@ -710,14 +754,14 @@ def create_draft(
     from_address: str | None = None,
 ) -> dict:
     """Create a draft from the mailbox's default address, or the one `from_address` names;
-    with a message id, as a reply in its thread, with that message quoted after the body
-    unless `quote_original` is false."""
+    with a message id, as a reply in its thread, from the address that message was sent to,
+    with that message quoted after the body unless `quote_original` is false."""
     if not to:
         raise mime.DraftError("a message needs at least one To address")  # before any fetch
     mime.check_envelope(to, cc, bcc, subject)
     check_from_address(from_address)
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
-    sender = _sender(session, from_address)
+    sender = reply_sender(senders(session), original.headers, from_address)
     files = _attached(session, attachments)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
@@ -926,14 +970,6 @@ def delete_label(session: Session, label_id: str) -> dict:
     return {"deleted_label": {"id": old.get("id"), "name": old.get("name")}, "permanent": True}
 
 
-def _from_this_mailbox(session: Session, headers: dict[str, str]) -> bool:
-    """Whether a draft's From, if it has one, is this mailbox's address and no other."""
-    if "from" not in headers:
-        return True
-    senders = email.utils.getaddresses([_unfold(headers["from"]) or ""])
-    return [address.casefold() for _, address in senders] == [session.address.casefold()]
-
-
 def update_draft(
     session: Session,
     draft_id: str,
@@ -947,14 +983,15 @@ def update_draft(
     include_signature: bool = False,
     from_address: str | None = None,
 ) -> dict:
-    """Replace a draft's recipients, subject and body with a new message from the mailbox's
-    default address, or the one `from_address` names. It stays in its thread, with the
+    """Replace a draft's recipients, subject and body with a new message from the address the
+    draft was from, or the one `from_address` names. It stays in its thread, with the
     headers that make it a reply; an empty subject keeps the one it had.
 
-    The rebuilt message can't carry an attachment, an inline part, a Reply-To or another
-    From address, so a draft with any of them is refused, not stripped. Formatting in the old
-    body is lost.
+    The rebuilt message can't carry an attachment, an inline part, a Reply-To that isn't its
+    address's own or a From that isn't one of the mailbox's addresses, so a draft with any of
+    them is refused, not stripped. Formatting in the old body is lost.
     """
+    check_from_address(from_address)
     path = f"/drafts/{_id(draft_id)}"
     old = session.request("GET", path, params={"format": "full"}).get("message", {})
     payload = old.get("payload", {})
@@ -964,16 +1001,22 @@ def update_draft(
             "this draft has an attachment or an inline part, which an update would drop: edit "
             "it in Gmail"
         )
-    if "reply-to" in headers:
-        raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
-    if not _from_this_mailbox(session, headers):
-        raise GmailError(
-            "this draft's From isn't this mailbox's address alone, and an update would "
-            "replace it: edit it in Gmail"
-        )
     subject = subject or _unfold(headers.get("subject")) or ""
-    mime.check_envelope(to, cc, bcc, subject)
-    sender = _sender(session, from_address)
+    mime.check_envelope(to, cc, bcc, subject)  # before the addresses are read
+    entries = senders(session)
+    was_from = draft_sender(entries, headers)
+    if was_from is None:
+        raise GmailError(
+            "this draft's From isn't one of this mailbox's addresses alone, and an update "
+            "would replace it: edit it in Gmail"
+        )
+    # A Reply-To the server wrote for the draft's address is written again; any other is the
+    # owner's own, and a rebuild would lose it.
+    if "reply-to" in headers and _listed(_unfold(headers["reply-to"])) != _listed(
+        was_from.reply_to
+    ):
+        raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
+    sender = was_from if from_address is None else sender_for(entries, from_address)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     raw = mime.build_raw_message(
         to,
@@ -1080,8 +1123,10 @@ def send_message(
             session, to, subject, body, cc, bcc, RepliedTo(), html_body, files, sender=sender
         )
         return {**sent, **signed, **_named(files)}
+    check_from_address(from_address)
     original = _replied_to(session, reply_to_message_id)
     subject = subject or mime.reply_subject(original.subject)
+    _sendable(to, body, html_body, attachments, cc, bcc, subject)
     return _send_reply(
         session,
         reply_to_message_id,
@@ -1095,7 +1140,7 @@ def send_message(
         quote_original,
         include_signature,
         attachments,
-        from_address,
+        sender=reply_sender(senders(session), original.headers, from_address),
     )
 
 
@@ -1131,10 +1176,10 @@ def _send_reply(
     quote_original: bool,
     include_signature: bool = False,
     attachments: Sequence[dict] = (),
-    from_address: str | None = None,
+    *,
+    sender: Sender,
 ) -> dict:
     _sendable(to, body, html_body, attachments, cc, bcc, subject)
-    sender = _sender(session, from_address)
     files = _attached(session, attachments)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
@@ -1161,8 +1206,8 @@ def _send_reply(
 def send_draft(session: Session, draft_id: str) -> dict:
     """Send a draft as it stands, and say who it went to. Gmail removes it from Drafts.
 
-    A draft written in Gmail can have another From address; one that does is refused, so
-    nothing this server sends comes from an address other than the mailbox's own.
+    A draft written in Gmail can have any From address; one that isn't an address Gmail
+    lists as this mailbox's is refused, so nothing this server sends comes from anywhere else.
     """
     draft = session.request(
         "GET",
@@ -1173,13 +1218,16 @@ def send_draft(session: Session, draft_id: str) -> dict:
         name: _unfold(value) or ""
         for name, value in mime.headers_of(draft.get("message", {}).get("payload", {})).items()
     }
-    if not _from_this_mailbox(session, headers):
-        raise GmailError("this draft's From isn't this mailbox's address alone: send it from Gmail")
+    sender = draft_sender(senders(session), headers)
+    if sender is None:
+        raise GmailError(
+            "this draft's From isn't one of this mailbox's addresses alone: send it from Gmail"
+        )
     message = session.request("POST", "/drafts/send", json={"id": draft_id})
     return _sent(
         session,
         message,
-        session.address,
+        sender.address,
         draft_id=draft_id,
         to=_addresses(headers.get("to")),
         cc=_addresses(headers.get("cc")),
@@ -1194,20 +1242,23 @@ def _addresses(*values: str | None) -> list[str]:
     return list(dict.fromkeys(address for address in found if "@" in address))
 
 
-def reply_recipients(headers: dict[str, str], own: str, reply_all: bool) -> tuple[list, list]:
+def reply_recipients(
+    headers: dict[str, str], own: frozenset[str], reply_all: bool
+) -> tuple[list, list]:
     """Who a reply goes to, as (To, Cc), from the original's headers.
 
     To is the sender, or the Reply-To address when there is one. A reply to a message this
     mailbox sent goes to that message's recipients. Replying to all adds everyone else the
-    original went to as Cc. This mailbox's own address is never a recipient.
+    original went to as Cc. `own` is the mailbox's addresses, casefolded: none of them is ever
+    a recipient, and a message from any of them is one this mailbox sent.
     """
 
     def others(addresses: list[str], *, besides: Sequence[str] = ()) -> list[str]:
-        skip = {own.casefold(), *(address.casefold() for address in besides)}
+        skip = {*own, *(address.casefold() for address in besides)}
         return [address for address in addresses if address.casefold() not in skip]
 
     senders = _addresses(headers.get("from"))
-    if senders and all(address.casefold() == own.casefold() for address in senders):
+    if senders and all(address.casefold() in own for address in senders):
         to = others(_addresses(headers.get("to")))
         rest = _addresses(headers.get("cc"))
     else:
@@ -1240,13 +1291,15 @@ def reply(
     sent) is refused until `to` names where it should go.
     """
     check_from_address(from_address)
+    mime.check_envelope(to, cc, bcc)  # before anything is fetched
     original = _replied_to(session, message_id)
-    default_to, default_cc = reply_recipients(original.headers, session.address, reply_all)
+    entries = senders(session)
+    default_to, default_cc = reply_recipients(original.headers, _own(entries), reply_all)
     if not to:
         if not default_to:
             raise GmailError("there is nobody to reply to: give the recipients in `to`")
-        senders = {address.casefold() for address in _addresses(original.headers.get("from"))}
-        if {address.casefold() for address in default_to} != senders:
+        written_by = set(_listed(original.headers.get("from")))
+        if {address.casefold() for address in default_to} != written_by:
             raise GmailError(
                 f"this reply would go to {', '.join(default_to)}, not to the address the "
                 "message is from: give `to` to say who gets it"
@@ -1268,7 +1321,7 @@ def reply(
         quote_original,
         include_signature,
         attachments,
-        from_address,
+        sender=reply_sender(entries, original.headers, from_address),
     )
 
 

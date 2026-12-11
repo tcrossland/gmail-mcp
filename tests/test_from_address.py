@@ -3,6 +3,7 @@
 
 import base64
 import email
+import email.message
 import email.policy
 
 import httpx2
@@ -389,3 +390,275 @@ def test_sent_message_helper_agrees(make_session):  # the shared helper reads wh
     call(mcp_server, "send_message", WRITES["send_message"] | {"from_address": "tax@example.com"})
 
     assert sent_message(fake)[0]["From"] == "Tax Desk <Tax@Example.com>"
+
+
+# Replies: the address the original was sent to.
+
+TWO = (
+    Sender("me@example.com", primary=True, default=True),
+    Sender("Tax@Example.com", name="Tax Desk", reply_to="replies@example.com"),
+    Sender("soon@example.com", usable=False),
+)
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"from": "ann@example.org", "to": "tax@example.com"}, "Tax@Example.com"),
+        (
+            {"from": "ann@example.org", "to": "x@example.org", "cc": "TAX@example.com"},
+            "Tax@Example.com",
+        ),
+        (
+            {"from": "ann@example.org", "to": "Tax <tax@example.com>, tax@example.com"},
+            "Tax@Example.com",
+        ),
+        ({"from": "ann@example.org", "to": "me@example.com"}, "me@example.com"),
+        # Both of the mailbox's addresses, or neither: the default.
+        (
+            {"from": "ann@example.org", "to": "me@example.com", "cc": "tax@example.com"},
+            "me@example.com",
+        ),
+        ({"from": "ann@example.org", "to": "list@example.org"}, "me@example.com"),
+        ({"from": "ann@example.org"}, "me@example.com"),
+        ({}, "me@example.com"),
+        # An address awaiting verification isn't one the mailbox can answer from.
+        ({"from": "ann@example.org", "to": "soon@example.com"}, "me@example.com"),
+        # Mail the mailbox sent is answered from the address that sent it.
+        ({"from": "Tax Desk <tax@example.com>", "to": "ann@example.org"}, "Tax@Example.com"),
+        ({"from": "tax@example.com", "to": "me@example.com"}, "Tax@Example.com"),
+    ],
+)
+def test_a_reply_is_from_the_address_the_original_was_sent_to(headers, expected):
+    assert gmail.reply_sender(TWO, headers).address == expected
+
+
+def test_a_named_address_overrides_the_one_the_original_was_sent_to():
+    headers = {"from": "ann@example.org", "to": "tax@example.com"}
+
+    assert gmail.reply_sender(TWO, headers, "me@example.com").address == "me@example.com"
+    with pytest.raises(gmail.GmailError, match="awaiting verification"):
+        gmail.reply_sender(TWO, headers, "soon@example.com")
+
+
+def test_when_the_default_is_another_address_a_reply_to_the_primary_is_from_the_primary():
+    entries = (Sender("me@example.com", primary=True), Sender("tax@example.com", default=True))
+
+    sender = gmail.reply_sender(entries, {"from": "ann@example.org", "to": "me@example.com"})
+
+    assert sender.address == "me@example.com"
+
+
+def original(**headers):
+    """A route for message m1 with these headers, whichever format is asked for."""
+    listed = [{"name": name.title(), "value": value} for name, value in headers.items()]
+    listed.append({"name": "Message-ID", "value": "<orig@example.org>"})
+    message = email.message.EmailMessage(policy=email.policy.SMTP)
+    for name, value in headers.items():
+        message[name.title()] = value
+    message["Subject"] = "Lunch"
+    message["Message-ID"] = "<orig@example.org>"
+    message.set_content("Shall we?\n")
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+
+    def route(request):
+        if request.url.params.get("format") == "raw":
+            return {"id": "m1", "threadId": "t1", "raw": raw}
+        return {"id": "m1", "threadId": "t1", "payload": {"headers": listed}}
+
+    return {("GET", f"{API_PATH}/messages/m1"): route}
+
+
+REPLIES = {
+    "reply": {"message_id": "m1", "body": "Yes"},
+    "send_message": {"to": "ann@example.org", "body": "Yes", "reply_to_message_id": "m1"},
+    "create_draft": {"to": "ann@example.org", "body": "Yes", "reply_to_message_id": "m1"},
+}
+
+
+def replying(make_session, entries, **headers):
+    session, fake = make_session({**ROUTES, **listing(*entries), **original(**headers)})
+    return server.build_server(session, manage=True, send=True), fake
+
+
+@pytest.mark.parametrize("tool", sorted(REPLIES))
+def test_each_way_of_replying_answers_from_the_address_written_to(make_session, tool):
+    mcp_server, fake = replying(
+        make_session, (PRIMARY, ALIAS), **{"from": "ann@example.org", "to": "tax@example.com"}
+    )
+
+    call(mcp_server, tool, REPLIES[tool])
+
+    message = written(fake)
+    assert message["From"] == "Tax Desk <Tax@Example.com>"
+    assert message["Reply-To"] == "replies@example.com"
+    assert message["In-Reply-To"] == "<orig@example.org>"
+
+
+@pytest.mark.parametrize("tool", sorted(REPLIES))
+def test_a_reply_to_mail_for_two_of_the_addresses_is_from_the_default(make_session, tool):
+    mcp_server, fake = replying(
+        make_session,
+        (PRIMARY, ALIAS),
+        **{"from": "ann@example.org", "to": "tax@example.com, me@example.com"},
+    )
+
+    call(mcp_server, tool, REPLIES[tool])
+
+    assert written(fake)["From"] is None
+
+
+def test_a_reply_signs_with_the_signature_of_the_address_written_to(make_session):
+    mcp_server, fake = replying(
+        make_session, (PRIMARY, ALIAS), **{"from": "ann@example.org", "to": "tax@example.com"}
+    )
+
+    call(
+        mcp_server, "reply", REPLIES["reply"] | {"include_signature": True, "quote_original": False}
+    )
+
+    assert "The tax desk" in written(fake).get_body(("plain",)).get_content()
+
+
+def test_a_reply_to_all_copies_none_of_the_mailboxes_addresses(make_session):
+    mcp_server, fake = replying(
+        make_session,
+        (PRIMARY, ALIAS, PENDING),
+        **{
+            "from": "ann@example.org",
+            "to": "tax@example.com, bob@example.org",
+            "cc": "Me <ME@example.com>, soon@example.com",
+        },
+    )
+
+    result = call(mcp_server, "reply", REPLIES["reply"] | {"reply_all": True})
+
+    assert result["to"] == ["ann@example.org"]
+    # The address awaiting verification isn't the mailbox's own yet, so it stays a recipient.
+    assert result["cc"] == ["bob@example.org", "soon@example.com"]
+    assert written(fake)["From"] is None  # sent to two of its addresses: the default
+
+
+def test_mail_sent_from_another_address_is_treated_as_sent_by_this_mailbox(make_session):
+    mcp_server, fake = replying(
+        make_session, (PRIMARY, ALIAS), **{"from": "tax@example.com", "to": "ann@example.org"}
+    )
+
+    with pytest.raises(ToolError, match="give `to`"):
+        call(mcp_server, "reply", REPLIES["reply"])
+    assert changes(fake) == []
+
+    result = call(mcp_server, "reply", REPLIES["reply"] | {"to": "ann@example.org"})
+
+    assert result["to"] == ["ann@example.org"]
+    assert written(fake)["From"] == "Tax Desk <Tax@Example.com>"
+
+
+def test_a_forward_is_from_the_default_whoever_the_original_was_sent_to(make_session):
+    mcp_server, fake = replying(
+        make_session, (PRIMARY, ALIAS), **{"from": "ann@example.org", "to": "tax@example.com"}
+    )
+
+    call(mcp_server, "forward", WRITES["forward"])
+
+    assert written(fake)["From"] is None
+
+
+# Drafts from any of the mailbox's addresses can be sent and updated.
+
+AS_DEFAULT = ({**PRIMARY, "isDefault": False}, {**ALIAS, "isDefault": True})
+
+
+def stored(*headers, text="old"):
+    listed = [{"name": name, "value": value} for name, value in headers]
+    payload = {"mimeType": "text/plain", "headers": listed, "body": {"data": text}}
+    return {
+        ("GET", f"{API_PATH}/drafts/d1"): {
+            **DRAFT,
+            "message": {**DRAFT["message"], "payload": payload},
+        }
+    }
+
+
+def with_draft(make_session, entries, *headers):
+    session, fake = make_session({**ROUTES, **listing(*entries), **stored(*headers)})
+    return server.build_server(session, manage=True, send=True), fake
+
+
+# As Gmail stores a draft the server made when the default is another address.
+FROM_ALIAS = (("From", "Tax Desk <tax@example.com>"), ("Reply-To", "replies@example.com"))
+
+
+def test_a_draft_from_a_default_that_is_not_the_primary_is_sent(make_session):
+    mcp_server, fake = with_draft(make_session, AS_DEFAULT, *FROM_ALIAS, ("To", "a@example.org"))
+    fake.written_from = None  # the read-back fails, so the answer is the address expected
+
+    result = call(mcp_server, "send_message", {"draft_id": "d1"})
+
+    assert changes(fake) == ["POST /gmail/v1/users/me/drafts/send"]
+    assert result["from"] == "Tax@Example.com"
+
+
+@pytest.mark.parametrize(
+    "sender",
+    ["soon@example.com", "boss@example.org", "tax@example.com, me@example.com", "nonsense"],
+)
+def test_a_draft_from_an_address_the_mailbox_cannot_send_from_is_left_alone(make_session, sender):
+    mcp_server, fake = with_draft(make_session, (PRIMARY, ALIAS, PENDING), ("From", sender))
+
+    for tool, arguments in (
+        ("send_message", {"draft_id": "d1"}),
+        ("update_draft", WRITES["update_draft"]),
+    ):
+        with pytest.raises(ToolError, match="From isn't one of this mailbox's addresses"):
+            call(mcp_server, tool, arguments)
+
+    assert changes(fake) == []
+
+
+def test_an_updated_draft_keeps_the_address_it_was_from(make_session):
+    mcp_server, fake = with_draft(make_session, (PRIMARY, ALIAS), *FROM_ALIAS)
+
+    call(mcp_server, "update_draft", WRITES["update_draft"] | {"include_signature": True})
+
+    message = written(fake)
+    assert message["From"] == "Tax Desk <Tax@Example.com>"
+    assert message["Reply-To"] == "replies@example.com"
+    assert "The tax desk" in message.get_body(("plain",)).get_content()
+
+
+def test_an_updated_draft_from_a_non_primary_default_leaves_from_to_gmail(make_session):
+    mcp_server, fake = with_draft(make_session, AS_DEFAULT, *FROM_ALIAS)
+
+    call(mcp_server, "update_draft", WRITES["update_draft"])
+
+    message = written(fake)
+    assert message["From"] is None
+    assert message["Reply-To"] == "replies@example.com"
+
+
+def test_an_update_can_move_a_draft_to_another_address(make_session):
+    mcp_server, fake = with_draft(make_session, (PRIMARY, ALIAS), *FROM_ALIAS)
+
+    call(mcp_server, "update_draft", WRITES["update_draft"] | {"from_address": "me@example.com"})
+
+    message = written(fake)
+    assert message["From"] is None  # the default: Gmail writes it
+    assert message["Reply-To"] is None
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        (("From", "me@example.com"), ("Reply-To", "replies@example.com")),  # not this address's
+        (("From", "tax@example.com"), ("Reply-To", "elsewhere@example.org")),
+        (("From", "tax@example.com"), ("Reply-To", "replies@example.com, x@example.org")),
+    ],
+)
+def test_a_reply_to_the_owner_wrote_still_stops_an_update(make_session, headers):
+    mcp_server, fake = with_draft(make_session, (PRIMARY, ALIAS), *headers)
+
+    with pytest.raises(ToolError, match="Reply-To"):
+        call(mcp_server, "update_draft", WRITES["update_draft"])
+
+    assert changes(fake) == []

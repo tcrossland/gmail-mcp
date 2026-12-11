@@ -1,6 +1,6 @@
 # Plan: send from a mailbox's other addresses   (approved 2026-12-11)
 
-**Status:** in progress — Stage 4 of 6
+**Status:** in progress — Stage 5 of 6
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Goal
@@ -152,15 +152,15 @@ whether an Admin console alias appears before the user adds it.
   read back from Gmail. A mailbox with one address makes the same requests as before, plus
   the list.
 
-## Stage 4 — Replies, and the mailbox's own addresses   [current]
-- [ ] A reply's sender: the one usable address among the original's To and Cc; for a
+## Stage 4 — Replies, and the mailbox's own addresses   [done]
+- [x] A reply's sender: the one usable address among the original's To and Cc; for a
       message the mailbox sent, the address it was from; otherwise the default.
       `from_address` overrides. The same for `create_draft` and `send_message` with
       `reply_to_message_id` — files: `src/gmail_mcp/gmail.py`
-- [ ] `reply_recipients` leaves every usable address out of a reply's recipients, and
+- [x] `reply_recipients` leaves every usable address out of a reply's recipients, and
       treats a message from any of them as one the mailbox sent — files:
       `src/gmail_mcp/gmail.py`
-- [ ] `_from_this_mailbox` accepts a draft from any usable address, so `send_message` with
+- [x] `_from_this_mailbox` accepts a draft from any usable address, so `send_message` with
       a `draft_id` and `update_draft` work when the default isn't the primary.
       `update_draft` keeps the draft's sender unless `from_address` is given — files:
       `src/gmail_mcp/gmail.py`
@@ -169,7 +169,7 @@ whether an Admin console alias appears before the user adds it.
   a reply to all that copies none of the mailbox's addresses; and a draft made under a
   non-primary default that is then updated and sent.
 
-## Stage 5 — Docs and review   [not started]
+## Stage 5 — Docs and review   [current]
 - [ ] `docs/tools.md`: rewrite "The sender's name", and add a section on other addresses
       covering the rule for replies, that the primary shows in the headers, the SPF
       prerequisite, and that a failure arrives as a bounce.
@@ -375,6 +375,17 @@ whether an Admin console alias appears before the user adds it.
   mailbox whose default isn't the primary still can't send or update a draft made here.
 - 2026-12-11, Stage 3 — checks on the working tree of `feat/send-as-addresses`, to be
   committed as the Stage 3 commit: `uv sync --locked` clean, `uv run pytest` 764 passed,
+  `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
+  Committed as `c92f99e`.
+- 2026-12-11, Stage 4 — `update_draft` no longer refuses every draft with a Reply-To: one
+  that matches the reply-to of the draft's own address is the server's, and is written
+  again. Any other still stops the update.
+- 2026-12-11, Stage 4 — `send_message` with a `draft_id` now reads the addresses before it
+  sends, one more request, to accept a draft from any of them.
+- 2026-12-11, Stage 4 — `reply` and `update_draft` check the recipients before they read
+  the addresses, so a bad recipient is still refused first.
+- 2026-12-11, Stage 4 — checks on the working tree of `feat/send-as-addresses`, to be
+  committed as the Stage 4 commit: `uv sync --locked` clean, `uv run pytest` 798 passed,
   `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
