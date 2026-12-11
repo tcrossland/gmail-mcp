@@ -22,7 +22,7 @@ Each mailbox's server has nine tools, which read and draft:
 
 | Tool | What it does |
 |---|---|
-| `list_accounts` | Names the mailbox, its address and the server's version. |
+| `list_accounts` | Names the mailbox, its addresses and the server's version. |
 | `search_threads` | Searches with Gmail search syntax. |
 | `get_thread`, `get_message` | Read a thread or one message. |
 | `list_labels` | Lists the mailbox's labels. |
@@ -37,7 +37,8 @@ in to more when you sign it in:
   manage labels, and edit or delete drafts. Deleting a draft or a label is permanent; none
   deletes a received or sent message for good.
 - **`--send` adds `send_message`, `reply` and `forward`.** Each sends at once, from the
-  mailbox's own address.
+  mailbox's own address or another you have
+  [verified for it in Gmail](docs/tools.md#sending-from-another-address).
 
 Opting in has a cost. Mail is text other people wrote, and a message can try to steer Claude
 into trashing other mail, or into sending your mail to someone else. Sending can't be undone,

@@ -170,12 +170,12 @@ whether an Admin console alias appears before the user adds it.
   non-primary default that is then updated and sent.
 
 ## Stage 5 — Docs and review   [current]
-- [ ] `docs/tools.md`: rewrite "The sender's name", and add a section on other addresses
+- [x] `docs/tools.md`: rewrite "The sender's name", and add a section on other addresses
       covering the rule for replies, that the primary shows in the headers, the SPF
       prerequisite, and that a failure arrives as a bounce.
-- [ ] `docs/setup.md` and `docs/remote.md`: adding and verifying an address in Gmail, and
+- [x] `docs/setup.md` and `docs/remote.md`: adding and verifying an address in Gmail, and
       **Refresh tools list** on claude.ai after a deploy that changes a tool.
-- [ ] `README.md`, `CLAUDE.md`'s opening if it needs it, `CHANGELOG.md` (Unreleased).
+- [x] `README.md`, `CLAUDE.md`'s opening if it needs it, `CHANGELOG.md` (Unreleased).
 - [ ] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
 - Acceptance: a reader can set up an address and send from it from the docs alone; no
   Critical finding outstanding.
@@ -386,6 +386,12 @@ whether an Admin console alias appears before the user adds it.
   the addresses, so a bad recipient is still refused first.
 - 2026-12-11, Stage 4 — checks on the working tree of `feat/send-as-addresses`, to be
   committed as the Stage 4 commit: `uv sync --locked` clean, `uv run pytest` 798 passed,
+  `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
+  Committed as `836b076`.
+- 2026-12-11, Stage 5 — the how-to for another address lives in `docs/tools.md` alone;
+  `docs/setup.md`, `docs/remote.md` and the README link to it. `CLAUDE.md` needed no change.
+- 2026-12-11, Stage 5 — checks before the review, on the docs commit that follows `836b076`
+  (it changes no code or test): `uv sync --locked` clean, `uv run pytest` 798 passed,
   `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
