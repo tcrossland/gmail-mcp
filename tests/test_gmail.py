@@ -277,6 +277,7 @@ def test_a_draft_that_was_made_is_reported_even_if_its_sender_cannot_be_read(mak
     result = gmail.create_draft(session, ["a@example.org"], "Hi", "x")
 
     assert (result["draft_id"], result["from"]) == ("d1", "me@example.com")
+    assert result["from_unconfirmed"] is True
     assert fake.paths().count(f"POST {API_PATH}/drafts") == 1
     assert (len(fake.read_back), fake.waits) == (1, [])
 
@@ -295,6 +296,7 @@ def test_a_draft_that_was_replaced_is_reported_even_if_its_sender_cannot_be_read
     result = gmail.update_draft(session, "d1", ["a@example.org"], "Hi", "x")
 
     assert (result["message_id"], result["from"]) == ("m2", "me@example.com")
+    assert result["from_unconfirmed"] is True
     assert fake.paths().count(f"PUT {API_PATH}/drafts/d1") == 1
 
 

@@ -827,7 +827,7 @@ def create_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_written(session, draft.get("message", {}).get("id"), sender.address),
+        **_from_written(session, draft.get("message", {}).get("id"), sender.address),
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
@@ -941,16 +941,18 @@ def _label_name(name: str) -> str:
     return cleaned
 
 
-def _from_written(session: Session, message_id: object, expected: str) -> str:
-    """The sender Gmail wrote on a draft or message made here: the address it went from, with
-    the name that address's mail carries. `expected` is the address the server meant, which
-    is the answer when the read fails.
+def _from_written(session: Session, message_id: object, expected: str) -> dict:
+    """An answer's `from`: the sender Gmail wrote on a draft or message made here, the
+    address it went from with the name that address's mail carries. `expected` is the
+    address the server meant, which is the answer when the read fails, marked
+    `from_unconfirmed`: Gmail writes the primary on mail from an address it no longer
+    accepts, so the address meant may not be the one used.
 
     The mail is already stored or sent by the time this is read, so a failure here must not
-    fail the call or hold its answer up: the read is tried once, briefly, and the answer
-    gives the address alone if it fails. A caller left waiting might take a send for failed
-    and send again.
+    fail the call or hold its answer up: the read is tried once, briefly. A caller left
+    waiting might take a send for failed and send again.
     """
+    unconfirmed = {"from": expected, "from_unconfirmed": True}
     try:
         stored = session.request(
             "GET",
@@ -960,14 +962,15 @@ def _from_written(session: Session, message_id: object, expected: str) -> str:
             params={"format": "metadata", "metadataHeaders": ["From"]},
         )
         headers = mime.headers_of(stored.get("payload", {}))
-        return mime.sender_shown(headers.get("from", "")) or expected
+        shown = mime.sender_shown(headers.get("from", ""))
+        return {"from": shown} if shown else unconfirmed
     except Exception as error:  # whatever went wrong, the mail itself is made
         log.warning(
-            "[%s] couldn't read the sender Gmail wrote (%s): answering with the address alone",
+            "[%s] couldn't read the sender Gmail wrote (%s): answering with the address meant",
             session.alias,
             type(error).__name__,
         )
-        return expected
+        return unconfirmed
 
 
 def _label(label: dict) -> dict:
@@ -1077,7 +1080,7 @@ def update_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_written(session, draft.get("message", {}).get("id"), sender.address),
+        **_from_written(session, draft.get("message", {}).get("id"), sender.address),
         "to": list(to),
         "subject": subject,
         **signed,
@@ -1098,7 +1101,7 @@ def _sent(session: Session, message: dict, expected: str, **details) -> dict:
         "sent": True,
         "message_id": message.get("id"),
         "thread_id": message.get("threadId"),
-        "from": _from_written(session, message.get("id"), expected),
+        **_from_written(session, message.get("id"), expected),
         **details,
     }
 

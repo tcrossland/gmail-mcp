@@ -134,8 +134,10 @@ Workspace mailbox). For any other address the server writes the header itself, w
 from Gmail's settings.
 
 Each answer's `from` is read back from the draft or message Gmail stored, in one short try.
-If that read fails, the answer gives the address alone; the draft is still made, or the mail
-still sent.
+If that read fails, the draft is still made, or the mail still sent. The answer then gives
+the address the server meant, with `from_unconfirmed` set to true: Gmail writes the primary
+address on mail from an address it no longer accepts, so check the draft or the sent message
+in Gmail when it matters which address was used.
 
 ## Sending from another address
 
