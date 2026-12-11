@@ -61,7 +61,7 @@ from any address Gmail lists for it as verified, so "the From address is always 
 mailbox's own" and "send-as addresses" under "Not offered" no longer hold.
 
 **Amended 2026-12-11.** Every message and draft now carries an HTML version. When the call
-gives none, the server makes one that shows the same text and line breaks. Gmail opens a
+gives none, the server makes one that shows the same text, line breaks and spacing. Gmail opens a
 draft with only plain text in its plain-text mode, and mail sent from that mode had a line
 break about every 70 characters.
 

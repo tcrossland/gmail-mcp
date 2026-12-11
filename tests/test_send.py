@@ -995,11 +995,12 @@ def test_a_plain_note_on_a_formatted_forward_is_shown_as_text(make_session):
     assert markup.startswith("a &lt;b&gt;bold&lt;/b&gt; claim<br>line two")
 
 
-def test_a_forward_of_a_plain_message_with_a_plain_note_shows_its_text_as_html(make_session):
+def test_a_forward_of_a_plain_message_with_a_plain_note_has_an_html_version_too(make_session):
     message, _ = forward_of(make_session, original_raw(), body="FYI")
 
     markup = message.get_body(("html",)).get_content()
-    assert markup.startswith("FYI<br><br>") and "<br>Subject: Lunch<br>" in markup
+    assert markup.startswith('FYI<br><pre style="white-space: pre-wrap">')
+    assert "Subject: Lunch" in markup
 
 
 def test_headers_stay_text_in_a_forward_that_keeps_the_original_markup(make_session):
@@ -1266,12 +1267,13 @@ def test_a_reply_to_a_formatted_message_quotes_its_formatting(make_session):
     assert plain.endswith(f"{ATTRIBUTION}\n> See the menu.\n")
 
 
-def test_a_reply_to_a_plain_message_with_a_plain_body_shows_its_text_as_html(make_session):
+def test_a_reply_to_a_plain_message_with_a_plain_body_quotes_it_as_html_too(make_session):
     message, _ = reply_to(make_session, original_raw())
 
     markup = message.get_body(("html",)).get_content()
-    assert "<br>&gt; " in markup, "the quoted text, shown as text"
-    assert "<blockquote" not in markup
+    assert markup.startswith("Yes<br><div>")
+    assert f'<blockquote{mime.QUOTE_STYLE}><pre style="white-space: pre-wrap">' in markup
+    assert "<br>&gt; " not in markup, "the original is set off as a quotation, not with > marks"
 
 
 def test_a_formatted_reply_to_a_plain_message_quotes_its_text_as_text(make_session):

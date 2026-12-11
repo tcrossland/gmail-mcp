@@ -26,6 +26,26 @@ def test_text_alone_gets_an_html_version_that_shows_the_same_lines():
     assert markup.strip() == f"{long}<br>&lt;b&gt;second&lt;/b&gt; line"
 
 
+def test_text_as_html_keeps_indentation_columns_and_tabs():
+    text = "def f():\n    return 1\n\tx  y   z\n\n  - item\na b"
+
+    shown = mime.text_as_html(text)
+
+    assert shown == (
+        "def f():<br>&nbsp;&nbsp;&nbsp;&nbsp;return 1<br>"
+        "&nbsp;&nbsp;&nbsp;&nbsp;x &nbsp;y &nbsp;&nbsp;z<br><br>&nbsp;&nbsp;- item<br>a b"
+    )
+
+
+@pytest.mark.parametrize("files", [[], [mime.Attachment("a.txt", "text/plain", b"x")]])
+def test_a_message_with_no_body_still_has_an_html_version(files):
+    """A draft with a subject alone is one the owner then writes in Gmail."""
+    message = decode(mime.build_raw_message(["a@example.org"], "Hi", "", attachments=files))
+
+    assert message.get_body(("html",)) is not None
+    assert message.get_body(("plain",)).get_content().strip() == ""
+
+
 def test_an_html_version_that_was_given_is_kept_as_it_is():
     message = decode(
         mime.build_raw_message(["a@example.org"], "Hi", "Hello", html_body="<i>Hello</i>")
