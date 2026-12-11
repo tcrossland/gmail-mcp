@@ -144,6 +144,21 @@ def test_a_body_in_an_escape_coded_charset_is_read_in_that_charset():
     assert mime.body_text(payload)["text"] == "こんにちは"
 
 
+def test_an_escape_in_a_utf8_body_does_not_send_it_to_the_named_charset():
+    """A pasted terminal log holds escapes too; only an ISO-2022 header means escape codes."""
+    payload = part("text/plain", "café \x1b[31m")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=windows-1252"}]
+
+    assert mime.body_text(payload)["text"] == "café \x1b[31m"
+
+
+def test_an_iso_2022_body_gmail_handed_back_as_utf8_is_read_as_utf8():
+    payload = part("text/plain", "こんにちは")
+    payload["headers"] = [{"name": "Content-Type", "value": "text/plain; charset=ISO-2022-JP"}]
+
+    assert mime.body_text(payload)["text"] == "こんにちは"
+
+
 def test_a_file_is_read_in_the_charset_its_header_names_even_when_its_bytes_are_utf8():
     """Only a body is Gmail's to re-encode: a file's bytes are the sender's own."""
     file = part("text/csv", "Ã³", charset="iso-8859-1", filename="a.csv")

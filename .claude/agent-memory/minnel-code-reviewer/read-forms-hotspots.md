@@ -39,9 +39,13 @@ format=full with a `fields` mask. Only `REPLY_HEADERS` and `_from_written` still
   `message_listed` a payload directly. Only string asserts pin the mask.
 - A file nested past `PARTS_DEPTH` goes unlisted; only a code comment says so.
 - `mime._decode_part` reads a body UTF-8 first. Probed: Shift_JIS, GBK, Big5, EUC-KR bytes
-  aren't valid UTF-8 and fall back. ISO-2022-JP and UTF-7 bytes are pure ASCII, so they read
+  aren't valid UTF-8 and fall back. UTF-7 bytes are pure ASCII with no marker, so they read
   right only if Gmail transcodes every body; that rested on one Outlook message.
-- Surviving mutant: dropping `body=False` in `mime.decode_text` passes all 819 tests.
+- Since 277a06d an all-ASCII body holding ESC is read in the named charset (ISO-2022-JP).
+  Probed: harmless under ASCII-superset charsets and iso-2022-*; a body with ESC whose
+  header names utf-16 or cp037 now reads as garbage. The guard doesn't look at the charset.
+- `body=False` in `mime.decode_text` is pinned since 277a06d. Surviving mutant there:
+  dropping `raw.isascii() and` from the ESC guard passes the mime and read-forms tests.
 - Unverified against live Gmail at 088883e: that the mask is accepted and returns nested
   filenames, and the transcoding claim. Ask whether the owner has tried both since.
 
