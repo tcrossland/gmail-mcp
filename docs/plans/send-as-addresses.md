@@ -192,9 +192,8 @@ whether an Admin console alias appears before the user adds it.
       Reply-To back in a form `update_draft` accepts.
 - [x] With another address as the default and no name set on the primary, mail from the
       primary shows its address alone; set a name on it and it shows.
-- [ ] The `gmail` mailbox, with one address, behaves as before. It turned out to have five
-      addresses; with no `from_address` it drafted from its primary as before (2026-12-11).
-      Mail from an address at another provider was tried and bounced; see Deviations.
+- [ ] The `gmail` mailbox, with one address, behaves as before. It has five: see
+      Deviations.
 - Acceptance: every item holds.
 
 ---
@@ -456,6 +455,14 @@ whether an Admin console alias appears before the user adds it.
   and the backlog an item to read the relay setting and warn about or refuse such an
   address. Stage 6 stays open on its last item until the owner decides whether the
   mailbox with five addresses stands in for the one-address case.
+- 2026-12-11, Stage 6 — `minnel:code-reviewer` on `e62c2e0`, the docs commit: no Critical
+  finding, two Warnings, both on the new caveat claiming more than one send showed, fixed
+  with the wording it suggested. Also taken: the backlog item moved below the one it had
+  jumped, both it and the caveat now say Gmail ends such addresses in January 2027, and the
+  backlog's Now line names `from_address` and ADR 0007. No code or test changed since
+  `49fb0f4`, whose checks stand; run again on this tree all the same: `uv sync --locked`
+  clean, `uv run pytest` 809 passed, `uv run ruff check .` and `ruff format --check .`
+  clean, `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five
