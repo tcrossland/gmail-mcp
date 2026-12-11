@@ -118,36 +118,6 @@ def grant_capabilities(session: gmail.Session) -> oauth.Capabilities:
     return found
 
 
-def named(session: gmail.Session) -> gmail.Session:
-    """The session with the mailbox's sender's name, so mail and drafts made here show it as
-    Gmail's own do: from Gmail's settings, else from recent sent mail. Finding none leaves the
-    bare address, as before."""
-    for where, read in (
-        ("Gmail's settings", gmail.sender_name),
-        ("sent mail", gmail.sent_sender_name),
-    ):
-        try:
-            name = read(session)
-        except Exception as error:  # the name is a nicety: never a reason not to start
-            log.warning(
-                "[%s] couldn't read the sender's name from %s (%s)",
-                session.alias,
-                where,
-                type(error).__name__,
-            )
-            if isinstance(error, gmail.GmailError):
-                continue  # Gmail answered and said no: the other source may still say yes
-            return session.with_name("")  # Google can't be reached: don't wait for it twice
-        if name:
-            return session.with_name(name)
-    log.warning(
-        "[%s] no sender's name in Gmail's settings or recent sent mail: "
-        "mail shows the address alone",
-        session.alias,
-    )
-    return session.with_name("")
-
-
 class NewAttachment(BaseModel):
     """A file to attach. Give content and filename; or give message_id and part_id to attach
     a file that is already in this mailbox, which needs no content."""

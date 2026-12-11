@@ -20,8 +20,19 @@ class FakeGoogle:
     def __init__(self, routes: dict[tuple[str, str], object]):
         self.routes = routes
         self.requests: list[httpx2.Request] = []
+        # Gmail writes From on mail made through the API, and the server reads it back for
+        # its answer. That read is answered here with `written_from` and kept apart in
+        # `read_back`, so `requests` holds what a test set out to look at. None refuses it.
+        self.written_from: str | None = "me@example.com"
+        self.read_back: list[httpx2.Request] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.params.get_list("metadataHeaders") == ["From"]:
+            self.read_back.append(request)
+            if self.written_from is None:
+                return httpx2.Response(500, json={"error": {"message": "no read-back"}})
+            headers = [{"name": "From", "value": self.written_from}]
+            return httpx2.Response(200, json={"payload": {"headers": headers}})
         self.requests.append(request)
         key = (request.method, request.url.path)
         if key not in self.routes:

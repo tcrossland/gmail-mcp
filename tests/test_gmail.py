@@ -1,5 +1,4 @@
 import base64
-import dataclasses
 import email
 import email.policy
 
@@ -7,7 +6,7 @@ import httpx2
 import pytest
 from conftest import API_PATH, b64
 
-from gmail_mcp import gmail, mime
+from gmail_mcp import gmail
 
 
 def headers(**values):
@@ -38,7 +37,6 @@ def test_expired_access_token_is_refreshed_again(make_session):
 
 
 def test_api_error_carries_googles_reason(make_session):
-    import httpx2
 
     session, _ = make_session(
         {
@@ -122,7 +120,7 @@ def test_reply_draft_threads_under_the_original_and_sends_from_this_mailbox(make
     message = email.message_from_bytes(
         base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)), policy=email.policy.default
     )
-    assert message["From"] == "me@example.com"
+    assert message["From"] is None, "Gmail writes From itself"
     assert message["Subject"] == "Re: Plans"
     assert message["In-Reply-To"] == "<m1@x>"
     assert message["References"] == "<m0@x> <m1@x>"
@@ -243,63 +241,7 @@ def test_search_results_keep_the_listing_order_when_fetched_together(make_sessio
     assert fake.paths().count("POST /token") == 1
 
 
-def test_a_draft_is_made_under_the_owners_name_when_one_is_set(make_session):
-    session, fake = make_session(
-        {("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {"id": "m1", "threadId": "t1"}}}
-    )
-    session = dataclasses.replace(session, name="Ada Example")
-
-    gmail.create_draft(session, ["a@example.org"], "Hi", "x")
-
-    raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
-    data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
-    assert "From: Ada Example <me@example.com>" in data.decode()
-
-
-SEND_AS = ("GET", f"{API_PATH}/settings/sendAs")
-
-
-def send_as(*entries):
-    return {SEND_AS: {"sendAs": [{"sendAsEmail": a, "displayName": n} for a, n in entries]}}
-
-
-def test_the_sender_name_is_the_one_gmail_holds_for_this_address(make_session):
-    session, fake = make_session(
-        send_as(("other@example.org", "Someone Else"), ("Me@Example.com", " Ada Example "))
-    )
-    assert gmail.sender_name(session) == "Ada Example"
-    assert fake.paths()[-1] == f"GET {API_PATH}/settings/sendAs"
-
-
-@pytest.mark.parametrize(
-    "listing",
-    [
-        send_as(("other@example.org", "Someone Else")),
-        send_as(("me@example.com", "")),
-        send_as(("me@example.com", "Tom\r\nBcc: x@evil.org")),
-        send_as(("me@example.com", "Tom\x01C")),
-        send_as(("me@example.com", "Tom\x7fC")),
-        send_as(("me@example.com", "Tom\u2028C")),
-        {SEND_AS: {}},
-        {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com"}]}},
-        {SEND_AS: {"sendAs": [{"sendAsEmail": "me@example.com", "displayName": 7}]}},
-    ],
-)
-def test_there_is_no_sender_name_when_gmail_holds_none_that_can_be_used(make_session, listing):
-    session, _ = make_session(listing)
-    assert gmail.sender_name(session) == ""
-
-
-def test_a_name_that_cannot_be_written_as_a_sender_is_not_used(make_session):
-    session, _ = make_session(
-        send_as(("a..b@example.com", "Ada Example")), address="a..b@example.com"
-    )
-    assert gmail.sender_name(session) == ""
-    assert not mime.usable_sender_name("Ada \ud800", "me@example.com")
-    assert mime.usable_sender_name("José, Ñandú <x@evil.org>", "me@example.com")
-
-
-def test_an_updated_draft_keeps_the_owners_name(make_session):
+def test_an_updated_draft_has_no_from_and_answers_with_the_one_gmail_wrote(make_session):
     draft = {"id": "d1", "message": {"id": "m1", "threadId": "t1", "payload": {"headers": []}}}
     session, fake = make_session(
         {
@@ -310,119 +252,27 @@ def test_an_updated_draft_keeps_the_owners_name(make_session):
             },
         }
     )
-    session = dataclasses.replace(session, name="Ada Example")
+    fake.written_from = "Ada Example <me@example.com>"
 
-    gmail.update_draft(session, "d1", ["a@example.org"], "Hi", "x")
+    result = gmail.update_draft(session, "d1", ["a@example.org"], "Hi", "x")
 
     raw = fake.json_body(len(fake.requests) - 1)["message"]["raw"]
     data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
-    assert "From: Ada Example <me@example.com>" in data.decode()
+    assert "From:" not in data.decode()
+    assert result["from"] == "Ada Example <me@example.com>"
+    assert [r.url.path for r in fake.read_back] == [f"{API_PATH}/messages/m2"]
 
 
-def test_naming_a_session_keeps_its_token(make_session):
-    session, fake = make_session({("GET", f"{API_PATH}/profile"): {}})
-    session.access_token()
-    named = session.with_name("Ada Example")
-    gmail.get_profile(named)
-    assert (named.name, session.name) == ("Ada Example", "")
-    assert fake.paths().count("POST /token") == 1
-
-
-def sent_mail(*senders):
-    """Routes for a Sent folder whose messages, newest first, carry these From headers. Each
-    has a Message-ID as Gmail writes one; give a (From, Message-ID) pair to set another, or
-    None for the id to leave it out."""
-    routes = {
-        ("GET", f"{API_PATH}/messages"): {
-            "messages": [{"id": f"s{i}"} for i in range(len(senders))]
-        }
-    }
-    for i, entry in enumerate(senders):
-        sender, written = entry if isinstance(entry, tuple) else (entry, f"<CAx{i}@mail.gmail.com>")
-        headers = [{"name": "From", "value": sender}] if sender is not None else []
-        if written is not None:
-            headers.append({"name": "Message-ID", "value": written})
-        routes[("GET", f"{API_PATH}/messages/s{i}")] = {
-            "id": f"s{i}",
-            "payload": {"headers": headers},
-        }
-    return routes
-
-
-def test_the_name_on_sent_mail_is_the_newest_one_beside_this_address(make_session):
+def test_a_draft_that_was_made_is_reported_even_if_its_sender_cannot_be_read(make_session):
     session, fake = make_session(
-        sent_mail(
-            "me@example.com",
-            "Someone Else <alias@example.org>",
-            "Ada Example <ME@example.com>",
-            "Older Name <me@example.com>",
-        )
+        {("POST", f"{API_PATH}/drafts"): {"id": "d1", "message": {"id": "m1", "threadId": "t1"}}}
     )
+    fake.written_from = None
 
-    assert gmail.sent_sender_name(session) == "Ada Example"
+    result = gmail.create_draft(session, ["a@example.org"], "Hi", "x")
 
-    listing, *reads = [r for r in fake.requests if r.method == "GET"]
-    assert dict(listing.url.params) == {"labelIds": "SENT", "maxResults": "50"}
-    assert [r.url.path.rsplit("/", 1)[1] for r in reads] == ["s0", "s1", "s2"], "stops when found"
-    assert all(r.url.params.get_list("metadataHeaders") == ["From", "Message-ID"] for r in reads)
-
-
-@pytest.mark.parametrize(
-    "written",
-    [
-        "<20261210.1234@diskstation.example.com>",
-        "<abc@mail.gmail.com.example.org>",
-        "<abc@notmail.gmail.com>",
-        "<abc@mail.gmail.com>.nas.example>",
-        7,
-        "mail.gmail.com",
-        "",
-        None,
-    ],
-)
-def test_a_name_on_mail_another_program_sent_as_this_address_is_passed_over(make_session, written):
-    session, _ = make_session(
-        sent_mail(
-            ("Disk Station <me@example.com>", written),
-            ("Ada Example <me@example.com>", " <CAabc@MAIL.gmail.com> "),
-        )
-    )
-    assert gmail.sent_sender_name(session) == "Ada Example"
-
-
-def test_there_is_no_name_when_only_other_programs_sent_as_this_address(make_session):
-    session, _ = make_session(sent_mail(("Disk Station <me@example.com>", "<1@nas.example>")))
-    assert gmail.sent_sender_name(session) == ""
-
-
-def test_a_name_on_sent_mail_is_read_out_of_its_encoding(make_session):
-    session, _ = make_session(sent_mail("=?UTF-8?B?Sm9zw6kgw5FhbmTDug==?= <me@example.com>"))
-    assert gmail.sent_sender_name(session) == "José Ñandú"
-
-
-@pytest.mark.parametrize(
-    "senders",
-    [
-        (),
-        ("me@example.com", "<me@example.com>", None),
-        ("Someone Else <alias@example.org>",),
-        ("Ada Example <me@example.com>, Other <other@example.org>",),
-        ("Tom\x01C <me@example.com>",),
-        ("not an address",),
-    ],
-)
-def test_there_is_no_name_when_sent_mail_shows_none_for_this_address(make_session, senders):
-    session, _ = make_session(sent_mail(*senders))
-    assert gmail.sent_sender_name(session) == ""
-
-
-def test_a_sent_message_that_cannot_be_read_is_passed_over(make_session):
-    routes = sent_mail("me@example.com", "Ada Example <me@example.com>")
-    routes[("GET", f"{API_PATH}/messages/s0")] = httpx2.Response(
-        404, json={"error": {"message": "gone"}}
-    )
-    session, _ = make_session(routes)
-    assert gmail.sent_sender_name(session) == "Ada Example"
+    assert (result["draft_id"], result["from"]) == ("d1", "me@example.com")
+    assert fake.paths().count(f"POST {API_PATH}/drafts") == 1
 
 
 def test_a_search_hands_back_the_token_for_its_next_page(make_session):

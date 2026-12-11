@@ -1,7 +1,6 @@
 """The tools a mailbox gets only when it was signed in with --send."""
 
 import base64
-import dataclasses
 import email
 import email.policy
 import json
@@ -142,7 +141,7 @@ def test_each_tool_makes_its_call_and_names_the_mailbox(make_session, tool):
     changes = [p for p in fake.paths() if not p.startswith("GET ") and p != "POST /token"]
     assert changes == [f"{method} {API_PATH}/{path}"]
     message, _ = sent_message(fake)
-    assert message["From"] == "me@example.com"
+    assert message["From"] is None, "Gmail writes From itself"
 
 
 @pytest.mark.parametrize("tool", sorted(CALLS))
@@ -896,16 +895,30 @@ def test_sending_a_draft_asks_gmail_only_for_what_drafts_get_takes(make_session)
 
 
 @pytest.mark.parametrize("tool", sorted(CALLS))
-def test_mail_goes_out_under_the_owners_name_when_one_is_set(make_session, tool):
+def test_mail_goes_out_with_no_from_and_answers_with_the_one_gmail_wrote(make_session, tool):
     arguments, _ = CALLS[tool]
     session, fake = make_session(ROUTES)
-    session = dataclasses.replace(session, name="Ada Example")
+    fake.written_from = "Ada Example <me@example.com>"
 
     result = call(server.build_server(session, send=True), tool, arguments)
 
     message, _ = sent_message(fake)
-    assert str(message["From"]) == "Ada Example <me@example.com>"
+    assert message["From"] is None
     assert result["from"] == "Ada Example <me@example.com>"
+    (read,) = fake.read_back
+    assert read.url.path == f"{API_PATH}/messages/{result['message_id']}"
+
+
+@pytest.mark.parametrize("tool", sorted(CALLS))
+def test_mail_that_went_out_is_reported_sent_even_if_its_sender_cannot_be_read(make_session, tool):
+    arguments, _ = CALLS[tool]
+    session, fake = make_session(ROUTES)
+    fake.written_from = None
+
+    result = call(server.build_server(session, send=True), tool, arguments)
+
+    assert (result["sent"], result["from"]) == (True, "me@example.com")
+    assert fake.paths().count(f"POST {API_PATH}/messages/send") == 1
 
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x01 not really a png \xff"
@@ -1136,9 +1149,7 @@ def test_a_message_is_not_built_around_a_content_id_a_header_cannot_carry(conten
     picture = mime.Inline(content_id, mime.Attachment("", "image/png", PNG))
 
     with pytest.raises(mime.DraftError, match="Content-ID"):
-        mime.build_raw_message(
-            "me@example.com", ["a@example.org"], "s", "b", html_body="<p>b</p>", inline=[picture]
-        )
+        mime.build_raw_message(["a@example.org"], "s", "b", html_body="<p>b</p>", inline=[picture])
 
 
 @pytest.mark.parametrize("opening", ["<img src=", "<img src = '", '<div style="x: url(', "url('"])

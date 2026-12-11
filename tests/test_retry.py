@@ -110,11 +110,3 @@ def test_the_wait_follows_retry_after_up_to_a_limit(make_session, asked, waited)
     session.request("GET", "/labels")
 
     assert fake.waits == [waited]
-
-
-def test_a_session_under_a_name_keeps_its_wait(make_session):
-    session, fake = make_session({LABELS: answers(error(429), {"labels": []})})
-
-    session.with_name("Ada Example").request("GET", "/labels")
-
-    assert fake.waits == [1.0]

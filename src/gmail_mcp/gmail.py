@@ -17,8 +17,7 @@ import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, replace
-from email.headerregistry import Address
+from dataclasses import dataclass, field
 
 import httpx2
 
@@ -47,9 +46,6 @@ MAX_LABELS_PER_CHANGE = 100
 MAX_LABEL_NAME_CHARS = 225
 # Labels with their own calls, so a label change can't trash mail or mark it spam by accident.
 OWN_TOOL_LABELS = frozenset({"TRASH", "SPAM"})
-# Sent messages read at start-up in search of the sender's name. Mail this server sent before it
-# knew the name carries none, so the window has to reach past a run of it.
-SENT_TO_CHECK = 50
 # The largest message `forward` will send on, as stored by Gmail. Larger ones are left to
 # Gmail itself: the whole message is held in memory, and sent as one JSON request.
 MAX_FORWARD_BYTES = 10_000_000
@@ -101,7 +97,6 @@ class Session:
     refresh_token: str = field(repr=False)
     http: httpx2.Client
     clock: Callable[[], float] = oauth.wall_clock
-    name: str = ""  # shown as the sender of mail and drafts made here; empty for none
     sleep: Callable[[float], None] = time.sleep  # the wait between tries; tests replace it
     _token: oauth.AccessToken | None = field(default=None, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -115,13 +110,6 @@ class Session:
                     self.http, self.client, self.refresh_token, now
                 )
             return token.token
-
-    def with_name(self, name: str) -> Session:
-        """This session under a sender's name, keeping the access token it already holds."""
-        named = replace(self, name=name)
-        with self._lock:
-            named._token = self._token
-        return named
 
     def granted_scope(self) -> str:
         """The scopes Google reports for this mailbox's grant, space-separated; empty if it
@@ -269,58 +257,6 @@ def _fetch_each(session: Session, paths: list[str]) -> list[dict]:
 
 def get_profile(session: Session) -> dict:
     return session.request("GET", "/profile")
-
-
-def sender_name(session: Session) -> str:
-    """The name Gmail shows as the sender of this mailbox's own mail, from its send-as
-    settings; empty when it holds none, or one a header can't carry."""
-    listing = session.request("GET", "/settings/sendAs")
-    for entry in listing.get("sendAs", []):
-        if str(entry.get("sendAsEmail", "")).casefold() == session.address.casefold():
-            name = entry.get("displayName")
-            name = name.strip() if isinstance(name, str) else ""
-            return name if mime.usable_sender_name(name, session.address) else ""
-    return ""
-
-
-def _written_by_gmail(message_id: str) -> bool:
-    """Whether a Message-ID is one Gmail wrote: it gives `<...@mail.gmail.com>` to mail
-    composed in its own apps or sent through its API, while a program that hands mail over
-    by SMTP keeps the id it made."""
-    return isinstance(message_id, str) and message_id.strip().casefold().endswith(
-        "@mail.gmail.com>"
-    )
-
-
-def sent_sender_name(session: Session) -> str:
-    """The name beside this mailbox's address on its most recent sent mail that shows one.
-
-    Gmail's settings hold no name for an address whose name comes from the Google account, but
-    mail sent from Gmail itself carries it. Only the most recent messages are looked at, newest
-    first until one shows a name, and one that can't be read is passed over.
-
-    The SENT label alone isn't trusted: Gmail files there whatever any program sends as this
-    address, such as a device's notifications under the device's name. So a message counts
-    only when its Message-ID is one Gmail wrote.
-    """
-    listing = session.request(
-        "GET", "/messages", params={"labelIds": "SENT", "maxResults": SENT_TO_CHECK}
-    )
-    for item in listing.get("messages", []):
-        try:
-            message = session.request(
-                "GET",
-                f"/messages/{_id(item.get('id'))}",
-                params={"format": "metadata", "metadataHeaders": ["From", "Message-ID"]},
-            )
-        except GmailError:  # deleted since the listing, say
-            continue
-        headers = mime.headers_of(message.get("payload", {}))
-        if not _written_by_gmail(headers.get("message-id", "")):
-            continue
-        if name := mime.own_name(headers.get("from", ""), session.address):
-            return name
-    return ""
 
 
 def search_threads(
@@ -687,7 +623,6 @@ def create_draft(
             said = _quoting(session, reply_to_message_id, original.size, body, html_body)
             _within_limit(files, said)
     raw = mime.build_raw_message(
-        session.address,
         to,
         subject,
         said.text,
@@ -697,7 +632,6 @@ def create_draft(
         original.references,
         said.html,
         files,
-        from_name=session.name,
         inline=said.inline,
     )
     message = _in_thread(raw, original.thread_id)
@@ -706,7 +640,7 @@ def create_draft(
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_shown(session),
+        "from": _from_written(session, draft.get("message", {}).get("id")),
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
@@ -820,13 +754,23 @@ def _label_name(name: str) -> str:
     return cleaned
 
 
-def _from_shown(session: Session) -> str:
-    """The sender as mail made here shows it: the name beside the address, when there is one."""
-    if not session.name:
+def _from_written(session: Session, message_id: object) -> str:
+    """The sender Gmail wrote on a draft or message made here: this mailbox's address, with
+    the name its owner's mail carries when the account has one.
+
+    The mail is already stored or sent by the time this is read, so a failure here must not
+    fail the call: the answer then gives the address alone.
+    """
+    try:
+        stored = session.request(
+            "GET",
+            f"/messages/{_id(message_id)}",
+            params={"format": "metadata", "metadataHeaders": ["From"]},
+        )
+        headers = mime.headers_of(stored.get("payload", {}))
+        return mime.sender_shown(headers.get("from", "")) or session.address
+    except Exception:  # whatever went wrong, the mail itself is made
         return session.address
-    # The same constructor the From header is built with, so a name with an accent reads
-    # plainly here too and isn't shown as an encoded word.
-    return str(Address(session.name, addr_spec=session.address))
 
 
 def _label(label: dict) -> dict:
@@ -914,7 +858,6 @@ def update_draft(
     mime.check_envelope(to, cc, bcc, subject)
     body, html_body, signed = _signed(session, body, html_body, include_signature)
     raw = mime.build_raw_message(
-        session.address,
         to,
         subject,
         body,
@@ -923,14 +866,13 @@ def update_draft(
         _unfold(headers.get("in-reply-to")),
         _unfold(headers.get("references")),
         html_body,
-        from_name=session.name,
     )
     draft = session.request("PUT", path, json={"message": _in_thread(raw, old.get("threadId"))})
     return {
         "draft_id": draft.get("id"),
         "message_id": draft.get("message", {}).get("id"),
         "thread_id": draft.get("message", {}).get("threadId"),
-        "from": _from_shown(session),
+        "from": _from_written(session, draft.get("message", {}).get("id")),
         "to": list(to),
         "subject": subject,
         **signed,
@@ -951,7 +893,7 @@ def _sent(session: Session, message: dict, **details) -> dict:
         "sent": True,
         "message_id": message.get("id"),
         "thread_id": message.get("threadId"),
-        "from": _from_shown(session),
+        "from": _from_written(session, message.get("id")),
         **details,
     }
 
@@ -972,7 +914,6 @@ def _send(
     if not body and not html_body and not attachments:
         raise GmailError("a message needs a body")
     raw = mime.build_raw_message(
-        session.address,
         to,
         subject,
         body,
@@ -982,7 +923,6 @@ def _send(
         original.references,
         html_body,
         attachments,
-        from_name=session.name,
         inline=inline,
     )
     message = session.request("POST", "/messages/send", json=_in_thread(raw, original.thread_id))
