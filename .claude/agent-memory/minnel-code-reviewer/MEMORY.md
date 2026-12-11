@@ -4,7 +4,7 @@
 - [CI hotspots](ci-hotspots.md) — ci.yml pins: verifying action SHAs, uv's checksum in setup-uv, Linux wheels, no local rehearsal
 - [Remote hotspots](remote-hotspots.md) — weak spots in the HTTP server and cloudrun.py / `gmail-mcp remote`
 - [Send hotspots](send-hotspots.md) — opt-in sending tools and download_attachment: gate mutations, what 880f4e6 fixed, nameless parts forward drops, drafts.get's parameters
-- [Sender name hotspots](sender-name-hotspots.md) — display name from send-as or sent mail at start-up: what the From probes showed, folded From, the stale-name loop, surviving mutants
+- [Sender name hotspots](sender-name-hotspots.md) — Gmail writes From since 84e829b; `_from_written` read-back: retry latency after a send, FakeGoogle's hidden read, surviving mutant, default send-as unverified
 - [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate and its wiring tests, what update_draft refuses, what the second review's fixes changed
 - [Reply quote hotspots](reply-quote-hotspots.md) — quoted reply: what the attribution probes showed, From that makes read_original raise, markup that leaves the blockquote
 - [Forward hotspots](forward-hotspots.md) — formatted forward: what counts as a picture, `_POINTS_AT` timing probes, `&` ending an id early, reference forms not matched
