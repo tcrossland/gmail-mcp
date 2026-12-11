@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Reviewed 2026-12-11: fix/let-gmail-write-from at 84e829b. Re-check each item against the
+Reviewed 2026-12-11: fix/let-gmail-write-from at 84e829b, then dfc96cb. Re-check each item against the
 current code before citing it. Related: [[send-hotspots]], [[manage-hotspots]],
 [[logging-retry-hotspots]].
 
@@ -15,23 +15,22 @@ History, so an old name isn't looked for: the start-up lookup (`server.named`,
 device's notifications lent their name to the mailbox. `mime.build_raw_message` takes no
 sender and writes no From.
 
-Open at 84e829b (see whether later commits closed them):
-- `gmail._from_written` goes through `Session.request`, so the read-back GET gets the full
-  retry: three tries, waits of 1 s and 2 s, or up to 8 s each when Google sends Retry-After,
-  under the client's 30 s timeout. The mail has gone by then; a client that gives up on the
-  call during that wait sees a failed send. No shorter timeout, no single try.
-- Surviving mutant: `except GmailError` for `except Exception` in `_from_written` passes all
-  663 tests. The only failure the tests make is FakeGoogle's 500 (`written_from = None`). No
-  test raises a transport error or returns a payload that isn't a dict, though
-  `mime.headers_of` raises AttributeError or TypeError for those.
-- A failed read-back is silent: no log line says the name was dropped.
+Closed by dfc96cb (re-reviewed 2026-12-11): the read-back is one try (`once=True` on
+`Session.request`) with `timeout=FROM_READ_SECONDS`, a failure logs a warning with the alias
+and the error's type, and `conftest.FAILED_FROM_READS` (500, ConnectError, malformed
+payloads) runs against the send tools, create_draft and update_draft. The author's mutants
+`except GmailError` and dropping `once=True` now fail.
+
+Open at dfc96cb (see whether later commits closed them):
+- The 5 s is httpx's per-phase timeout (connect, read, write, pool each), not a deadline for
+  the whole read; "at most five seconds" in the docstring overstates it.
+- `session.request` fetches an access token inside the same `try`, on the client's 30 s
+  timeout. It only matters if the token expires between the send and the read.
 - `mime.sender_shown` shows whatever From Gmail returns: two addresses, another address, a
   direction mark (U+202E) all pass through as text Claude reads. Nothing compares it with
   `session.address`. The old filters went with `usable_sender_name`.
-- No test covers update_draft with a failed read-back (create_draft and the send tools have
-  one).
 
-`tests/conftest.py` FakeGoogle: any GET whose `metadataHeaders` is exactly `["From"]` is
+`tests/conftest.py` FakeGoogle: any GET whose `metadataHeaders` is exactly `["From"]` and whose path starts `/messages/` is
 answered from `written_from` and recorded in `read_back`, not `requests`, so `fake.paths()`
 never shows it. A test that needs to see the read-back must look at `read_back`. Only
 `_from_written` asks for that header list today (`HEADERS_ONLY` and `REPLY_HEADERS` are

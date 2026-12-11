@@ -56,8 +56,9 @@ MAX_FORWARD_BYTES = 10_000_000
 MAX_NEW_ATTACHMENTS = 20
 # The longest name most file systems take; it also bounds the checks made on a name.
 MAX_FILE_NAME_CHARS = 255
-# How long the read of the From header Gmail wrote may take, after a draft is made or mail
-# sent. See `_from_written`.
+# The timeout on the read of the From header Gmail wrote, after a draft is made or mail sent.
+# It bounds connecting and reading separately, so the whole read can take a little longer.
+# See `_from_written`.
 FROM_READ_SECONDS = 5.0
 # The largest attachment `download_attachment` returns, and the most text of one. The file
 # goes back in the tool's answer, so it is held in memory and read by the model.
