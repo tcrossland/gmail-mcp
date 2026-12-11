@@ -1,6 +1,6 @@
 # Plan: send from a mailbox's other addresses   (approved 2026-12-11)
 
-**Status:** in progress — Stage 6 of 6
+**Status:** done (2026-12-11)
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Goal
@@ -180,7 +180,7 @@ whether an Admin console alias appears before the user adds it.
 - Acceptance: a reader can set up an address and send from it from the docs alone; no
   Critical finding outstanding.
 
-## Stage 6 — First real run (owner)   [current]
+## Stage 6 — First real run (owner)   [done]
 - [x] Deploy to `fortu` and refresh its tools. `list_accounts` names the three addresses.
 - [x] Draft, send, reply and forward from another address: the name and reply-to arrive,
       and the mail is delivered.
@@ -192,8 +192,8 @@ whether an Admin console alias appears before the user adds it.
       Reply-To back in a form `update_draft` accepts.
 - [x] With another address as the default and no name set on the primary, mail from the
       primary shows its address alone; set a name on it and it shows.
-- [ ] The `gmail` mailbox, with one address, behaves as before. It has five: see
-      Deviations.
+- [x] The `gmail` mailbox, with one address, behaves as before. It has five: see
+      Deviations. Closed on the tests alone.
 - Acceptance: every item holds.
 
 ---
@@ -463,6 +463,12 @@ whether an Admin console alias appears before the user adds it.
   `49fb0f4`, whose checks stand; run again on this tree all the same: `uv sync --locked`
   clean, `uv run pytest` 809 passed, `uv run ruff check .` and `ruff format --check .`
   clean, `uv run ty check src` clean.
+- 2026-12-11, Stage 6 — closed by the owner with its last item unmet as written: neither
+  real mailbox has one address, so that case rests on the tests
+  (`test_a_mailbox_with_one_address_reads_the_list_once_and_writes_no_from`). The mailbox
+  with five addresses drafted from its primary as before when given no `from_address`.
+  Checks on `main` at `4437c28`: `uv sync --locked` clean, `uv run pytest` 809 passed,
+  `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five
