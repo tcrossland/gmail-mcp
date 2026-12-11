@@ -1,6 +1,6 @@
 # Plan: send from a mailbox's other addresses   (approved 2026-12-11)
 
-**Status:** in progress — Stage 3 of 6
+**Status:** in progress — Stage 4 of 6
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Goal
@@ -127,24 +127,24 @@ whether an Admin console alias appears before the user adds it.
 - Acceptance: the ADR states the decision, the Stage 1 facts it rests on and the
   alternatives.
 
-## Stage 3 — The addresses, and `from_address`   [current]
-- [ ] Read the send-as entries into a frozen value per entry (address, name, reply-to,
+## Stage 3 — The addresses, and `from_address`   [done]
+- [x] Read the send-as entries into a frozen value per entry (address, name, reply-to,
       signature, default, primary, usable), and one pure function from the entries and a
       requested address to the entry or a refusal. Usable means the primary, or
       `verificationStatus` of `accepted`; the primary has no status field — files:
       `src/gmail_mcp/gmail.py`
-- [ ] `from_address` on `create_draft`, `update_draft`, `send_message`, `reply` and
+- [x] `from_address` on `create_draft`, `update_draft`, `send_message`, `reply` and
       `forward`. An address alone: a value with a name, an unlisted address or a pending one
       is refused before any write request — files: `src/gmail_mcp/gmail.py`,
       `src/gmail_mcp/server.py`
-- [ ] The builder takes a sender and a reply-to. No From for the default address; the
+- [x] The builder takes a sender and a reply-to. No From for the default address; the
       entry's name and address for any other; the entry's reply-to for either — files:
       `src/gmail_mcp/mime.py`
-- [ ] `include_signature` adds the signature of the address the mail is from; `signature`
+- [x] `include_signature` adds the signature of the address the mail is from; `signature`
       stops looking the primary up by address — files: `src/gmail_mcp/gmail.py`
-- [ ] `list_accounts` reports the usable addresses, each one's name and which is the
+- [x] `list_accounts` reports the usable addresses, each one's name and which is the
       default — files: `src/gmail_mcp/server.py`
-- [ ] Tool descriptions stop saying "from this mailbox's address" — files:
+- [x] Tool descriptions stop saying "from this mailbox's address" — files:
       `src/gmail_mcp/server.py`
 - Acceptance: tests show a usable address accepted and written with the entry's name and
   reply-to; an unlisted, pending or named one refused with no write request; no From
@@ -152,7 +152,7 @@ whether an Admin console alias appears before the user adds it.
   read back from Gmail. A mailbox with one address makes the same requests as before, plus
   the list.
 
-## Stage 4 — Replies, and the mailbox's own addresses   [not started]
+## Stage 4 — Replies, and the mailbox's own addresses   [current]
 - [ ] A reply's sender: the one usable address among the original's To and Cc; for a
       message the mailbox sent, the address it was from; otherwise the default.
       `from_address` overrides. The same for `create_draft` and `send_message` with
@@ -365,6 +365,17 @@ whether an Admin console alias appears before the user adds it.
 - 2026-12-11, Stage 1 — checks on the probe's working tree, uncommitted on
   `explore/send-as`: `uv sync --locked` clean, `uv run pytest` 691 passed, `uv run ruff check
   .` and `ruff format --check .` clean, `uv run ty check src` clean.
+- 2026-12-11, Stage 3 — `reply` and `forward` check the shape of `from_address` before they
+  fetch the original, and `create_draft` reads the addresses after the original it replies
+  to, so a bad address or reply id is still refused before anything else is fetched.
+- 2026-12-11, Stage 3 — `list_accounts` answers with `send_from_unavailable` when Gmail
+  can't be asked for the addresses, so it still says what the mailbox is.
+- 2026-12-11, Stage 3 — the changelog line went in with the code. `docs/tools.md` and the
+  setup pages still describe one address until Stage 5, as planned. Until Stage 4, a
+  mailbox whose default isn't the primary still can't send or update a draft made here.
+- 2026-12-11, Stage 3 — checks on the working tree of `feat/send-as-addresses`, to be
+  committed as the Stage 3 commit: `uv sync --locked` clean, `uv run pytest` 764 passed,
+  `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five

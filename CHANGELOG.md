@@ -23,6 +23,8 @@ No version has been released yet: everything so far is under Unreleased.
   that send mail" in `docs/tools.md`.
 - `download_attachment` reads an attachment of up to 12 MB.
 - Drafts and sent mail show your name beside the mailbox's address.
+- `from_address` on the tools that draft and send picks which of a mailbox's verified
+  **Send mail as** addresses the mail is from; `list_accounts` lists them as `send_from`.
 - `gmail-mcp --version` prints the version, and `list_accounts` gives it as `server_version`.
 - Each call to a tool that drafts, changes or sends mail leaves a log line with the mailbox,
   the tool and the ids involved, and no mail content. See "What the server logs" in

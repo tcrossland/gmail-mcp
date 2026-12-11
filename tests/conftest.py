@@ -9,6 +9,9 @@ from gmail_mcp import gmail, oauth
 
 API_PATH = "/gmail/v1/users/me"
 CLIENT = oauth.Client(client_id="cid.apps.googleusercontent.com", client_secret="csecret")
+SEND_AS_ROUTE = ("GET", f"{API_PATH}/settings/sendAs")
+# What Gmail lists for a mailbox with no other address: its own, with no name of its own.
+ONE_ADDRESS = {"sendAs": [{"sendAsEmail": "me@example.com", "isPrimary": True, "isDefault": True}]}
 
 
 def b64(text: str) -> str:
@@ -27,6 +30,10 @@ class FakeGoogle:
         # and a function is called with the request to answer it or raise.
         self.written_from: object = "me@example.com"
         self.read_back: list[httpx2.Request] = []
+        # Each call that writes mail first reads the mailbox's "Send mail as" entries. A test
+        # with no route for that read gets a mailbox with its own address alone, and the read
+        # is kept apart in `listed`.
+        self.listed: list[httpx2.Request] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         if (
@@ -41,8 +48,11 @@ class FakeGoogle:
                 return httpx2.Response(200, json=self.written_from(request))
             headers = [{"name": "From", "value": self.written_from}]
             return httpx2.Response(200, json={"payload": {"headers": headers}})
-        self.requests.append(request)
         key = (request.method, request.url.path)
+        if key == SEND_AS_ROUTE and key not in self.routes:
+            self.listed.append(request)
+            return httpx2.Response(200, json=ONE_ADDRESS)
+        self.requests.append(request)
         if key not in self.routes:
             return httpx2.Response(404, json={"error": {"message": f"no route {key}"}})
         result = self.routes[key]

@@ -58,7 +58,7 @@ def test_a_signed_message_carries_the_signature_in_both_versions(make_session):
     assert result["signature_included"] is True
 
 
-def test_nothing_is_signed_and_no_setting_is_read_unless_asked(make_session):
+def test_nothing_is_signed_unless_asked(make_session):
     session, fake = make_session({**ROUTES, **settings()})
 
     result = call(
@@ -69,7 +69,6 @@ def test_nothing_is_signed_and_no_setting_is_read_unless_asked(make_session):
 
     assert text_of(sent_message(fake)[0]) == "Hello\n"
     assert "signature_included" not in result
-    assert not [p for p in fake.paths() if p.endswith("/settings/sendAs")]
 
 
 @pytest.mark.parametrize("signature", ["", "<div><br></div>", None])
@@ -188,7 +187,7 @@ def test_a_formatted_body_keeps_its_markup_before_the_signature():
 def test_a_signature_that_is_only_a_picture_counts(make_session):
     session, _ = make_session(settings('<img src="https://example.com/logo.png">'))
 
-    assert gmail.signature(session)
+    assert next(entry for entry in gmail.senders(session) if entry.default).signature
 
 
 def test_a_message_sent_in_reply_is_signed_and_says_so(make_session):
