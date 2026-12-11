@@ -1,6 +1,6 @@
 # Plan: send from a mailbox's other addresses   (approved 2026-12-11)
 
-**Status:** in progress — Stage 5 of 6
+**Status:** in progress — Stage 6 of 6
 <!-- The backlog's "Now (this plan)" item names this file. -->
 
 ## Goal
@@ -169,18 +169,18 @@ whether an Admin console alias appears before the user adds it.
   a reply to all that copies none of the mailbox's addresses; and a draft made under a
   non-primary default that is then updated and sent.
 
-## Stage 5 — Docs and review   [current]
+## Stage 5 — Docs and review   [done]
 - [x] `docs/tools.md`: rewrite "The sender's name", and add a section on other addresses
       covering the rule for replies, that the primary shows in the headers, the SPF
       prerequisite, and that a failure arrives as a bounce.
 - [x] `docs/setup.md` and `docs/remote.md`: adding and verifying an address in Gmail, and
       **Refresh tools list** on claude.ai after a deploy that changes a tool.
 - [x] `README.md`, `CLAUDE.md`'s opening if it needs it, `CHANGELOG.md` (Unreleased).
-- [ ] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
+- [x] Record the checks run; `minnel:code-reviewer` on the branch diff; fixes.
 - Acceptance: a reader can set up an address and send from it from the docs alone; no
   Critical finding outstanding.
 
-## Stage 6 — First real run (owner)   [not started]
+## Stage 6 — First real run (owner)   [current]
 - [ ] Deploy to `fortu` and refresh its tools. `list_accounts` names the three addresses.
 - [ ] Draft, send, reply and forward from another address: the name and reply-to arrive,
       and the mail is delivered.
@@ -188,6 +188,10 @@ whether an Admin console alias appears before the user adds it.
       address.
 - [ ] An unlisted address and a named one are each refused.
 - [ ] With another address as the default: a draft is made, updated and sent.
+- [ ] A draft made from an address that has a reply-to is updated: Gmail hands the
+      Reply-To back in a form `update_draft` accepts.
+- [ ] With another address as the default and no name set on the primary, mail from the
+      primary shows its address alone; set a name on it and it shows.
 - [ ] The `gmail` mailbox, with one address, behaves as before.
 - Acceptance: every item holds.
 
@@ -401,9 +405,15 @@ whether an Admin console alias appears before the user adds it.
   names the mailbox whatever goes wrong reading the addresses. Left: a clearer error for a
   send-as address outside ASCII, which recipients share, and marking the answer's `from`
   as unconfirmed when the read-back fails.
-- 2026-12-11, Stage 5 — checks on the fixes' working tree, to be committed as the review-fix
-  commit: `uv sync --locked` clean, `uv run pytest` 807 passed, `uv run ruff check .` and
+- 2026-12-11, Stage 5 — checks on the fixes' working tree, committed as `dc0d0c5`: `uv sync --locked` clean, `uv run pytest` 807 passed, `uv run ruff check .` and
   `ruff format --check .` clean, `uv run ty check src` clean.
+- 2026-12-11, Stage 5 — the reviewer's re-run on `dc0d0c5`: no Critical, no Warning, two
+  Suggestions, both taken. `update_draft` now knows the server's own Reply-To by what it
+  parses to, one unnamed address, since an exact match would refuse the server's own draft
+  if Gmail stores the header in angle brackets; whether Gmail does is a Stage 6 check. Checked
+  against the finding by hand, as a fix after the one re-run. Checks on that tree, the commit
+  after `62d632d`: `uv sync --locked` clean, `uv run pytest` 809 passed, `uv run ruff check .`
+  and `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five

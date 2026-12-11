@@ -656,6 +656,17 @@ def test_an_updated_draft_keeps_the_address_it_was_from(make_session):
     assert "The tax desk" in message.get_body(("plain",)).get_content()
 
 
+@pytest.mark.parametrize("stored_as", ["<replies@example.com>", " Replies@Example.com "])
+def test_the_servers_own_reply_to_is_known_however_gmail_spells_it(make_session, stored_as):
+    mcp_server, fake = with_draft(
+        make_session, (PRIMARY, ALIAS), ("From", "tax@example.com"), ("Reply-To", stored_as)
+    )
+
+    call(mcp_server, "update_draft", WRITES["update_draft"])
+
+    assert written(fake)["Reply-To"] == "replies@example.com"
+
+
 def test_an_updated_draft_from_a_non_primary_default_leaves_from_to_gmail(make_session):
     mcp_server, fake = with_draft(make_session, AS_DEFAULT, *FROM_ALIAS)
 

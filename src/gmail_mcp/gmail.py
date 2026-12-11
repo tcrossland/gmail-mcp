@@ -573,8 +573,9 @@ def check_from_address(from_address: str | None) -> None:
     if from_address is None:
         return
     given = from_address.strip()
-    # A character that doesn't print could only fail to match, and would then be shown in
-    # the refusal: a direction mark there can disguise the address.
+    # The address is only ever compared with the ones Gmail lists, so a character that
+    # doesn't print could only fail to match, and would then be shown in the refusal, where a
+    # direction mark can disguise the address.
     if not PLAIN_ADDRESS.fullmatch(given) or not given.isprintable():
         raise GmailError(
             "from_address takes an address alone, such as name@example.com: the name that "
@@ -1018,9 +1019,15 @@ def update_draft(
     # A Reply-To the server wrote for the draft's address is that address alone, and is
     # written again. Any other is the owner's own, and a rebuild would lose or change it:
     # one with a name beside it, a second address, or nothing the parser reads as an address.
-    kept = (_unfold(headers.get("reply-to")) or "").strip().casefold()
-    if "reply-to" in headers and (not kept or kept != was_from.reply_to.strip().casefold()):
-        raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
+    # Gmail may hand the server's own header back in angle brackets, so the test is what it
+    # parses to, not how it is spelt.
+    if "reply-to" in headers:
+        found = email.utils.getaddresses([_unfold(headers["reply-to"]) or ""])
+        own = was_from.reply_to.strip().casefold()
+        if not own or [(name, address.casefold()) for name, address in found] != [("", own)]:
+            raise GmailError(
+                "this draft has a Reply-To, which an update would drop: edit it in Gmail"
+            )
     sender = was_from if from_address is None else sender_for(entries, from_address)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     raw = mime.build_raw_message(
