@@ -22,6 +22,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 - (none)
 
 ### Unscheduled
+- Warn about a send-as address Gmail can't deliver for — fix — value: M, effort: M — `list_accounts` offers every verified address, and mail from one at another provider bounced with `550 5.7.26` on 2026-12-11. Read each entry's `smtpMsa`, find out by a send from Gmail's own compose window whether the API uses it, then mark such an address in `send_from` or refuse it
 - Link a mailbox for Claude Code when it was linked with `remote link` — feat — value: M, effort: M — such a mailbox has nothing in the Keychain, and the client that Secret Manager holds is not in the form `import-client` reads, so the only way to add the local server today is to fetch the client's file from Google again
 
 ## Later / maybe

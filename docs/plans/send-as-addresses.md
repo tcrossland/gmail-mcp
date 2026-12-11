@@ -181,18 +181,20 @@ whether an Admin console alias appears before the user adds it.
   Critical finding outstanding.
 
 ## Stage 6 — First real run (owner)   [current]
-- [ ] Deploy to `fortu` and refresh its tools. `list_accounts` names the three addresses.
-- [ ] Draft, send, reply and forward from another address: the name and reply-to arrive,
+- [x] Deploy to `fortu` and refresh its tools. `list_accounts` names the three addresses.
+- [x] Draft, send, reply and forward from another address: the name and reply-to arrive,
       and the mail is delivered.
-- [ ] Reply to mail sent to another address with no `from_address`: it goes from that
+- [x] Reply to mail sent to another address with no `from_address`: it goes from that
       address.
-- [ ] An unlisted address and a named one are each refused.
-- [ ] With another address as the default: a draft is made, updated and sent.
-- [ ] A draft made from an address that has a reply-to is updated: Gmail hands the
+- [x] An unlisted address and a named one are each refused.
+- [x] With another address as the default: a draft is made, updated and sent.
+- [x] A draft made from an address that has a reply-to is updated: Gmail hands the
       Reply-To back in a form `update_draft` accepts.
-- [ ] With another address as the default and no name set on the primary, mail from the
+- [x] With another address as the default and no name set on the primary, mail from the
       primary shows its address alone; set a name on it and it shows.
-- [ ] The `gmail` mailbox, with one address, behaves as before.
+- [ ] The `gmail` mailbox, with one address, behaves as before. It turned out to have five
+      addresses; with no `from_address` it drafted from its primary as before (2026-12-11).
+      Mail from an address at another provider was tried and bounced; see Deviations.
 - Acceptance: every item holds.
 
 ---
@@ -414,6 +416,46 @@ whether an Admin console alias appears before the user adds it.
   against the finding by hand, as a fix after the one re-run. Checks on that tree, the commit
   after `62d632d`: `uv sync --locked` clean, `uv run pytest` 809 passed, `uv run ruff check .`
   and `ruff format --check .` clean, `uv run ty check src` clean.
+- 2026-12-11, Stage 6 — the first deploy for this stage was of the probe branch by mistake,
+  seen because `list_accounts` gave no `send_from`; nothing was drafted or sent through it,
+  and the mailbox was redeployed from `main` at `91d6429`.
+- 2026-12-11, Stage 6 — drafting checks on the deployed server, all as expected. A draft
+  from an entry carried its name and reply-to; an unlisted address and a named one were
+  each refused, the first naming the three usable addresses; a draft with no `from_address`
+  was from the primary with the account's name; a reply drafted to mail sent to an entry
+  was from that entry; a draft from an entry with a reply-to was updated and kept its
+  address, Gmail having stored the Reply-To as the address alone; and `update_draft` with
+  `from_address` moved a draft to another entry.
+- 2026-12-11, Stage 6 — four sends, all delivered to the inbox with no bounce: a new
+  message and a forward, each with `from_address` naming an entry; a reply with no
+  `from_address` to mail sent to an entry, which went from that entry; and a draft from an
+  entry sent by its id. Each arrived with the entry's name, and with its reply-to where the
+  entry has one. Still to run: the two checks with another address as the default, and the
+  mailbox with one address.
+- 2026-12-11, Stage 6 — with an entry as the default: a draft with no `from_address` was
+  from that entry with its name, was updated, and was sent by its id, the case the released
+  server refused. A message with `from_address` naming the primary went out as the address
+  alone, the primary having no name of its own in Gmail's settings, as the tools page says.
+  Once the owner set a name on it under **Send mail as**, `list_accounts` listed the name
+  and the next message from the primary carried it.
+- 2026-12-11, Stage 6 — the second mailbox was assumed to have one address and has five,
+  four of them added in Gmail long before this work. Deployed from `main`, it listed all
+  five, drafted from its primary with the account's name when given no `from_address`, and
+  refused an address that belongs to the other mailbox. The one-address case is covered by
+  the tests alone. Not tried: sending from an entry that Gmail sends through another
+  provider's SMTP server, which the exploration never had.
+- 2026-12-11, Stage 6 — one send from the second mailbox as an entry at another mail
+  provider. The server accepted it and Gmail stored it with the entry's name, then the
+  recipient refused it within a second: `550 5.7.26`, unauthenticated mail from that
+  provider's domain. So Gmail sent it through its own servers, and the provider's DMARC
+  policy rejected it. Not known: whether the entry is set up in Gmail to send through the
+  provider's SMTP server, which the server doesn't read, and so whether Gmail's API ignores
+  that setting or the entry never had it. Mail from Gmail's own apps as that entry wasn't
+  tried either.
+- 2026-12-11, Stage 6 — the tools page gained a caveat for an address at another provider,
+  and the backlog an item to read the relay setting and warn about or refuse such an
+  address. Stage 6 stays open on its last item until the owner decides whether the
+  mailbox with five addresses stands in for the one-address case.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five

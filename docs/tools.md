@@ -180,6 +180,13 @@ Things to know before relying on it:
   address was refused by its recipient with `550 5.7.26`, while mail from the mailbox's own
   address was delivered (seen 2026-12-11). Gmail didn't add a DKIM signature to mail from
   another address, so SPF is what the recipient checks.
+- **An address at a provider you don't control is likely to bounce.** Gmail lists an address
+  at another mail provider as usable once you verify it, and so does `list_accounts`. Mail
+  the server sent from one was refused by its recipient with `550 5.7.26`, as
+  unauthenticated mail from that provider's domain (seen 2026-12-11): it left through
+  Google's servers, which the provider's own SPF and DMARC records don't allow. The server
+  doesn't read whether Gmail is set to send such an address through the provider's SMTP
+  server, and it isn't known whether Gmail's API uses that setting.
 - **A refusal arrives later, as a bounce.** The tool answers that the mail was sent, and the
   bounce notice lands in the mailbox's inbox a few seconds afterwards.
 - **Gmail doesn't refuse an address it won't use.** Given one, it sends the mail from the
