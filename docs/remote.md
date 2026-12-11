@@ -33,6 +33,13 @@ gcloud auth login <address> --no-launch-browser
   The command prints a link: open it in a browser, sign in as that address, and paste the code
   it shows back into the terminal. It also makes the address `gcloud`'s active account;
   `gcloud config set account <other-address>` switches back.
+
+  A Google Workspace address can be asked to prove itself again later, when the session
+  length its administrator sets for Google Cloud runs out. A `remote` command then stops with
+  `Reauthentication failed. cannot prompt during non-interactive execution`. Run
+  `gcloud auth login <address>` in a terminal: it asks for the account's password there, not
+  in a browser, and doesn't show it as you type (seen 2026-12-11). To sign in through the
+  browser instead, add `--force`.
 - You know the mailbox's project ID, shown at the top of its page in the Cloud console, and
   have picked a region near you from Cloud Run's Tier 1 regions on its
   [pricing page](https://cloud.google.com/run/pricing).
