@@ -19,21 +19,29 @@ Held up under a probe:
 - Reads prefer the plain part (`read_original`, `body_text`), so read-backs are unchanged.
 - A 2,000-character line goes quoted-printable in both parts; no raw line over 78.
 
-Open at 3441e67 (see whether later commits closed them):
-- `text_as_html` is `html.escape` plus `<br>`: HTML collapses runs of spaces, leading
-  indentation and tabs. Before, a recipient of a plain message saw them; now their client
-  shows the HTML part. Its docstring claims "the same characters".
-- An empty body gets no HTML part (`if body and not html_body`): an empty or
-  attachments-only draft still opens in Gmail's plain-text mode. Docs say "every".
-- A plain reply to a plain original, and a plain forward of one, show `> ` lines and header
-  lines as escaped text with `<br>`, not `quoted_html`'s blockquote or `forwarded_html`'s
-  `<pre>`: the `if html_body or original.html` branch in `gmail._quoting` and
-  `gmail.forward` now chooses between two HTML layouts, not between HTML and none.
-- ADR 0005's Consequences and `is_text_only`'s docstring still say "plain text" rebuild.
+Closed by dd4e601 (re-reviewed 2026-12-11): `text_as_html` writes line-leading spaces and
+the extra spaces of a run as `&nbsp;`, a tab as four spaces; `build_raw_message` always adds
+the HTML alternative, empty body included; `gmail._quoting` and `gmail.forward` always call
+`quoted_html` / `forwarded_html`; the "plain text rebuild" wording is gone.
+
+Probed at dd4e601 and held:
+- `html_to_text(text_as_html(t))` collapses the `&nbsp;` runs to one space and drops
+  indentation, but nothing reads a built message back through it: `read_original` and
+  `body_text` take the plain part first. `has_content` is false for a spaces-only body.
+- `read_original` gives `inline` only for pictures the original's HTML shows, so the now
+  unconditional HTML on a plain reply or forward attaches no stray related part.
+- An empty body gives multipart/alternative with two empty parts; `_sendable` runs on the
+  caller's arguments before the build, so it is unaffected.
+- CRLF input leaves `\r` before each `<br>` (whitespace in HTML); `^ +` still matches the
+  next line's indentation.
+
+Still open: a recipient who copies indented code from the HTML view may get U+00A0, by mail
+program; a tab is four spaces, not a tab stop, so tab-aligned columns shift.
 
 Unverified against real Gmail (owner, needs a deploy): that the compose window keeps the
-HTML part through an edit and the sent mail is not wrapped; what Gmail's compose does with
-`white-space: pre-wrap` or `&nbsp;` if either is used to keep spaces.
+HTML part through an edit and the sent mail is not wrapped; whether Gmail's compose, when it
+rewrites the plain part after an edit, writes the `&nbsp;` as U+00A0 or as spaces (it
+decides what `get_message` and `update_draft` then read).
 
 **Why:** the change alters what every draft and sent message holds, and the recipient's view
 of plain mail moved from the text part to generated HTML.

@@ -37,6 +37,10 @@ def test_text_as_html_keeps_indentation_columns_and_tabs():
     )
 
 
+def test_text_as_html_keeps_a_line_of_spaces_and_an_indent_after_a_crlf():
+    assert mime.text_as_html("a\r\n  \r\n  x") == "a\r<br>&nbsp;&nbsp;\r<br>&nbsp;&nbsp;x"
+
+
 @pytest.mark.parametrize("files", [[], [mime.Attachment("a.txt", "text/plain", b"x")]])
 def test_a_message_with_no_body_still_has_an_html_version(files):
     """A draft with a subject alone is one the owner then writes in Gmail."""
