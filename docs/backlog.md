@@ -14,7 +14,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- `docs/plans/send-as-addresses.md` — Send from a mailbox's other "Send mail as" addresses — feat — value: M, effort: M — a `from` argument on the tools that send and draft, accepted only for an address Gmail lists as verified, with that address's name and signature; a reply defaults to the address the original went to; amends ADR 0006, which leaves send-as addresses out
+- `docs/plans/send-as-addresses.md` — Send from a mailbox's other "Send mail as" addresses — feat — value: M, effort: M — a `from_address` argument on the tools that send and draft, accepted only for an address Gmail lists as verified, with that address's name and signature; a reply defaults to the address the original went to; decided in ADR 0007, which amends ADR 0006. Merged; its first real run is the stage still open
 
 ## Next
 
@@ -23,6 +23,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 
 ### Unscheduled
 - Link a mailbox for Claude Code when it was linked with `remote link` — feat — value: M, effort: M — such a mailbox has nothing in the Keychain, and the client that Secret Manager holds is not in the form `import-client` reads, so the only way to add the local server today is to fetch the client's file from Google again
+- Warn about a send-as address Gmail can't deliver for — fix — value: M, effort: M — `list_accounts` offers every verified address, and mail from one at another provider bounced with `550 5.7.26` on 2026-12-11. Read each entry's `smtpMsa`, find out by a send from Gmail's own compose window whether the API uses it, then mark such an address in `send_from` or refuse it. Gmail's help says it ends **Send mail as** for addresses at other providers in January 2027, which may leave nothing to fix
 
 ## Later / maybe
 - Inline pictures in new mail — feat — value: L, effort: M — new attachments go as files only; the built-in Gmail connector can show one inside the text

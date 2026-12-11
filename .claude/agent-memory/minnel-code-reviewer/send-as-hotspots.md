@@ -48,6 +48,16 @@ the first by decision, now documented):
 - Closed by dc0d0c5: `send_from` catches `Exception`; `check_from_address` refuses a
   non-printable character.
 
+Docs review 2026-12-11, docs/send-as-first-run at e62c2e0 (Stage 6 results):
+- `gmail._entry` reads no `smtpMsa`, so an entry at another provider is listed as usable.
+  One real send from such an entry bounced with `550 5.7.26`. Gmail's help says third-party
+  **Send mail as** ends January 2027 (plan "Out of scope", ADR 0007), which bears on any
+  backlog work for these entries.
+- When docs explain a bounce, check the cause against the plan's Deviations: the route
+  (Google's servers or a relay) and the SPF/DMARC mechanism were inferred from the refusal
+  text, not read from headers. Return-Path is the mailbox's own address, so the From
+  domain's SPF record is not what a recipient's SPF check reads.
+
 **Why:** Gmail rewrites a From it won't use to the primary with no error, so the server's
 own check is the only refusal.
 **How to apply:** start a review of `Sender`, `settled`, `sender_for`, `reply_sender`,
