@@ -570,7 +570,12 @@ def senders(session: Session) -> tuple[Sender, ...]:
 def check_from_address(from_address: str | None) -> None:
     """Refuse a `from_address` that is more than an address, before anything is fetched. A
     name beside it would be sent as written, and Gmail would keep it."""
-    if from_address is not None and not PLAIN_ADDRESS.fullmatch(from_address.strip()):
+    if from_address is None:
+        return
+    given = from_address.strip()
+    # A character that doesn't print could only fail to match, and would then be shown in
+    # the refusal: a direction mark there can disguise the address.
+    if not PLAIN_ADDRESS.fullmatch(given) or not given.isprintable():
         raise GmailError(
             "from_address takes an address alone, such as name@example.com: the name that "
             "goes with it comes from Gmail's settings"
@@ -1010,11 +1015,11 @@ def update_draft(
             "this draft's From isn't one of this mailbox's addresses alone, and an update "
             "would replace it: edit it in Gmail"
         )
-    # A Reply-To the server wrote for the draft's address is written again; any other is the
-    # owner's own, and a rebuild would lose it.
-    if "reply-to" in headers and _listed(_unfold(headers["reply-to"])) != _listed(
-        was_from.reply_to
-    ):
+    # A Reply-To the server wrote for the draft's address is that address alone, and is
+    # written again. Any other is the owner's own, and a rebuild would lose or change it:
+    # one with a name beside it, a second address, or nothing the parser reads as an address.
+    kept = (_unfold(headers.get("reply-to")) or "").strip().casefold()
+    if "reply-to" in headers and (not kept or kept != was_from.reply_to.strip().casefold()):
         raise GmailError("this draft has a Reply-To, which an update would drop: edit it in Gmail")
     sender = was_from if from_address is None else sender_for(entries, from_address)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)

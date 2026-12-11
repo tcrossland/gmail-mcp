@@ -125,6 +125,9 @@ def test_an_address_awaiting_verification_is_refused():
         "tax",
         "",
         "tax@example.com\nBcc: x@example.org",
+        "tax@example.com\u202e",  # a direction mark
+        "tax\u200b@example.com",  # a zero-width space
+        "tax@example.com\x00",
     ],
 )
 def test_anything_more_than_an_address_is_refused(given):
@@ -207,6 +210,17 @@ def test_the_primary_named_when_it_is_not_the_default_is_written(make_session):
     call(mcp_server, "send_message", WRITES["send_message"] | {"from_address": "me@example.com"})
 
     assert written(fake)["From"] == "Ada Example <me@example.com>"
+
+
+def test_the_primary_with_no_name_in_gmails_settings_goes_out_as_its_address(make_session):
+    # The Google account's name, which Gmail's own apps would show, can't be read.
+    mcp_server, fake = mailbox(
+        make_session, {**PRIMARY, "isDefault": False}, {**ALIAS, "isDefault": True}
+    )
+
+    call(mcp_server, "send_message", WRITES["send_message"] | {"from_address": "me@example.com"})
+
+    assert written(fake)["From"] == "me@example.com"
 
 
 def test_a_name_with_a_comma_or_an_accent_is_written_so_it_reads_back(make_session):
@@ -382,6 +396,21 @@ def test_list_accounts_still_answers_when_the_addresses_cannot_be_read(make_sess
     assert account["send_from_unavailable"] is True
     assert "send_from" not in account
     assert result["mailbox"] == "work"
+
+
+def test_list_accounts_names_the_mailbox_whatever_goes_wrong_with_the_addresses(
+    make_session, monkeypatch
+):
+    def broken(_session):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(gmail, "senders", broken)
+    session, _ = make_session({})
+
+    result = call(server.build_server(session), "list_accounts", {})
+
+    assert result["mailbox"] == "work"
+    assert result["accounts"][0]["send_from_unavailable"] is True
 
 
 def test_sent_message_helper_agrees(make_session):  # the shared helper reads what `written` reads
@@ -653,6 +682,11 @@ def test_an_update_can_move_a_draft_to_another_address(make_session):
         (("From", "me@example.com"), ("Reply-To", "replies@example.com")),  # not this address's
         (("From", "tax@example.com"), ("Reply-To", "elsewhere@example.org")),
         (("From", "tax@example.com"), ("Reply-To", "replies@example.com, x@example.org")),
+        (("From", "tax@example.com"), ("Reply-To", "Boss <replies@example.com>")),  # a name
+        # Nothing that reads as an address, on a draft whose address has no reply-to.
+        (("From", "me@example.com"), ("Reply-To", "undisclosed:;")),
+        (("From", "me@example.com"), ("Reply-To", "nonsense")),
+        (("From", "me@example.com"), ("Reply-To", "")),
     ],
 )
 def test_a_reply_to_the_owner_wrote_still_stops_an_update(make_session, headers):

@@ -283,7 +283,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         can't be asked: what the mailbox is matters more than which addresses it has."""
         try:
             entries = gmail.senders(session)
-        except (gmail.GmailError, oauth.AuthError, httpx2.HTTPError) as error:
+        except Exception as error:  # whatever went wrong, the answer still names the mailbox
             log.warning("[%s] couldn't list the addresses (%s)", alias, type(error).__name__)
             return {"send_from_unavailable": True}
         listed = [

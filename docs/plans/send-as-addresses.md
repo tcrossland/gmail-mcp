@@ -393,6 +393,17 @@ whether an Admin console alias appears before the user adds it.
 - 2026-12-11, Stage 5 — checks before the review, on the docs commit that follows `836b076`
   (it changes no code or test): `uv sync --locked` clean, `uv run pytest` 798 passed,
   `uv run ruff check .` and `ruff format --check .` clean, `uv run ty check src` clean.
+- 2026-12-11, Stage 5 — `minnel:code-reviewer` on `25d8c2c`: no Critical finding, two
+  Warnings, four Suggestions. Fixed: `update_draft` now refuses a Reply-To that isn't the
+  draft address's own, alone and unnamed, where an unreadable one used to be dropped; the
+  tools page says the primary goes out with no name when another address is the default and
+  none is set for it; `from_address` refuses a character that doesn't print; `list_accounts`
+  names the mailbox whatever goes wrong reading the addresses. Left: a clearer error for a
+  send-as address outside ASCII, which recipients share, and marking the answer's `from`
+  as unconfirmed when the read-back fails.
+- 2026-12-11, Stage 5 — checks on the fixes' working tree, to be committed as the review-fix
+  commit: `uv sync --locked` clean, `uv run pytest` 807 passed, `uv run ruff check .` and
+  `ruff format --check .` clean, `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-11 — a new ADR, not an amendment to 0006 — because it adds an argument to five

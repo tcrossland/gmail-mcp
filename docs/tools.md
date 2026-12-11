@@ -123,6 +123,11 @@ address, with the name Gmail holds for it under **Send mail as** in its settings
 else that sends as the mailbox, such as a device's notifications, has any say in it, and a
 call can't supply a name.
 
+One case differs. When another address is the default, mail from the mailbox's own address
+carries only the name set for it under **Send mail as**. If none is set there, Gmail's own
+apps show the Google account's name, which the server can't read, so the mail goes out with
+the address alone. Set a name on that entry to avoid it.
+
 For the mailbox's default address the server builds the message with no From header, and
 Gmail adds one when it stores the draft or sends the message (seen 2026-12-11 on a Google
 Workspace mailbox). For any other address the server writes the header itself, with the name
