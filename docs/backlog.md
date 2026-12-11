@@ -14,7 +14,7 @@ user-facing outcome to Unreleased. Now names the active plan's file, and reads
 "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- `docs/plans/send-as-addresses.md` — Send from a mailbox's other "Send mail as" addresses — feat — value: M, effort: M — a `from_address` argument on the tools that send and draft, accepted only for an address Gmail lists as verified, with that address's name and signature; a reply defaults to the address the original went to; decided in ADR 0007, which amends ADR 0006. Merged; its first real run is the stage still open
+- (none — no active plan)
 
 ## Next
 

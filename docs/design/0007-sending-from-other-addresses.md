@@ -15,7 +15,7 @@ it. One of them is the default.
 
 Google's reference doesn't say what the API does with a From header, so it was tried on a
 Workspace mailbox on 2026-12-11. The full record is in the plan,
-`docs/plans/send-as-addresses.md`, under "Facts found". What this decision rests on:
+`docs/plans/archive/send-as-addresses.md`, under "Facts found". What this decision rests on:
 
 - **With no From, Gmail writes the default address**, not the primary, with that entry's
   name. So the server as released already sends from another address when the owner changes
