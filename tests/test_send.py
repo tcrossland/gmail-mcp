@@ -8,7 +8,7 @@ from email.message import EmailMessage
 
 import anyio
 import pytest
-from conftest import API_PATH
+from conftest import API_PATH, FAILED_FROM_READS
 from mcp.server.mcpserver.exceptions import ToolError
 
 from gmail_mcp import gmail, mime, server
@@ -909,16 +909,32 @@ def test_mail_goes_out_with_no_from_and_answers_with_the_one_gmail_wrote(make_se
     assert read.url.path == f"{API_PATH}/messages/{result['message_id']}"
 
 
+@pytest.mark.parametrize("failure", FAILED_FROM_READS)
 @pytest.mark.parametrize("tool", sorted(CALLS))
-def test_mail_that_went_out_is_reported_sent_even_if_its_sender_cannot_be_read(make_session, tool):
+def test_mail_that_went_out_is_reported_sent_even_if_its_sender_cannot_be_read(
+    make_session, caplog, tool, failure
+):
     arguments, _ = CALLS[tool]
     session, fake = make_session(ROUTES)
-    fake.written_from = None
+    fake.written_from = failure
 
     result = call(server.build_server(session, send=True), tool, arguments)
 
     assert (result["sent"], result["from"]) == (True, "me@example.com")
     assert fake.paths().count(f"POST {API_PATH}/messages/send") == 1
+    assert "[work] couldn't read the sender Gmail wrote" in caplog.text
+
+
+def test_the_sender_is_read_once_and_briefly_so_a_sent_message_is_answered_soon(make_session):
+    arguments, _ = CALLS["send_message"]
+    session, fake = make_session(ROUTES)
+    fake.written_from = None  # a server error, which any other GET would try again
+
+    call(server.build_server(session, send=True), "send_message", arguments)
+
+    (read,) = fake.read_back
+    assert fake.waits == []
+    assert set(read.extensions["timeout"].values()) == {gmail.FROM_READ_SECONDS}
 
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x01 not really a png \xff"

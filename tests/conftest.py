@@ -7,6 +7,7 @@ import pytest
 
 from gmail_mcp import gmail, oauth
 
+API_PATH = "/gmail/v1/users/me"
 CLIENT = oauth.Client(client_id="cid.apps.googleusercontent.com", client_secret="csecret")
 
 
@@ -22,15 +23,22 @@ class FakeGoogle:
         self.requests: list[httpx2.Request] = []
         # Gmail writes From on mail made through the API, and the server reads it back for
         # its answer. That read is answered here with `written_from` and kept apart in
-        # `read_back`, so `requests` holds what a test set out to look at. None refuses it.
-        self.written_from: str | None = "me@example.com"
+        # `read_back`, so `requests` holds what a test set out to look at. None refuses it,
+        # and a function is called with the request to answer it or raise.
+        self.written_from: object = "me@example.com"
         self.read_back: list[httpx2.Request] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
-        if request.method == "GET" and request.url.params.get_list("metadataHeaders") == ["From"]:
+        if (
+            request.method == "GET"
+            and request.url.path.startswith(f"{API_PATH}/messages/")
+            and request.url.params.get_list("metadataHeaders") == ["From"]
+        ):
             self.read_back.append(request)
             if self.written_from is None:
                 return httpx2.Response(500, json={"error": {"message": "no read-back"}})
+            if callable(self.written_from):
+                return httpx2.Response(200, json=self.written_from(request))
             headers = [{"name": "From", "value": self.written_from}]
             return httpx2.Response(200, json={"payload": {"headers": headers}})
         self.requests.append(request)
@@ -83,7 +91,6 @@ def no_real_keychain(monkeypatch):
 
 
 TOKEN_ROUTE = ("POST", "/token")
-API_PATH = "/gmail/v1/users/me"
 
 
 def token_response(_request=None):
@@ -107,3 +114,18 @@ def make_session():
         return session, fake
 
     return make
+
+
+def unreachable(_request):
+    raise httpx2.ConnectError("no route to Google")
+
+
+# Ways the read of the From header Gmail wrote can go wrong: a refusal, no connection, and
+# answers that aren't the shape a message has.
+FAILED_FROM_READS = [
+    None,
+    unreachable,
+    lambda _request: {"payload": None},
+    lambda _request: {"payload": {"headers": None}},
+    lambda _request: ["not", "a", "message"],
+]

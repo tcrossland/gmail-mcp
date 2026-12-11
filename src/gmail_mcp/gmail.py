@@ -10,6 +10,7 @@ and of a label.
 
 import base64
 import email.utils
+import logging
 import re
 import threading
 import time
@@ -22,6 +23,8 @@ from dataclasses import dataclass, field
 import httpx2
 
 from . import mime, oauth
+
+log = logging.getLogger(__name__)
 
 API = "https://gmail.googleapis.com/gmail/v1/users/me"
 SUMMARY_HEADERS = ("From", "Reply-To", "To", "Cc", "Subject", "Date")
@@ -53,6 +56,9 @@ MAX_FORWARD_BYTES = 10_000_000
 MAX_NEW_ATTACHMENTS = 20
 # The longest name most file systems take; it also bounds the checks made on a name.
 MAX_FILE_NAME_CHARS = 255
+# How long the read of the From header Gmail wrote may take, after a draft is made or mail
+# sent. See `_from_written`.
+FROM_READ_SECONDS = 5.0
 # The largest attachment `download_attachment` returns, and the most text of one. The file
 # goes back in the tool's answer, so it is held in memory and read by the model.
 MAX_ATTACHMENT_BYTES = 12_000_000
@@ -118,15 +124,17 @@ class Session:
         with self._lock:
             return self._token.scope if self._token else ""
 
-    def request(self, method: str, path: str, **kwargs) -> dict:
-        for tries_made in range(1, len(RETRY_WAITS) + 2):
+    def request(self, method: str, path: str, *, once: bool = False, **kwargs) -> dict:
+        """One call to Gmail's API, tried again as RETRY_WAITS says unless `once` is set."""
+        waits = () if once else RETRY_WAITS
+        for tries_made in range(1, len(waits) + 2):
             headers = {"Authorization": f"Bearer {self.access_token()}"}
             response = self.http.request(method, f"{API}{path}", headers=headers, **kwargs)
             status = response.status_code
             again = (status == TOO_MANY and path not in SEND_PATHS) or (
                 method == "GET" and status in SERVER_ERRORS
             )
-            if not again or tries_made > len(RETRY_WAITS):
+            if not again or tries_made > len(waits):
                 break
             self.sleep(_retry_wait(response, tries_made))
         if response.status_code >= 400:
@@ -759,17 +767,26 @@ def _from_written(session: Session, message_id: object) -> str:
     the name its owner's mail carries when the account has one.
 
     The mail is already stored or sent by the time this is read, so a failure here must not
-    fail the call: the answer then gives the address alone.
+    fail the call or hold its answer up: the read is tried once, briefly, and the answer
+    gives the address alone if it fails. A caller left waiting might take a send for failed
+    and send again.
     """
     try:
         stored = session.request(
             "GET",
             f"/messages/{_id(message_id)}",
+            once=True,
+            timeout=FROM_READ_SECONDS,
             params={"format": "metadata", "metadataHeaders": ["From"]},
         )
         headers = mime.headers_of(stored.get("payload", {}))
         return mime.sender_shown(headers.get("from", "")) or session.address
-    except Exception:  # whatever went wrong, the mail itself is made
+    except Exception as error:  # whatever went wrong, the mail itself is made
+        log.warning(
+            "[%s] couldn't read the sender Gmail wrote (%s): answering with the address alone",
+            session.alias,
+            type(error).__name__,
+        )
         return session.address
 
 

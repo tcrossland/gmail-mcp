@@ -121,12 +121,14 @@ mailbox's address, with your name beside it when the Google account has one. Gma
 that itself. The server builds each message with no From header, and Gmail adds one when it
 stores the draft or sends the message (seen 2026-12-11 on a Google Workspace mailbox).
 
-So the name is the one Gmail shows under **Send mail as** in its settings, and a change there
-applies to the next draft or message. Nothing else that sends as the mailbox, such as a
-device's notifications, has any say in it.
+So the name is the one Gmail shows under **Send mail as** in its settings. Nothing else that
+sends as the mailbox, such as a device's notifications, has any say in it. Not tried: a
+mailbox whose default **Send mail as** address is another one, where Gmail might write that
+address instead.
 
-Each answer's `from` is read back from the draft or message Gmail stored. If that read
-fails, the answer gives the address alone; the draft is still made, or the mail still sent.
+Each answer's `from` is read back from the draft or message Gmail stored, in one short try.
+If that read fails, the answer gives the address alone; the draft is still made, or the mail
+still sent.
 
 ## Trying a request again
 
