@@ -11,6 +11,7 @@ import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from email.headerregistry import Address
 from email.message import EmailMessage, Message, MIMEPart
 
 MAX_BODY_CHARS = 20_000
@@ -111,6 +112,16 @@ class Original:
     inline: tuple[Inline, ...] = ()  # the pictures that HTML shows
 
 
+def _sender_header(name: str, address: str) -> Address:
+    """A From header's value from a name and an address, each as Gmail's settings hold it."""
+    _clean_header("From", name)
+    _clean_header("From", address)
+    local, at, domain = address.rpartition("@")
+    if not at or not local or not domain:
+        raise DraftError(f"From has an address without @: {address!r}")
+    return Address(display_name=name, username=local, domain=domain)
+
+
 def build_raw_message(
     to: Sequence[str],
     subject: str,
@@ -122,6 +133,9 @@ def build_raw_message(
     html_body: str | None = None,
     attachments: Sequence[Attachment] = (),
     inline: Sequence[Inline] = (),
+    *,
+    sender: tuple[str, str] | None = None,
+    reply_to: str | None = None,
 ) -> str:
     """Return the message as base64url text, the form Gmail's `raw` field takes.
 
@@ -129,14 +143,21 @@ def build_raw_message(
     the HTML. `inline` pictures travel beside the HTML version, which shows them by
     Content-ID; without an HTML version they are left out.
 
-    The message has no From header. Gmail writes one on whatever is stored or sent through
-    the mailbox's own sign-in: the mailbox's address, with the name its owner's mail carries.
+    With no `sender` the message has no From header. Gmail writes one on whatever is stored
+    or sent through the mailbox's own sign-in: the mailbox's default address, with the name
+    its owner's mail carries. `sender` is a name and an address, for mail from another of
+    the mailbox's addresses: Gmail keeps a From it has verified and adds no name to it.
+    `reply_to` is an address for a Reply-To header, which Gmail never adds itself.
     """
     if not to:
         raise DraftError("a message needs at least one To address")
     if not body and html_body:
         body = html_to_text(html_body)
     message = EmailMessage(policy=email.policy.SMTP)
+    if sender:
+        message["From"] = _sender_header(*sender)
+    if reply_to:
+        message["Reply-To"] = _clean_addresses("Reply-To", [reply_to])
     message["To"] = _clean_addresses("To", to)
     if cc:
         message["Cc"] = _clean_addresses("Cc", cc)

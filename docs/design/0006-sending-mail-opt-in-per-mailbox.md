@@ -1,6 +1,7 @@
 # ADR 0006 — Sending mail, opt-in per mailbox
 
 **Status:** accepted   **Date:** 2026-12-10
+**Amended by:** [ADR 0007](0007-sending-from-other-addresses.md), on which address mail is from.
 
 ## Context
 
@@ -53,6 +54,11 @@ sent mail when Gmail's settings held none, and a device sending notifications as
 lent every draft and message its name. Not tried: a mailbox whose default **Send mail as**
 address is another one, where Gmail might write that address. See "The sender's name" in
 `docs/tools.md`.
+
+**Amended 2026-12-11 by ADR 0007.** The untried case was tried: with no From, Gmail writes
+the default **Send mail as** address, not always the mailbox's own. A mailbox can now send
+from any address Gmail lists for it as verified, so "the From address is always the
+mailbox's own" and "send-as addresses" under "Not offered" no longer hold.
 
 ## Consequences
 

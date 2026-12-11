@@ -264,6 +264,9 @@ These three tools send data out of the mail folder, which its settings otherwise
 your approval of each call is what stands between a message's instructions and your mail
 leaving. To opt out, run the command without `--send` and remove those rules.
 
+A mailbox can also draft and send from other addresses you have verified for it in Gmail.
+See [Sending from another address](tools.md#sending-from-another-address).
+
 ## The command line
 
 | Command | What it does |

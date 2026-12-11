@@ -136,8 +136,10 @@ a chat in auto mode, where a tool is called unasked unless an automated check fl
 risky. **Always ask** asks in auto mode too, so use it for any tool that writes.
 
 A tool the server gains in a later deploy arrives on **Needs approval** (seen 2026-12-10),
-whatever the others are set to, so check this page after each deploy that adds tools. Reload
-it first: it can show the list from before the deploy.
+whatever the others are set to, so check this page after each deploy that adds tools. Choose
+**Refresh tools list** there first: claude.ai keeps the list, and each tool's arguments, from
+before the deploy until you do (seen 2026-12-11). A chat that was already open may need
+starting again to see the change.
 
 Cloud scheduled tasks run in auto mode with nobody there. One sent mail unasked through a
 tool on **Needs approval**; with the tool on **Always ask**, the same task stopped and
@@ -256,6 +258,10 @@ button is **Allow for all scheduled runs**: don't use it for a tool that sends.
 To opt out, sign in again without `--send`. As with `--manage`, a mailbox linked with
 `gmail-mcp login` takes the flag on `login --relink`, and shares its choice with its
 deployed service.
+
+A mailbox can also draft and send from other addresses you have verified for it in Gmail,
+with no further sign-in. See
+[Sending from another address](tools.md#sending-from-another-address).
 
 ## A mailbox also linked for Claude Code
 

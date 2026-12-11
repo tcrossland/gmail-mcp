@@ -11,12 +11,12 @@ eighteen more that change mail, and one signed in with `--send` gets three that 
 
 | Tool | What it does |
 |---|---|
-| `list_accounts` | Names the mailbox, its address and the server's version. |
+| `list_accounts` | Names the mailbox, its address, the addresses its mail can be from and the server's version. |
 | `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. |
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers and snippet only, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers and snippet only, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |
-| `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It can carry files and your Gmail signature. It isn't sent. |
+| `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It can carry files and your Gmail signature, and can be from [another of the mailbox's addresses](#sending-from-another-address). It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page; a search query narrows them. |
 | `get_draft` | Reads one draft. |
 | `download_attachment` | Reads one attachment, up to 12 MB: text as text, a picture as a picture, any other file as itself. |
@@ -45,7 +45,7 @@ A mailbox you sign in with `--manage` gets eighteen more tools. Its grant then a
 | `mark_thread_spam`, `mark_message_spam` | Move to Spam, out of the inbox. |
 | `unmark_thread_spam`, `unmark_message_spam` | Move from Spam back to the inbox. |
 | `create_label`, `update_label`, `delete_label` | Create, rename or delete a label of your own. Deleting is permanent and takes the label off every message. |
-| `update_draft` | Replaces a draft's recipients, subject and body. It isn't sent. A draft with an attachment, a Reply-To or another From address is refused. |
+| `update_draft` | Replaces a draft's recipients, subject and body, keeping the address it is from. It isn't sent. A draft with an attachment, a Reply-To you set yourself or a From address that isn't the mailbox's is refused. |
 | `delete_draft` | Deletes a draft. Permanent: it doesn't go to Trash. |
 
 None of these tools sends mail, and none deletes a received or sent message for good: only a
@@ -67,12 +67,14 @@ A mailbox you sign in with `--send` gets three more tools.
 
 | Tool | What it does |
 |---|---|
-| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply, with the message it answers quoted, and can carry files. A draft with another From address is refused. |
+| `send_message` | Sends a new message, or a draft that already exists. It can go in an existing thread as a reply, with the message it answers quoted, and can carry files. A draft whose From address isn't one of the mailbox's is refused. |
 | `reply` | Replies to a message in its thread: to the address it is from, or to everyone with `reply_all`. The original is quoted after the new text, with its formatting and the pictures shown inside its text, unless the call sets `quote_original` to false. A message with a Reply-To address is refused until the call names who the reply goes to. |
 | `forward` | Sends a message on with its text, formatting and attachments, after an optional note. The original's HTML goes as it came. A message over 10 MB is refused, and so is one with a file the server can't read out of it. |
 
-Each sends at once, from the mailbox's own address, as plain text with an optional HTML
-version. None can send from another address.
+Each sends at once, as plain text with an optional HTML version. The mail is from the
+mailbox's own address, or from another address you have verified for it in Gmail: see
+[Sending from another address](#sending-from-another-address). None can send from an address
+Gmail doesn't list for the mailbox.
 
 The sign-in asks Google for one more scope, `gmail.send`. It gives the grant no new power,
 since `gmail.compose` can already send: the server reads it as the sign that you chose
@@ -111,24 +113,80 @@ suits only content of a few kilobytes that the model writes itself.
 
 Every tool that writes mail takes `include_signature`, which adds a Gmail signature after
 the new text: the one chosen under "For new emails use" in Gmail's settings for the
-mailbox's address. A signature that is saved there but not chosen isn't added. It is off
-unless the call sets it.
+address the mail is from. A signature that is saved there but not chosen isn't added. It is
+off unless the call sets it.
 
 ## The sender's name
 
 A draft, and any mail a mailbox sends, shows the same sender as mail you write in Gmail: the
-mailbox's address, with your name beside it when the Google account has one. Gmail writes
-that itself. The server builds each message with no From header, and Gmail adds one when it
-stores the draft or sends the message (seen 2026-12-11 on a Google Workspace mailbox).
+address, with the name Gmail holds for it under **Send mail as** in its settings. Nothing
+else that sends as the mailbox, such as a device's notifications, has any say in it, and a
+call can't supply a name.
 
-So the name is the one Gmail shows under **Send mail as** in its settings. Nothing else that
-sends as the mailbox, such as a device's notifications, has any say in it. Not tried: a
-mailbox whose default **Send mail as** address is another one, where Gmail might write that
-address instead.
+One case differs. When another address is the default, mail from the mailbox's own address
+carries only the name set for it under **Send mail as**. If none is set there, Gmail's own
+apps show the Google account's name, which the server can't read, so the mail goes out with
+the address alone. Set a name on that entry to avoid it.
+
+For the mailbox's default address the server builds the message with no From header, and
+Gmail adds one when it stores the draft or sends the message (seen 2026-12-11 on a Google
+Workspace mailbox). For any other address the server writes the header itself, with the name
+from Gmail's settings.
 
 Each answer's `from` is read back from the draft or message Gmail stored, in one short try.
 If that read fails, the answer gives the address alone; the draft is still made, or the mail
 still sent.
+
+## Sending from another address
+
+A mailbox can draft and send from any address Gmail lists for it under **Send mail as**, once
+you have verified it there. On Google Workspace this is how one person sends as
+`accounts@example.com` as well as their own address. There is no flag for it at sign-in:
+verifying the address in Gmail is what allows it.
+
+To add an address, open Gmail's settings, then **See all settings** > **Accounts** (or
+**Accounts and Import**) > **Send mail as** > **Add another email address**. Gmail mails a
+confirmation to the address, including one in your own domain, and the address can't be used
+until you confirm it (seen 2026-12-11).
+
+`list_accounts` lists the addresses as `send_from`, each with its name and whether it is the
+default. The tools that write mail (`create_draft`, `update_draft`, `send_message`, `reply`
+and `forward`) take `from_address`:
+
+| The call | The mail is from |
+|---|---|
+| Gives `from_address` | That address. One Gmail doesn't list, or lists as unverified, is refused and nothing is written. |
+| New mail or a forward, without it | The default address in Gmail's settings. |
+| A reply, without it | The address the message was sent to, when exactly one of the mailbox's addresses is in its To and Cc. For a message the mailbox sent, the address that sent it. Otherwise the default. |
+| `update_draft`, without it | The address the draft was already from. |
+
+`from_address` is an address alone. The server adds the name and the reply-to address that
+Gmail's settings hold for it, and `include_signature` adds that address's signature.
+
+The server chooses a reply's address itself, since Gmail's "Reply from the same address the
+message was sent to" setting has no effect on mail made through its API (seen 2026-12-11).
+The address isn't among the arguments you approve unless the call gives `from_address`; the
+answer's `from` says which it was. To choose it yourself, ask Claude to name the address.
+
+All of a mailbox's addresses count as its own. A reply to all copies none of them, and a
+draft from any of them can be sent or updated.
+
+Things to know before relying on it:
+
+- **The mailbox's own address shows in the headers.** Mail from another address carries the
+  mailbox's own address as its `Return-Path`, which a recipient can see by reading the
+  headers (seen 2026-12-11). It doesn't hide who sent the mail.
+- **The domain needs an SPF record that includes Google.** Without one, mail from another
+  address was refused by its recipient with `550 5.7.26`, while mail from the mailbox's own
+  address was delivered (seen 2026-12-11). Gmail didn't add a DKIM signature to mail from
+  another address, so SPF is what the recipient checks.
+- **A refusal arrives later, as a bounce.** The tool answers that the mail was sent, and the
+  bounce notice lands in the mailbox's inbox a few seconds afterwards.
+- **Gmail doesn't refuse an address it won't use.** Given one, it sends the mail from the
+  mailbox's own address without saying so. The server checks the address against Gmail's
+  list before every write for that reason.
+
+The reasoning is in [ADR 0007](design/0007-sending-from-other-addresses.md).
 
 ## Trying a request again
 

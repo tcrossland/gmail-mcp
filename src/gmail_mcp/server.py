@@ -278,15 +278,33 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
 
         return register
 
+    def send_from() -> dict:
+        """The addresses mail can be from, for list_accounts. It still answers when Gmail
+        can't be asked: what the mailbox is matters more than which addresses it has."""
+        try:
+            entries = gmail.senders(session)
+        except Exception as error:  # whatever went wrong, the answer still names the mailbox
+            log.warning("[%s] couldn't list the addresses (%s)", alias, type(error).__name__)
+            return {"send_from_unavailable": True}
+        listed = [
+            {"address": entry.address, "name": entry.name, "default": entry.default}
+            for entry in entries
+            if entry.usable
+        ]
+        return {"send_from": listed}
+
     @tool(annotations=READ)
     def list_accounts() -> dict:
         """The mailbox this server reads and drafts in, whether it can also change mail or
-        send it, and the server's version."""
+        send it, the addresses its mail can be from, and the server's version. send_from
+        lists each address a draft or a message can name as from_address, with the name
+        Gmail puts beside it; the default one is used when from_address is left out."""
         account = {
             "alias": alias,
             "address": address,
             "can_change_mail": manage,
             "can_send": send,
+            **send_from(),
         }
         return labelled({"accounts": [account], "server_version": version("gmail-mcp")})
 
@@ -339,15 +357,19 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         quote_original: bool = True,
         include_signature: bool = False,
         attachments: list[NewAttachment] | None = None,
+        from_address: str | None = None,
     ) -> dict:
-        """Create a draft in this mailbox, from this mailbox's address. It is not sent.
+        """Create a draft in this mailbox. It is not sent.
+        from_address is the address it is from, one of those list_accounts gives; left out,
+        it is the mailbox's default address, or for a reply the address the message was sent
+        to. An address alone: Gmail's settings hold the name.
         to, cc and bcc each take one address or a list of addresses.
         body is plain text, not Markdown; give html_body as well for a formatted version.
         Give reply_to_message_id to draft a reply in that message's thread; the subject then
         defaults to 'Re: <original subject>', and that message is quoted after the body, with
         its formatting and the pictures shown inside its text, so don't repeat it in body.
         quote_original false leaves it out. A message over 10 MB can't be quoted.
-        include_signature adds the mailbox's Gmail signature after the body.
+        include_signature adds the Gmail signature of the address it is from, after the body.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
         update_draft can't change a draft that has files: make a new one."""
@@ -364,6 +386,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
                 quote_original,
                 include_signature=include_signature,
                 attachments=_specs(attachments),
+                from_address=from_address,
             )
         )
 
@@ -534,13 +557,17 @@ def _add_manage_tools(tool, labelled, call) -> None:
         bcc: list[str] | str | None = None,
         html_body: str | None = None,
         include_signature: bool = False,
+        from_address: str | None = None,
     ) -> dict:
         """Replace a draft's recipients, subject and body; the old ones are lost, formatting
         and a quoted original included, so give every recipient again. body is plain text,
         and html_body an optional formatted version. It is not sent. A reply draft stays in
         its thread, and an empty subject keeps the one the draft had. A draft with an
-        attachment, an inline image, a Reply-To or another From address is refused: edit it in
-        Gmail. include_signature adds the mailbox's Gmail signature after the body."""
+        attachment, an inline image, a Reply-To of the owner's own or a From address that
+        isn't this mailbox's is refused: edit it in Gmail. include_signature adds the Gmail
+        signature of the address it is from.
+        from_address is the address it is from, one of those list_accounts gives; left out,
+        the draft keeps the address it had. An address alone: Gmail's settings hold the name."""
         return labelled(
             call(
                 gmail.update_draft,
@@ -552,6 +579,7 @@ def _add_manage_tools(tool, labelled, call) -> None:
                 addresses(bcc),
                 html_body,
                 include_signature=include_signature,
+                from_address=from_address,
             )
         )
 
@@ -578,9 +606,10 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         quote_original: bool | None = None,
         include_signature: bool = False,
         attachments: list[NewAttachment] | None = None,
+        from_address: str | None = None,
     ) -> dict:
-        """Send an email from this mailbox's address, at once. It can't be recalled, so only
-        send what the owner asked for, to the people they named.
+        """Send an email from this mailbox, at once. It can't be recalled, so only send what
+        the owner asked for, to the people they named.
         Either give draft_id alone, to send a draft as it stands (the owner sees only the id
         before approving, so show them the draft from get_draft first), or give the message: to, cc
         and bcc each take one address or a list; body is plain text, not Markdown, and
@@ -589,12 +618,16 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         defaults to 'Re: <original subject>', and that message is quoted after the body, so
         everyone in to, cc and bcc gets its text and the pictures shown inside it.
         quote_original false leaves it out. A message over 10 MB can't be quoted.
-        include_signature adds the mailbox's Gmail signature after the body.
+        include_signature adds the Gmail signature of the address it is from, after the body.
+        from_address is the address it is from, one of those list_accounts gives; left out,
+        it is the mailbox's default address, or for a reply the address the message was sent
+        to. An address alone: Gmail's settings hold the name.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
         A file from this mailbox goes to every recipient, so attach only what the owner named."""
         if draft_id is not None:
             given = to or body or subject or cc or bcc or reply_to_message_id or html_body
+            given = given or from_address
             if given or include_signature or attachments or quote_original is not None:
                 raise ToolError(
                     f"[{server.name.removeprefix('gmail-')}] give draft_id alone: a draft is sent "
@@ -614,6 +647,7 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
                 quote_original is not False,  # left unset, a reply quotes
                 include_signature=include_signature,
                 attachments=_specs(attachments),
+                from_address=from_address,
             )
         )
 
@@ -629,6 +663,7 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         quote_original: bool = True,
         include_signature: bool = False,
         attachments: list[NewAttachment] | None = None,
+        from_address: str | None = None,
     ) -> dict:
         """Send a reply to a message, in its thread, at once. It can't be recalled.
         It goes to the address the message is from. With reply_all it also goes to everyone
@@ -639,8 +674,11 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         optional formatted version. The message is quoted after the body, with its
         formatting and the pictures shown inside its text but not its attachments, so every
         recipient gets its contents; don't repeat it in body. quote_original false leaves it
-        out. A message over 10 MB can't be quoted. include_signature adds the mailbox's
-        Gmail signature after the body.
+        out. A message over 10 MB can't be quoted. include_signature adds the Gmail
+        signature of the address it is from, after the body.
+        from_address is the address it is from, one of those list_accounts gives; left out,
+        it is the address the message was sent to, or the mailbox's default when that names
+        none of its addresses or several. An address alone: Gmail's settings hold the name.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
         The result lists who it went to."""
@@ -657,6 +695,7 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
                 quote_original,
                 include_signature=include_signature,
                 attachments=_specs(attachments),
+                from_address=from_address,
             )
         )
 
@@ -669,6 +708,7 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         bcc: list[str] | str | None = None,
         html_body: str | None = None,
         include_signature: bool = False,
+        from_address: str | None = None,
     ) -> dict:
         """Send a message on to someone else, at once, with its text and every attachment.
         It can't be recalled, and it hands the message's contents to the recipients: only
@@ -676,7 +716,9 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         body is an optional note put before the forwarded message, in plain text, and
         html_body an optional formatted version of the note. The original keeps its formatting
         and the pictures shown inside its text. A message over 10 MB is refused.
-        include_signature adds the mailbox's Gmail signature after the note."""
+        include_signature adds the Gmail signature of the address it is from, after the note.
+        from_address is the address it is from, one of those list_accounts gives; left out,
+        it is the mailbox's default address. An address alone: Gmail's settings hold the name."""
         return labelled(
             call(
                 gmail.forward,
@@ -687,5 +729,6 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
                 addresses(bcc),
                 html_body,
                 include_signature=include_signature,
+                from_address=from_address,
             )
         )

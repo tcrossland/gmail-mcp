@@ -306,7 +306,7 @@ def test_sending_a_draft_sends_that_draft_and_nothing_else(make_session):
 def test_a_draft_from_another_address_is_not_sent(make_session, sender):
     draft = {"id": "d1", "message": {"payload": {"headers": [{"name": "From", "value": sender}]}}}
     session, fake = make_session({**ROUTES, ("GET", f"{API_PATH}/drafts/d1"): draft})
-    with pytest.raises(ToolError, match="From isn't this mailbox's address"):
+    with pytest.raises(ToolError, match="From isn't one of this mailbox's addresses"):
         anyio.run(
             server.build_server(session, send=True).call_tool, "send_message", {"draft_id": "d1"}
         )
