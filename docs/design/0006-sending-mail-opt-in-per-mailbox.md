@@ -46,6 +46,14 @@ A mailbox can opt in to sending. One that hasn't gets no tool that sends.
 
 This amends ADR 0001 and ADR 0005, which said no tool sends mail in any mailbox.
 
+**Amended 2026-12-11.** The server no longer writes the From header. Gmail writes it when it
+stores a draft or sends a message, with the address and name its own apps use, and each
+answer reports the sender by reading it back. The server had been taking the name from recent
+sent mail when Gmail's settings held none, and a device sending notifications as the mailbox
+lent every draft and message its name. Not tried: a mailbox whose default **Send mail as**
+address is another one, where Gmail might write that address. See "The sender's name" in
+`docs/tools.md`.
+
 ## Consequences
 
 - Sent mail can't be recalled. Every tool added before this one could be undone, or lost
