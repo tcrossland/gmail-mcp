@@ -384,7 +384,7 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
         inline true shows a picture inside html_body as <img src="cid:attN">, N its place in
         attachments counting from 0.
-        update_draft can't change a draft that has files: make a new one."""
+        update_draft can't change a draft that has files or pictures: make a new one."""
         return labelled(
             call(
                 gmail.create_draft,

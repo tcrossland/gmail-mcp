@@ -492,17 +492,38 @@ class Attached:
         return (*self.files, *(picture.file for picture in self.pictures))
 
 
-def _attached(session: Session, specs: Sequence[dict]) -> Attached:
-    """The files a call asks to attach, within the limits a forward has."""
+def _check_shown(specs: Sequence[dict], html_body: str | None) -> list[bool]:
+    """Which attachments are inline. Refuse one that `html_body` doesn't show as cid:attN,
+    before any file is fetched."""
+    inline = [spec.get("inline", False) if isinstance(spec, dict) else False for spec in specs]
+    for index, wanted in enumerate(inline):
+        if not isinstance(wanted, bool):
+            raise GmailError("an attachment's inline is true or false")
+        if not wanted:
+            continue
+        if not html_body:
+            raise GmailError(
+                'an inline attachment needs html_body, which shows it as <img src="cid:attN">, '
+                "N its place in attachments"
+            )
+        if not mime.shows_picture(html_body, f"att{index}"):
+            raise GmailError(
+                f'html_body doesn\'t show attachment {index}: add <img src="cid:att{index}"> '
+                "to it, or leave inline out"
+            )
+    return inline
+
+
+def _attached(session: Session, specs: Sequence[dict], html_body: str | None) -> Attached:
+    """The files a call asks to attach, within the limits a forward has. `html_body` is the
+    caller's own, before a signature or a quote is added: only it can show a new picture."""
     if len(specs) > MAX_NEW_ATTACHMENTS:
         raise GmailError(f"a message takes at most {MAX_NEW_ATTACHMENTS} attachments")
+    shown = _check_shown(specs, html_body)
     files: list[mime.Attachment] = []
     pictures: list[mime.Inline] = []
     total = 0
-    for index, spec in enumerate(specs):
-        inline = spec.get("inline", False) if isinstance(spec, dict) else False
-        if not isinstance(inline, bool):
-            raise GmailError("an attachment's inline is true or false")
+    for index, (spec, inline) in enumerate(zip(specs, shown, strict=True)):
         file = _new_attachment(session, spec)
         if inline:
             pictures.append(mime.Inline(f"att{index}", file))
@@ -515,20 +536,9 @@ def _attached(session: Session, specs: Sequence[dict]) -> Attached:
     return Attached(tuple(files), tuple(pictures))
 
 
-def check_pictures(
-    pictures: Sequence[mime.Inline],
-    html_body: str | None,
-    quoted: Sequence[mime.Inline] = (),
-) -> None:
-    """Refuse an inline picture that wouldn't be seen: with no HTML version, not a picture,
-    not shown by the HTML, or under the Content-ID of a picture in the quoted original."""
-    if not pictures:
-        return
-    if not html_body:
-        raise GmailError(
-            'an inline attachment needs html_body, which shows it as <img src="cid:attN">, '
-            "N its place in attachments"
-        )
+def check_pictures(pictures: Sequence[mime.Inline], quoted: Sequence[mime.Inline] = ()) -> None:
+    """Refuse an inline picture that isn't a picture, or that has the Content-ID of one in
+    the quoted original."""
     taken = {picture.content_id.casefold() for picture in quoted}
     for picture in pictures:
         place = picture.content_id.removeprefix("att")
@@ -536,11 +546,6 @@ def check_pictures(
             raise GmailError(
                 f"attachment {place} is inline but isn't a picture: give its mime_type, such "
                 "as image/png, or leave inline out"
-            )
-        if not mime.shows_picture(html_body, picture.content_id):
-            raise GmailError(
-                f"html_body doesn't show attachment {place}: add <img src=\"cid:"
-                f'{picture.content_id}"> to it, or leave inline out'
             )
         if picture.content_id.casefold() in taken:
             raise GmailError(
@@ -857,9 +862,8 @@ def create_draft(
     check_from_address(from_address)
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
     sender = reply_sender(senders(session), original.headers, from_address)
-    attached = _attached(session, attachments)
-    check_pictures(attached.pictures, html_body)
-    shown_by = html_body
+    attached = _attached(session, attachments, html_body)
+    check_pictures(attached.pictures)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
     replying_quoted = bool(reply_to_message_id) and quote_original
@@ -867,7 +871,7 @@ def create_draft(
         subject = subject or mime.reply_subject(original.subject)
         if quote_original:
             said = _quoting(session, reply_to_message_id, original.size, body, html_body)
-            check_pictures(attached.pictures, shown_by, said.inline)
+            check_pictures(attached.pictures, said.inline)
             _within_limit(attached.everything, said)
     pictures = (*said.inline, *attached.pictures)
     raw = mime.build_raw_message(
@@ -1225,8 +1229,8 @@ def send_message(
     if not reply_to_message_id:
         _sendable(to, body, html_body, attachments, cc, bcc, subject)
         sender = _sender(session, from_address)
-        attached = _attached(session, attachments)
-        check_pictures(attached.pictures, html_body)
+        attached = _attached(session, attachments, html_body)
+        check_pictures(attached.pictures)
         body, html_body, signed = _signed(sender, body, html_body, include_signature)
         sent = _send(
             session,
@@ -1300,14 +1304,13 @@ def _send_reply(
     sender: Sender,
 ) -> dict:
     _sendable(to, body, html_body, attachments, cc, bcc, subject)
-    attached = _attached(session, attachments)
-    check_pictures(attached.pictures, html_body)
-    shown_by = html_body
+    attached = _attached(session, attachments, html_body)
+    check_pictures(attached.pictures)
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
     if quote_original:
         said = _quoting(session, message_id, original.size, body, html_body)
-        check_pictures(attached.pictures, shown_by, said.inline)
+        check_pictures(attached.pictures, said.inline)
         _within_limit(attached.everything, said)
     inline = (*said.inline, *attached.pictures)
     sent = _send(

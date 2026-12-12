@@ -462,6 +462,18 @@ def test_a_picture_that_would_not_be_seen_is_refused_and_nothing_is_sent(
     assert sends(fake) == []
 
 
+def test_a_picture_html_body_does_not_show_is_refused_before_any_file_is_fetched(make_session):
+    session, fake = make_session({**ROUTES, **MAILBOX, **PICTURES})
+    attachments = [{"message_id": "m6", "part_id": "2", "inline": True}]
+
+    with pytest.raises(gmail.GmailError, match="doesn't show attachment 0"):
+        gmail.send_message(
+            session, ["a@example.org"], "Hi", "x", html_body="<p>x</p>", attachments=attachments
+        )
+
+    assert not [r for r in fake.requests if "/messages/m6" in r.url.path]
+
+
 def test_a_picture_is_refused_on_a_draft_too(make_session):
     session, fake = make_session({**ROUTES, **MAILBOX})
 
@@ -482,7 +494,12 @@ def test_pictures_count_towards_the_limit_together_with_files(make_session):
 
     with pytest.raises(gmail.GmailError, match="over 10 MB together"):
         gmail.send_message(
-            session, ["a@example.org"], "Hi", "x", html_body=SHOWN, attachments=attachments
+            session,
+            ["a@example.org"],
+            "Hi",
+            "x",
+            html_body='<img src="cid:att1">',
+            attachments=attachments,
         )
 
     assert sends(fake) == []
@@ -517,19 +534,51 @@ def test_the_inline_field_is_described_and_left_out_when_false(make_session):
     assert server._specs([plain]) == [{"filename": "a", "content": "aGk="}]
 
 
-def test_a_quoting_reply_carries_the_originals_pictures_and_its_own(make_session):
+def quoting(tool: str, **arguments) -> dict:
+    """The arguments of a quoting reply to m1, by `reply` or by a draft."""
+    if tool == "reply":
+        return {"message_id": "m1", **arguments}
+    return {"to": "a@example.org", "reply_to_message_id": "m1", **arguments}
+
+
+def written(fake):
+    """The message the last draft or send carried."""
+    return (
+        drafted(fake) if fake.requests[-1].url.path.endswith("/drafts") else sent_message(fake)[0]
+    )
+
+
+@pytest.mark.parametrize("tool", ["reply", "create_draft"])
+def test_a_quoting_reply_carries_the_originals_pictures_and_its_own(make_session, tool):
     raw = formatted('<img src="cid:pic1">', {"cid": "<pic1>", "filename": "old.png"})
     session, fake = forwarding(make_session, raw)
+    fake.routes.update(MAILBOX)
 
     result = call(
         server.build_server(session, send=True),
-        "reply",
-        {"message_id": "m1", "body": "Yes", "html_body": SHOWN, "attachments": [picture()]},
+        tool,
+        quoting(tool, body="Yes", html_body=SHOWN, attachments=[picture()]),
     )
 
-    message, _ = sent_message(fake)
-    assert list(shown_inside(message)) == ["<pic1>", "<att0>"]
+    assert list(shown_inside(written(fake))) == ["<pic1>", "<att0>"]
     assert result["inline_pictures"] == ["old.png", "logo.png"]
+
+
+@pytest.mark.parametrize("tool", ["reply", "create_draft"])
+def test_pictures_share_the_limit_with_the_quoted_original(make_session, tool):
+    raw = formatted("<p>" + "y" * 7_000_000 + "</p>")
+    session, fake = forwarding(make_session, raw)
+    fake.routes.update(MAILBOX)
+    big = given(b"z" * 3_500_000, "big.png", mime_type="image/png", inline=True)
+
+    with pytest.raises(ToolError, match="together"):
+        call(
+            server.build_server(session, send=True),
+            tool,
+            quoting(tool, body="Yes", html_body=SHOWN, attachments=[big]),
+        )
+
+    assert wrote(fake) == []
 
 
 def test_a_reply_without_the_quote_lists_only_its_own_pictures(make_session):
@@ -557,11 +606,7 @@ def test_a_picture_named_like_one_in_the_quoted_original_is_refused(make_session
     raw = formatted('<img src="cid:ATT0">', {"cid": "<ATT0>", "filename": "old.png"})
     session, fake = forwarding(make_session, raw)
     fake.routes.update(MAILBOX)
-    arguments = {"body": "Yes", "html_body": SHOWN, "attachments": [picture()]}
-    if tool == "reply":
-        arguments |= {"message_id": "m1"}
-    else:
-        arguments |= {"to": "a@example.org", "reply_to_message_id": "m1"}
+    arguments = quoting(tool, body="Yes", html_body=SHOWN, attachments=[picture()])
 
     with pytest.raises(ToolError, match="already has a picture called att0"):
         call(server.build_server(session, send=True), tool, arguments)
