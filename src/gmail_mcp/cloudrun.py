@@ -770,16 +770,21 @@ def pull(c: Cloud, backend: store.Backend | ModuleType, replace: bool = False) -
                 "`gmail-mcp remote link --relink --client-file <file>`"
             ) from error
         wanted[name] = value
-    held = {
-        "client": store.load_client(t.alias, backend),
-        "address": store.load_address(t.alias, backend),
-        "refresh-token": store.load_refresh_token(t.alias, backend),
-    }
+    try:
+        held = {
+            "client": store.load_client(t.alias, backend),
+            "address": store.load_address(t.alias, backend),
+            "refresh-token": store.load_refresh_token(t.alias, backend),
+        }
+    except keyring.errors.KeyringError as error:
+        raise DeployError(
+            f"couldn't read {t.alias}'s entries from the Keychain ({type(error).__name__})"
+        ) from None
     differing = [name for name, value in held.items() if value and value != wanted[name]]
     if differing and not replace:
         raise DeployError(
             f"the Keychain holds another {' and '.join(differing)} for {t.alias}. To overwrite "
-            "it with what Secret Manager holds, pass --replace; nothing is revoked"
+            "them with what Secret Manager holds, pass --replace; nothing is revoked"
         )
     writes = [name for name in ("client", "address", "refresh-token") if held[name] != wanted[name]]
     if not writes:

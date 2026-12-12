@@ -503,7 +503,7 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--replace",
                 action="store_true",
-                help="overwrite a different token in the Keychain, without revoking it",
+                help="overwrite different Keychain entries, without revoking the old token",
             )
         if name == "remove":
             sub.add_argument("--yes", action="store_true", help="don't ask before deleting")

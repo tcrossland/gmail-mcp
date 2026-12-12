@@ -998,6 +998,16 @@ def test_a_failed_keychain_write_is_a_deploy_error_and_the_token_is_written_last
     assert "1//linked" not in str(raised.value)
 
 
+class LockedBackend(MemoryBackend):
+    def get_password(self, service_name, username):
+        raise keyring.errors.KeyringLocked("locked")
+
+
+def test_a_keychain_that_cant_be_read_is_a_deploy_error():
+    with pytest.raises(cloudrun.DeployError, match="couldn't read work's entries"):
+        cloudrun.pull(make_cloud(linked_fake())[0], LockedBackend())
+
+
 def test_a_client_in_secret_manager_that_isnt_valid_names_remote_link():
     fake = linked_fake()
     fake.secrets[f"{SERVICE}-client"] = {1: ["{}", "ENABLED"]}
