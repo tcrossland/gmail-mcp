@@ -263,6 +263,29 @@ A mailbox can also draft and send from other addresses you have verified for it 
 with no further sign-in. See
 [Sending from another address](tools.md#sending-from-another-address).
 
+## Letting a mailbox manage filters
+
+A mailbox signed in with `--filters` also gets `create_filter` and `delete_filter`, listed
+under [Filters](tools.md#filters). Read what opting in risks there first: a filter keeps
+acting on new mail with no one approving it.
+
+Sign in again with the flag, keeping `--manage` and `--send` if the mailbox has them:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink --filters
+```
+
+The sign-in asks for one more scope, `gmail.settings.basic`: tick every box on Google's
+consent screen. A service deployed before these tools existed needs the new code first, so
+run `remote deploy` as under [Updating the server](#updating-the-server).
+
+Then, in claude.ai, set the two tools to **Always ask** on the connector's page, and answer
+each prompt with **Allow once**. They arrive on **Needs approval**, which a scheduled task
+doesn't stop for, so set them before anything else uses the mailbox.
+
+To opt out, sign in again without `--filters`. Filters already made stay in Gmail until you
+delete them there or with `delete_filter`.
+
 ## A mailbox also linked for Claude Code
 
 To add Claude Code to a mailbox linked with `remote link`, copy its client, token and address

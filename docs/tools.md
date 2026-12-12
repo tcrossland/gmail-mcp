@@ -3,9 +3,10 @@
 What each tool does, which mailboxes get it, and the limits on what a call can carry. The
 [README](../README.md) has the short version and how to set a mailbox up.
 
-Every mailbox has nine tools that read and draft. A mailbox signed in with `--manage` gets
-eighteen more that change mail, and one signed in with `--send` gets three that send it.
-`--send` and `--manage` are separate choices, and a mailbox can have either, both or neither.
+Every mailbox has ten tools that read and draft. A mailbox signed in with `--manage` gets
+eighteen more that change mail, one signed in with `--send` gets three that send it, and one
+signed in with `--filters` gets two that make and delete filters. The three flags are
+separate choices, and a mailbox can have any of them, all or none.
 
 ## Tools every mailbox has
 
@@ -16,6 +17,7 @@ eighteen more that change mail, and one signed in with `--send` gets three that 
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers, snippet and attachment names, with no body, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers, snippet and attachment names, with no body, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |
+| `list_filters` | Lists the mailbox's [filters](#filters): what each matches, and the labels it adds and removes. |
 | `create_draft` | Creates a draft, or a reply in an existing thread with the message it answers quoted after the new text. It can carry files and your Gmail signature, and can be from [another of the mailbox's addresses](#sending-from-another-address). It isn't sent. |
 | `list_drafts` | Lists drafts, newest first, up to 50 a page, each with the names of its attachments; a search query narrows them. |
 | `get_draft` | Reads one draft. |
@@ -27,7 +29,7 @@ By default there is no tool that sends, deletes, archives or labels mail. The OA
 holds two scopes: `gmail.readonly`, and `gmail.compose` for drafts. Google offers no scope
 that allows drafts without also allowing sending, so what stops such a mailbox sending is
 that the server gives it no tool that sends. `tests/test_server.py` checks the tool list is
-exactly these nine and that they only read or create a draft, and `tests/test_oauth.py` that
+exactly these ten and that they only read or create a draft, and `tests/test_oauth.py` that
 the scopes are these two.
 
 ## Tools that change mail
@@ -97,6 +99,35 @@ id. Ask Claude to list the recipients, or read the draft, first. Leave a mailbox
 use it from chats that skip approval. To opt in or out, see
 [Letting a mailbox send mail](remote.md#letting-a-mailbox-send-mail). The reasoning is
 in [ADR 0006](design/0006-sending-mail-opt-in-per-mailbox.md).
+
+## Filters
+
+A Gmail filter acts on mail as it arrives: it can label it, skip the inbox, mark it read and
+so on. Every mailbox has `list_filters`, which shows the filters already set and needs no
+more than the read scope. A mailbox you sign in with `--filters` gets two more tools:
+
+| Tool | What it does |
+|---|---|
+| `create_filter` | Makes a filter. Criteria, at least one: `sender`, `to`, `subject`, `query` and `negated_query` in Gmail search syntax, `has_attachment`, and `larger_than` or `smaller_than` in bytes; `exclude_chats` narrows them. Actions, at least one: `add_label_id` (one of your own labels), `star`, `mark_important` or `never_important`, `skip_inbox`, `mark_read` and `never_spam`. |
+| `delete_filter` | Deletes a filter by the `filter_id` that `list_filters` gives. Permanent. Mail it already acted on stays as it is. |
+
+A filter made here can't forward mail, send it to Trash or mark it as spam. `create_filter`
+has no argument for any of them, and a label other than one of your own is refused before
+Gmail is asked. Set those filters in Gmail yourself. Gmail has no way to change a filter:
+delete it and make another.
+
+The sign-in asks Google for one more scope, `gmail.settings.basic`, which Google lists as
+restricted. Beyond filters it also reaches the auto-reply, IMAP and POP access, the language
+and the mailbox's own name and signature. No tool here uses those, but the token can, so a
+stolen token could set an auto-reply. It doesn't reach forwarding. `list_accounts` reports
+`can_manage_filters`.
+
+A filter goes on working after the chat that made it, on mail no one has approved anything
+for. A message can try to steer Claude into a filter that skips the inbox for a bank's
+alerts, say, and you would see nothing go missing. Set these two tools to **Always ask**,
+read the criteria before approving, and look at `list_filters` now and then. To opt in or
+out, see [Letting a mailbox manage filters](remote.md#letting-a-mailbox-manage-filters).
+The reasoning is in [ADR 0009](design/0009-mail-filters-opt-in-per-mailbox.md).
 
 ## Attachments
 

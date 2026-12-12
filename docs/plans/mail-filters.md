@@ -38,7 +38,7 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
   refused actions make no request; tests pass.
 
 ## Stage 4 — docs, review and the owner's check   [current]
-- [ ] `docs/tools.md`, `docs/setup.md`, `docs/remote.md`, README, SECURITY.md, CHANGELOG,
+- [x] `docs/tools.md`, `docs/setup.md`, `docs/remote.md`, README, SECURITY.md, CHANGELOG,
       backlog
 - [ ] `minnel:code-reviewer` at high, on the branch diff
 - [ ] Owner: sign a mailbox in again with `--filters`; create, list and delete a harmless

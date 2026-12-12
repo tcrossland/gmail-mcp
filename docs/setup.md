@@ -271,6 +271,26 @@ leaving. To opt out, run the command without `--send` and remove those rules.
 A mailbox can also draft and send from other addresses you have verified for it in Gmail.
 See [Sending from another address](tools.md#sending-from-another-address).
 
+### Tools that make filters
+
+To let Claude make and delete Gmail filters in this mailbox, sign in with `--filters`,
+keeping `--manage` and `--send` if the mailbox has them. The tools and what opting in risks
+are under [Filters](tools.md#filters).
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address> --relink --filters
+```
+
+Tick every box on Google's consent screen. Restart Claude Code sessions in the mail folder,
+then add the two tools under `ask`, never `allow`:
+
+```json
+"mcp__gmail-<alias>__create_filter",
+"mcp__gmail-<alias>__delete_filter"
+```
+
+To opt out, run the command without `--filters` and remove those rules.
+
 ## The command line
 
 | Command | What it does |

@@ -18,14 +18,14 @@ response time.
 
 ## What it can do
 
-Each mailbox's server has nine tools, which read and draft:
+Each mailbox's server has ten tools, which read and draft:
 
 | Tool | What it does |
 |---|---|
 | `list_accounts` | Names the mailbox, its addresses and the server's version. |
 | `search_threads` | Searches with Gmail search syntax. |
 | `get_thread`, `get_message` | Read a thread or one message. |
-| `list_labels` | Lists the mailbox's labels. |
+| `list_labels`, `list_filters` | List the mailbox's labels and its filters. |
 | `create_draft` | Creates a draft or a reply in a thread. It isn't sent. |
 | `list_drafts`, `get_draft` | List drafts and read one. |
 | `download_attachment` | Reads one attachment, up to 12 MB. |
@@ -39,6 +39,8 @@ in to more when you sign it in:
 - **`--send` adds `send_message`, `reply` and `forward`.** Each sends at once, from the
   mailbox's own address or another you have
   [verified for it in Gmail](docs/tools.md#sending-from-another-address).
+- **`--filters` adds `create_filter` and `delete_filter`.** A filter acts on new mail as it
+  arrives; none made here forwards, trashes or marks spam.
 
 Opting in has a cost. Mail is text other people wrote, and a message can try to steer Claude
 into trashing other mail, or into sending your mail to someone else. Sending can't be undone,
