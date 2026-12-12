@@ -48,12 +48,21 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 ---
 
 ## Deviations
-- 2026-12-12, Stage 2 — checks on the Stage 2 tree: `uv sync --locked` clean; `uv run pytest`
-  881 passed; ruff check and format clean; `uv run ty check src` clean.
+- 2026-12-12, Stage 2 — checks on the Stage 2 tree (a7bed72): `uv sync --locked` clean;
+  `uv run pytest` 881 passed; ruff check and format clean; `uv run ty check src` clean.
 
 - 2026-12-12, Stage 3 — `cloudrun.py` needed no change: `remote link` passes its sign-in in.
-  Checks on the Stage 3 tree: `uv sync --locked` clean; `uv run pytest` 918 passed; ruff check
-  and format clean; `uv run ty check src` clean.
+  Checks on the Stage 3 tree (6a366ec): `uv sync --locked` clean; `uv run pytest` 918
+  passed; ruff check and format clean; `uv run ty check src` clean.
+
+- 2026-12-12, Stage 4 — the high review (on a05e805) found no Critical and five Warnings,
+  all fixed: the `--manage` invariant now names mail, labels and drafts; the docs say what a
+  stolen `gmail.settings.basic` token can do with filters; `never_spam` and deleting an
+  owner's filter are named as risks; `create_filter` answers from Gmail's reply when the
+  label read fails; `delete_filter` gives the whole filter. `never_spam` stays: the
+  approved plan allowed it. Checks on the fixed tree (the commit after 83861e1):
+  `uv sync --locked` clean; `uv run pytest` 925 passed; ruff check and format clean;
+  `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-12 — `create_filter` takes one named argument per allowed action, not label ids, so a

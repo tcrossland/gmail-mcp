@@ -14,6 +14,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -593,23 +594,39 @@ def list_filters(session: Session) -> list[dict]:
     if not filters:
         return []
     names = {label["id"]: label.get("name") or label["id"] for label in list_labels(session)}
+    return [_filter_shown(entry, names) for entry in filters]
+
+
+def _filter_shown(entry: dict, names: dict[str, str]) -> dict:
+    """One filter as the tools give it: label ids named where `names` knows them."""
 
     def named(ids: object) -> list[str]:
         return [names.get(i, i) for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
 
-    listed = []
-    for entry in filters:
-        action = entry.get("action") or {}
-        listed.append(
-            {
-                "filter_id": entry["id"],
-                "criteria": entry.get("criteria") or {},
-                "add_labels": named(action.get("addLabelIds")),
-                "remove_labels": named(action.get("removeLabelIds")),
-                **({"forward_to": action["forward"]} if action.get("forward") else {}),
-            }
-        )
-    return listed
+    action = entry.get("action") or {}
+    return {
+        "filter_id": entry.get("id"),
+        "criteria": entry.get("criteria") or {},
+        "add_labels": named(action.get("addLabelIds")),
+        "remove_labels": named(action.get("removeLabelIds")),
+        **({"forward_to": action["forward"]} if action.get("forward") else {}),
+    }
+
+
+def _label_names(session: Session) -> dict[str, str]:
+    """Label ids to names, for an answer about a change already made: a failed read gives
+    no names rather than failing the call, and is tried once."""
+    try:
+        found = session.request("GET", "/labels", once=True, timeout=FROM_READ_SECONDS)
+    except Exception as error:  # the change is made whatever this read does
+        log.warning("[%s] couldn't read label names (%s): answering with ids", session.alias, error)
+        return {}
+    labels = found.get("labels") or []
+    return {
+        label["id"]: label.get("name") or label["id"]
+        for label in labels
+        if isinstance(label, dict) and isinstance(label.get("id"), str)
+    }
 
 
 # Making and deleting filters. Offered only for a mailbox signed in with --filters (ADR 0009).
@@ -660,7 +677,7 @@ def filter_body(criteria: FilterCriteria, actions: FilterActions) -> dict:
         text = value.strip()
         if len(text) > MAX_FILTER_TEXT:
             raise GmailError(f"a filter's {key} can't be over {MAX_FILTER_TEXT} characters")
-        if not text.isprintable():
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in text):
             raise GmailError(f"a filter's {key} can't hold line breaks or control characters")
         if text:
             found[key] = text
@@ -709,23 +726,19 @@ def create_filter(session: Session, criteria: FilterCriteria, actions: FilterAct
     made = session.request("POST", "/settings/filters", json=body)
     if not made.get("id"):
         raise GmailError("Gmail didn't say which filter it made: check list_filters")
-    listed = next((f for f in list_filters(session) if f["filter_id"] == made["id"]), None)
-    return {"created_filter": listed or {"filter_id": made["id"], **body}}
+    # The filter is made by now: naming its labels must not fail the call.
+    return {"created_filter": _filter_shown({**body, **made}, _label_names(session))}
 
 
 def delete_filter(session: Session, filter_id: str) -> dict:
     """Permanent. The filter stops acting on new mail; mail it already acted on stays as it
-    is."""
+    is. The answer gives the whole filter, the only record left of one the owner made in
+    Gmail, which may do what create_filter can't."""
     path = f"/settings/filters/{_id(filter_id)}"
     old = session.request("GET", path)
     session.request("DELETE", path)
-    return {
-        "deleted_filter": {
-            "filter_id": old.get("id") or filter_id,
-            "criteria": old.get("criteria") or {},
-        },
-        "permanent": True,
-    }
+    shown = _filter_shown({**old, "id": old.get("id") or filter_id}, _label_names(session))
+    return {"deleted_filter": shown, "permanent": True}
 
 
 def list_labels(session: Session) -> list[dict]:

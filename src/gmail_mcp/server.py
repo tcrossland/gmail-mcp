@@ -104,7 +104,8 @@ def addresses(value: list[str] | str | None) -> tuple[str, ...]:
 
 
 def grant_capabilities(session: gmail.Session) -> oauth.Capabilities:
-    """Whether the mailbox was signed in with --manage or --send, read from the grant itself.
+    """Whether the mailbox was signed in with --manage, --send or --filters, read from the
+    grant itself.
 
     A set of scopes no sign-in produces means neither, and so does failing to find out: the
     server then offers the read and draft tools only, until it next starts.
@@ -278,7 +279,7 @@ def build_server(
                 "It can also label, archive, trash and mark mail as spam, manage labels, and "
                 "update or delete drafts. It cannot delete received or sent mail for good. "
                 if manage
-                else "It cannot delete or label mail. "
+                else "It cannot delete, trash or label mail itself. "
             )
             + (
                 "It can make and delete filters, which act on mail as it arrives; none "

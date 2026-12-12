@@ -302,12 +302,12 @@ def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
     session, _ = make_session({})
     plain = server.build_server(session)
     assert "cannot send mail" in plain.instructions
-    assert "cannot delete or label" in plain.instructions
+    assert "cannot delete, trash or label" in plain.instructions
     assert call(plain, "list_accounts", {})["accounts"][0]["can_change_mail"] is False
 
     managing = server.build_server(session, manage=True)
     assert "cannot send mail" in managing.instructions
-    assert "cannot delete or label" not in managing.instructions
+    assert "cannot delete, trash or label" not in managing.instructions
     assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True
 
 
@@ -330,7 +330,7 @@ def test_a_server_says_whether_its_mailbox_can_send(make_session):
     sending = server.build_server(session, send=True)
     assert "cannot send" not in sending.instructions
     assert "can send" in sending.instructions
-    assert "cannot delete or label" in sending.instructions
+    assert "cannot delete, trash or label" in sending.instructions
     account = call(sending, "list_accounts", {})["accounts"][0]
     assert (account["can_send"], account["can_change_mail"]) == (True, False)
 

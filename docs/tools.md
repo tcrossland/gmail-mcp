@@ -118,13 +118,18 @@ delete it and make another.
 
 The sign-in asks Google for one more scope, `gmail.settings.basic`, which Google lists as
 restricted. Beyond filters it also reaches the auto-reply, IMAP and POP access, the language
-and the mailbox's own name and signature. No tool here uses those, but the token can, so a
-stolen token could set an auto-reply. It doesn't reach forwarding. `list_accounts` reports
-`can_manage_filters`.
+and the mailbox's own name and signature. No tool here uses those, but the token can. A
+stolen token could set an auto-reply, or make a filter that trashes mail, marks it as spam,
+or forwards it to an address you have already verified for forwarding in Gmail. It can't
+add a forwarding address. `list_accounts` reports `can_manage_filters`.
 
 A filter goes on working after the chat that made it, on mail no one has approved anything
 for. A message can try to steer Claude into a filter that skips the inbox for a bank's
-alerts, say, and you would see nothing go missing. Set these two tools to **Always ask**,
+alerts, say, and you would see nothing go missing. `never_spam` is the other way round: a
+filter for a sender with it set lets their mail past Gmail's spam filter, phishing
+included. `delete_filter` can remove a filter you made in Gmail, one that forwards or trashes
+included, which `create_filter` can't make again; its answer gives the whole filter, so you
+can set it up again in Gmail. Set these two tools to **Always ask**,
 read the criteria before approving, and look at `list_filters` now and then. To opt in or
 out, see [Letting a mailbox manage filters](remote.md#letting-a-mailbox-manage-filters).
 The reasoning is in [ADR 0009](design/0009-mail-filters-opt-in-per-mailbox.md).

@@ -45,10 +45,13 @@ in to, to read a token, or to get past the bearer token of a deployed server.
   would have handled the original. A reply quotes the original's HTML the same way, without
   the attachments. The quoted markup can close the quotation, so text from the original can
   appear outside it in the HTML version; the plain version marks every quoted line.
-- **A filter that hides mail.** In a mailbox signed in with `--filters`, a steered chat can
-  make a filter that skips the inbox or relabels future mail, and it goes on working after the
-  chat. A filter made here can't forward, trash or mark spam. The token for such a mailbox
-  can also set an auto-reply, which no tool does. See "Filters" in
+- **A filter that hides or lets in mail.** In a mailbox signed in with `--filters`, a
+  steered chat can make a filter that skips the inbox or relabels future mail, or one with
+  `never_spam` that lets a sender's phishing past Gmail's spam filter, and it goes on working
+  after the chat. It can also delete a filter the owner made, a forwarding one included. A
+  filter made here can't forward, trash or mark spam. The token for such a mailbox can do
+  more than the tools: set an auto-reply, or make a filter that trashes, marks spam or
+  forwards to an address already verified in Gmail. See "Filters" in
   [docs/tools.md](docs/tools.md).
 - **What an attachment carries.** `send_message` and `reply` can attach any file already in
   the mailbox to mail going anywhere, or show a picture from it inside the text. Like a

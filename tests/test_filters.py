@@ -149,6 +149,13 @@ def test_a_filter_is_made_from_its_criteria_and_actions(make_session):
     assert result["mailbox"] == session.alias
 
 
+def test_a_no_break_space_in_a_subject_is_kept():
+    body = gmail.filter_body(
+        gmail.FilterCriteria(subject="Re:\u00a0x"), gmail.FilterActions(skip_inbox=True)
+    )
+    assert body["criteria"] == {"subject": "Re:\u00a0x"}
+
+
 def test_every_criterion_and_action_reaches_gmail():
     body = gmail.filter_body(
         gmail.FilterCriteria(
@@ -197,6 +204,8 @@ def test_every_criterion_and_action_reaches_gmail():
         ({"exclude_chats": True, "skip_inbox": True}, "at least one criterion"),
         ({"sender": "a@example.org"}, "at least one action"),
         ({"sender": "a\nb", "skip_inbox": True}, "line breaks"),
+        ({"subject": "a\u2028b", "skip_inbox": True}, "line breaks"),
+        ({"subject": "a\u200bb", "skip_inbox": True}, "control characters"),
         ({"query": "x" * 1001, "skip_inbox": True}, "over 1000 characters"),
         ({"larger_than": 5, "smaller_than": 9, "skip_inbox": True}, "not both"),
         ({"smaller_than": 0, "skip_inbox": True}, "above 0"),
@@ -216,19 +225,26 @@ def test_a_filter_that_breaks_the_rules_is_refused_and_nothing_is_made(
     assert written(fake) == []
 
 
-@pytest.mark.parametrize("field", ["forward", "add_label_ids", "action", "trash", "spam"])
-def test_create_filter_has_no_way_to_forward_trash_or_mark_spam(make_session, field):
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("forward", "x@evil.example"),
+        ("add_label_ids", ["TRASH"]),
+        ("remove_label_ids", ["INBOX"]),
+        ("action", {"forward": "x@evil.example", "addLabelIds": ["SPAM"]}),
+        ("trash", True),
+        ("spam", True),
+    ],
+)
+def test_create_filter_has_no_way_to_forward_trash_or_mark_spam(make_session, field, value):
     session, fake = make_session(ROUTES)
-    tools = {t.name: t for t in anyio.run(server.build_server(session, filters=True).list_tools)}
+    mcp_server = server.build_server(session, filters=True)
+    tools = {t.name: t for t in anyio.run(mcp_server.list_tools)}
 
     assert field not in tools["create_filter"].input_schema["properties"]
-    with pytest.raises(ToolError):
-        call(
-            server.build_server(session, filters=True),
-            "create_filter",
-            {"sender": "a", field: "x"},
-        )
-    assert written(fake) == []
+    call(mcp_server, "create_filter", {"sender": "a", "skip_inbox": True, field: value})
+
+    assert made(fake) == [{"criteria": {"from": "a"}, "action": {"removeLabelIds": ["INBOX"]}}]
 
 
 def test_a_filter_is_deleted_by_id_and_the_answer_says_which(make_session):
@@ -236,9 +252,46 @@ def test_a_filter_is_deleted_by_id_and_the_answer_says_which(make_session):
 
     result = call(server.build_server(session, filters=True), "delete_filter", {"filter_id": "f9"})
 
-    assert result["deleted_filter"] == {"filter_id": "f9", "criteria": {"from": "shop@example.org"}}
+    assert result["deleted_filter"] == {
+        "filter_id": "f9",
+        "criteria": {"from": "shop@example.org"},
+        "add_labels": ["Receipts"],
+        "remove_labels": ["INBOX"],
+    }
     assert result["permanent"] is True
     assert [r.method for r in written(fake)] == ["DELETE"]
+
+
+def test_deleting_an_owner_filter_says_everything_it_did(make_session):
+    owners = {
+        "id": "f9",
+        "criteria": {"from": "bank@example.org"},
+        "action": {"forward": "me@other.example", "addLabelIds": ["TRASH"]},
+    }
+    session, _ = make_session({**ROUTES, ("GET", f"{API_PATH}/settings/filters/f9"): owners})
+
+    result = call(server.build_server(session, filters=True), "delete_filter", {"filter_id": "f9"})
+
+    assert result["deleted_filter"]["forward_to"] == "me@other.example"
+    assert result["deleted_filter"]["add_labels"] == ["TRASH"]
+
+
+@pytest.mark.parametrize("tool", ["create_filter", "delete_filter"])
+def test_a_failed_read_after_the_change_still_answers_with_ids(make_session, tool):
+    failing = httpx2.Response(500, json={"error": {"message": "backend"}})
+    session, fake = make_session({**ROUTES, ("GET", f"{API_PATH}/labels"): failing})
+    arguments = (
+        {"sender": "shop@example.org", "add_label_id": "Label_7", "skip_inbox": True}
+        if tool == "create_filter"
+        else {"filter_id": "f9"}
+    )
+
+    result = call(server.build_server(session, filters=True), tool, arguments)
+
+    shown = result["created_filter" if tool == "create_filter" else "deleted_filter"]
+    assert shown["filter_id"] == "f9"
+    assert shown["add_labels"] == ["Label_7"]
+    assert sum(1 for p in fake.paths() if p == f"GET {API_PATH}/labels") == 1
 
 
 def test_a_bad_filter_id_is_refused_before_any_request(make_session):

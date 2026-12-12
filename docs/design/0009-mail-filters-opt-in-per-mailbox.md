@@ -36,8 +36,8 @@ delete them, within limits the server checks.
   --filters` ask for `gmail.settings.basic` as well. The server follows the grant as ADR 0005
   says: it offers `create_filter` and `delete_filter` only when the grant holds exactly the
   scopes of a sign-in with `--filters`, alone or with `--manage` and `--send`.
-- **`create_filter` takes Gmail's criteria and a fixed set of actions:** add one label (one of
-  the mailbox's own, or starred or important), skip the inbox, mark read, mark not important,
+- **`create_filter` takes Gmail's criteria and a fixed set of actions:** add one of the
+  mailbox's own labels, star, mark important or not important, skip the inbox, mark read,
   and never send to Spam. It refuses to forward, to add `TRASH` or `SPAM`, and any other
   system label. Forwarding, deleting and marking spam stay something the owner sets in Gmail.
 - **`delete_filter`** removes one filter by id. A filter is the one more thing a tool deletes
@@ -54,9 +54,17 @@ This amends ADR 0005's scopes for a mailbox that opts in, and the invariants in 
   set these tools to **Always ask**, and to look at `list_filters` now and then.
 - A filter can't send mail on, delete it or mark it as spam, so a steered chat can't set up
   silent forwarding or deletion through this server.
-- A stolen refresh token for such a mailbox can do more than the tools: set an auto-reply that
-  sends mail to everyone who writes, change IMAP and POP access, and change the primary
-  address's name and signature. It could already read everything, and with `--send` send.
+- `never_spam` lets a steered chat wave a sender past Gmail's spam filter: phishing from that
+  sender then lands in the inbox, marked important if the filter says so. The approval
+  prompt shows the sender and the flag; the owner chose to keep the action.
+- `delete_filter` can remove a filter the owner made in Gmail, including one that forwards,
+  trashes or marks spam, which no tool here can make again. Its answer gives the whole
+  filter, so the owner can set it up again in Gmail.
+- A stolen refresh token for such a mailbox can do more than the tools. It can make any
+  filter Gmail allows, one that trashes, marks spam or forwards to an address the owner has
+  already verified included; set an auto-reply that sends mail to everyone who writes;
+  change IMAP and POP access; and change the primary address's name and signature. It could
+  already read everything, and with `--send` send.
 - A filter with a `query` applies Gmail's search syntax to new mail, which the server passes
   through. Gmail checks it.
 - Opting in or out means signing in again, made by the owner at a terminal.
