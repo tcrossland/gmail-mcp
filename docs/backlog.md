@@ -11,7 +11,7 @@ and move its user-facing outcome to Unreleased in CHANGELOG.md. Now names the ac
 plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- (none — no active plan)
+- Mail filters: `docs/plans/mail-filters.md` (ADR 0009)
 
 ## Next
 
@@ -19,7 +19,6 @@ plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Later / maybe
 - Drop the caveat about addresses at other providers — chore — value: L, effort: L — Gmail's help says it removes **Send mail as** for addresses at other providers in January 2027, existing entries included. Once Gmail no longer lists one, delete the "An address at another mail provider may bounce" bullet in `docs/tools.md`. Dropped on 2026-12-12: reading `smtpMsa` to warn about or refuse such an address isn't needed, since the server follows Gmail's list (ADR 0007), so it stops offering them with no change, and the bullet covers the weeks until then. If Gmail still lists one in February 2027, reopen that work
-- Mail filters (`list_filters`, `create_filter`) — feat — value: M, effort: H — needs `gmail.settings.basic`, so an ADR, a change to the scope invariant and its own opt-in; a filter that forwards or deletes is a standing rule
 - Workspace sensitivity labels — feat — value: L, effort: M — the built-in Gmail connector applies them; the scope it needs is unchecked
 
 ## Parked (with reason)

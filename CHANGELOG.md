@@ -16,10 +16,14 @@ yourself.
   `<img src="cid:att0">`. See "Attachments" in `docs/tools.md`.
 - `search_threads` takes `messages_per_thread`, up to 5, to give each thread's earlier
   messages beside its latest.
+- `list_filters` shows a mailbox's Gmail filters. `--filters` at sign-in adds tools that make
+  and delete filters, which can't forward, trash or mark spam. See "Filters" in
+  `docs/tools.md`.
 
 ### Tools
 
-- none
+- `list_filters`, for every mailbox.
+- `create_filter` and `delete_filter`, for a mailbox signed in with `--filters`.
 
 ## [0.1.0] - 2026-12-12
 

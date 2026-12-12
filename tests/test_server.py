@@ -47,6 +47,7 @@ def test_registers_exactly_the_read_and_draft_tools(make_session):
     [
         ("list_accounts", {}, {}),
         ("list_labels", {}, {("GET", f"{API_PATH}/labels"): {"labels": []}}),
+        ("list_filters", {}, {("GET", f"{API_PATH}/settings/filters"): {}}),
         ("search_threads", {"query": "x"}, {("GET", f"{API_PATH}/threads"): {}}),
         (
             "get_message",
@@ -94,6 +95,7 @@ READ_ONLY = {
     "get_thread": True,
     "get_message": True,
     "list_labels": True,
+    "list_filters": True,
     "list_drafts": True,
     "get_draft": True,
     "create_draft": False,
@@ -120,6 +122,7 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
     session, fake = make_session(
         {
             ("GET", f"{API_PATH}/labels"): {"labels": []},
+            ("GET", f"{API_PATH}/settings/filters"): {"filter": [{"id": "f1"}]},
             ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
             ("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": []},
             ("GET", f"{API_PATH}/messages/m1"): {"id": "m1", "threadId": "t1", "payload": {}},
@@ -137,6 +140,7 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
         "get_thread": {"thread_id": "t1"},
         "get_message": {"message_id": "m1"},
         "list_labels": {},
+        "list_filters": {},
         "list_drafts": {},
         "get_draft": {"draft_id": "d1"},
         "create_draft": {"to": ["a@example.org"], "body": "hi", "reply_to_message_id": "m1"},
@@ -255,6 +259,7 @@ def test_an_unexpected_error_is_logged_with_where_it_failed_but_not_its_message(
 
 MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 SEND = "https://www.googleapis.com/auth/gmail.send"
+FILTERS = "https://www.googleapis.com/auth/gmail.settings.basic"
 NOTHING = oauth.Capabilities()
 
 
@@ -297,12 +302,12 @@ def test_a_server_says_whether_its_mailbox_can_change_mail(make_session):
     session, _ = make_session({})
     plain = server.build_server(session)
     assert "cannot send mail" in plain.instructions
-    assert "cannot delete or label" in plain.instructions
+    assert "cannot delete, trash or label" in plain.instructions
     assert call(plain, "list_accounts", {})["accounts"][0]["can_change_mail"] is False
 
     managing = server.build_server(session, manage=True)
     assert "cannot send mail" in managing.instructions
-    assert "cannot delete or label" not in managing.instructions
+    assert "cannot delete, trash or label" not in managing.instructions
     assert call(managing, "list_accounts", {})["accounts"][0]["can_change_mail"] is True
 
 
@@ -325,7 +330,7 @@ def test_a_server_says_whether_its_mailbox_can_send(make_session):
     sending = server.build_server(session, send=True)
     assert "cannot send" not in sending.instructions
     assert "can send" in sending.instructions
-    assert "cannot delete or label" in sending.instructions
+    assert "cannot delete, trash or label" in sending.instructions
     account = call(sending, "list_accounts", {})["accounts"][0]
     assert (account["can_send"], account["can_change_mail"]) == (True, False)
 
@@ -364,8 +369,8 @@ def serving(monkeypatch, scope, routes=None):
     built = []
     real_build = server.build_server
 
-    def spy(session, manage=False, send=False):
-        made = real_build(session, manage, send)
+    def spy(session, manage=False, send=False, *, filters=False):
+        made = real_build(session, manage, send, filters=filters)
         monkeypatch.setattr(made, "run", lambda *_a, **_k: None)
         built.append(made)
         return made
@@ -386,6 +391,14 @@ def serving(monkeypatch, scope, routes=None):
             server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
         ),
         (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, FILTERS)), server.TOOL_NAMES + server.FILTER_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND, FILTERS)),
+            server.TOOL_NAMES
+            + server.MANAGE_TOOL_NAMES
+            + server.SEND_TOOL_NAMES
+            + server.FILTER_TOOL_NAMES,
+        ),
     ],
 )
 def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
@@ -408,6 +421,14 @@ def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
             server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
         ),
         (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, FILTERS)), server.TOOL_NAMES + server.FILTER_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND, FILTERS)),
+            server.TOOL_NAMES
+            + server.MANAGE_TOOL_NAMES
+            + server.SEND_TOOL_NAMES
+            + server.FILTER_TOOL_NAMES,
+        ),
     ],
 )
 def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):

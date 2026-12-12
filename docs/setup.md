@@ -242,12 +242,13 @@ Restart Claude Code sessions in the mail folder, then list each new tool under `
 ]
 ```
 
-To opt out, run the same command without `--manage` and remove those rules.
+To opt out, run the same command without `--manage` and remove those rules. A sign-in keeps
+only the flags given on it: add `--send` and `--filters` too if the mailbox has them.
 
 ### Tools that send mail
 
 To let Claude send, reply and forward from this mailbox, sign in with `--send`, keeping
-`--manage` if the mailbox has it. The tools and what opting in risks are under
+`--manage` and `--filters` if the mailbox has them. The tools and what opting in risks are under
 [Tools that send mail](tools.md#tools-that-send-mail).
 
 ```bash
@@ -271,11 +272,31 @@ leaving. To opt out, run the command without `--send` and remove those rules.
 A mailbox can also draft and send from other addresses you have verified for it in Gmail.
 See [Sending from another address](tools.md#sending-from-another-address).
 
+### Tools that make filters
+
+To let Claude make and delete Gmail filters in this mailbox, sign in with `--filters`,
+keeping `--manage` and `--send` if the mailbox has them. The tools and what opting in risks
+are under [Filters](tools.md#filters).
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp login --alias <alias> --email <address> --relink --filters
+```
+
+Tick every box on Google's consent screen. Restart Claude Code sessions in the mail folder,
+then add the two tools under `ask`, never `allow`:
+
+```json
+"mcp__gmail-<alias>__create_filter",
+"mcp__gmail-<alias>__delete_filter"
+```
+
+To opt out, run the command without `--filters` and remove those rules.
+
 ## The command line
 
 | Command | What it does |
 |---|---|
-| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again; `--manage` adds the tools that change mail and `--send` the ones that send it. |
+| `gmail-mcp remote link` | Signs in and stores the mailbox's client and token in Secret Manager only. `--relink` signs in again; `--manage` adds the tools that change mail, `--send` the ones that send it and `--filters` the ones that make and delete filters. |
 | `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
 | `gmail-mcp remote rotate` | Replaces the service's bearer token. |
 | `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
@@ -283,7 +304,7 @@ See [Sending from another address](tools.md#sending-from-another-address).
 | `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
 | `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
 | `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
-| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token; `--manage` adds the tools that change mail and `--send` the ones that send it. |
+| `gmail-mcp login` | Signs in to the mailbox in your browser and stores the token in the Keychain. `--relink` replaces a linked token; `--manage` adds the tools that change mail, `--send` the ones that send it and `--filters` the ones that make and delete filters. |
 | `gmail-mcp status` | Checks the Keychain's token reaches the expected address. |
 | `gmail-mcp logout` | Revokes the token and removes it from the Keychain; `--forget-client` removes the client too, and `--keep-grant` leaves the token valid for a deployed server. |
 | `gmail-mcp serve` | Runs the MCP server over stdio. Claude Code starts it. |

@@ -222,8 +222,8 @@ approval**. The new tools appear there without removing and adding the connector
 2026-12-10).
 
 To opt out, run the same command without `--manage`. The server then starts without these
-tools. Every later `--relink` needs `--manage` again to keep them: a sign-in asks Google
-only for what its flags name.
+tools. Every later `--relink` needs `--manage` again to keep them, and `--send` and
+`--filters` likewise: a sign-in asks Google only for what its flags name.
 
 For a mailbox linked with `gmail-mcp login`, add `--manage` to `login --relink` instead, then
 copy the token to the service as the next section describes. The local server and the remote
@@ -238,7 +238,7 @@ under [Tools that send mail](tools.md#tools-that-send-mail). Read what opting in
 there first: sent mail can't be recalled, and your approval of each call is the only check on
 where it goes.
 
-Sign in again with the flag, keeping `--manage` if the mailbox has it:
+Sign in again with the flag, keeping `--manage` and `--filters` if the mailbox has them:
 
 ```bash
 cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink --send
@@ -262,6 +262,31 @@ deployed service.
 A mailbox can also draft and send from other addresses you have verified for it in Gmail,
 with no further sign-in. See
 [Sending from another address](tools.md#sending-from-another-address).
+
+## Letting a mailbox manage filters
+
+A mailbox signed in with `--filters` also gets `create_filter` and `delete_filter`, listed
+under [Filters](tools.md#filters). Read what opting in risks there first: a filter keeps
+acting on new mail with no one approving it.
+
+Sign in again with the flag, keeping `--manage` and `--send` if the mailbox has them:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote link --alias <alias> --email <address> --project <project-id> --region <region> --relink --filters
+```
+
+The sign-in asks for one more scope, `gmail.settings.basic`: tick every box on Google's
+consent screen. A service deployed before these tools existed needs the new code first, so
+run `remote deploy` as under [Updating the server](#updating-the-server).
+
+Then, in claude.ai, set the two tools to **Always ask** on the connector's page, and answer
+each prompt with **Allow once**. They arrive on **Needs approval**, which a scheduled task
+doesn't stop for, so set them before anything else uses the mailbox.
+
+To opt out, sign in again without `--filters`. Filters already made stay in Gmail until you
+delete them there or with `delete_filter`. As with `--manage`, a mailbox linked with
+`gmail-mcp login` takes the flag on `login --relink`, and shares its choice with its
+deployed service.
 
 ## A mailbox also linked for Claude Code
 

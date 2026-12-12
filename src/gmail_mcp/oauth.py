@@ -6,6 +6,7 @@ client. The loopback listener and the browser live in `cli`.
 
 import base64
 import hashlib
+import itertools
 import json
 import secrets
 import time
@@ -32,9 +33,20 @@ MANAGE_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
 SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 
 
-def scopes(manage: bool = False, send: bool = False) -> tuple[str, ...]:
+# Asked for only when the owner signs a mailbox in with --filters: making and deleting
+# filters. It also reaches other settings, such as the auto-reply, which no tool uses. See
+# ADR 0009.
+FILTERS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic"
+
+
+def scopes(manage: bool = False, send: bool = False, filters: bool = False) -> tuple[str, ...]:
     """The scopes a sign-in asks for, and the only ones its grant may hold."""
-    return (*SCOPES, *((MANAGE_SCOPE,) if manage else ()), *((SEND_SCOPE,) if send else ()))
+    return (
+        *SCOPES,
+        *((MANAGE_SCOPE,) if manage else ()),
+        *((SEND_SCOPE,) if send else ()),
+        *((FILTERS_SCOPE,) if filters else ()),
+    )
 
 
 @dataclass(frozen=True)
@@ -43,16 +55,16 @@ class Capabilities:
 
     manage: bool = False
     send: bool = False
+    filters: bool = False
 
 
 def capabilities(granted: str) -> Capabilities | None:
     """What a grant's space-separated scopes allow, or None when they aren't exactly the
-    scopes of one of the four sign-ins."""
+    scopes of one of the eight sign-ins."""
     held = set(granted.split())
-    for manage in (False, True):
-        for send in (False, True):
-            if held == set(scopes(manage, send)):
-                return Capabilities(manage=manage, send=send)
+    for manage, send, filters in itertools.product((False, True), repeat=3):
+        if held == set(scopes(manage, send, filters)):
+            return Capabilities(manage=manage, send=send, filters=filters)
     return None
 
 
@@ -117,6 +129,7 @@ def new_auth_request(
     *,
     manage: bool = False,
     send: bool = False,
+    filters: bool = False,
 ) -> AuthRequest:
     """Build the consent URL with a fresh state and PKCE (S256) verifier."""
     state = token(32)
@@ -126,7 +139,7 @@ def new_auth_request(
         "client_id": client.client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(scopes(manage, send)),
+        "scope": " ".join(scopes(manage, send, filters)),
         "state": state,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
@@ -152,10 +165,12 @@ def code_from_callback(query: str, expected_state: str) -> str:
     return code
 
 
-def check_granted_scopes(granted: str, manage: bool = False, send: bool = False) -> None:
+def check_granted_scopes(
+    granted: str, manage: bool = False, send: bool = False, filters: bool = False
+) -> None:
     """Refuse a grant that lacks a scope (Google's consent screen lets each be unticked) or
     carries any scope beyond those this sign-in asked for."""
-    wanted = set(scopes(manage, send))
+    wanted = set(scopes(manage, send, filters))
     granted_set = set(granted.split())
     missing = wanted - granted_set
     if missing:

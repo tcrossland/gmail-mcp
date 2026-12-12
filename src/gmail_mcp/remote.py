@@ -82,6 +82,7 @@ def build_http_app(
     expected_sha256: str,
     manage: bool = False,
     send: bool = False,
+    filters: bool = False,
 ) -> ASGIApp:
     """The mailbox's tools at `/mcp`, behind the bearer check, answering only `public_hosts`.
 
@@ -91,7 +92,7 @@ def build_http_app(
         raise ValueError("at least one public host is needed")
     if not SHA256_HEX.fullmatch(expected_sha256):
         raise ValueError("the bearer token's SHA-256 must be 64 lower-case hex characters")
-    app = build_server(session, manage, send).streamable_http_app(
+    app = build_server(session, manage, send, filters=filters).streamable_http_app(
         streamable_http_path=MCP_PATH,
         stateless_http=True,
         json_response=True,

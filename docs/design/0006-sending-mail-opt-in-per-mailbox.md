@@ -1,7 +1,8 @@
 # ADR 0006 — Sending mail, opt-in per mailbox
 
 **Status:** accepted   **Date:** 2026-12-10
-**Amended by:** [ADR 0007](0007-sending-from-other-addresses.md), on which address mail is from.
+**Amended by:** [ADR 0007](0007-sending-from-other-addresses.md), on which address mail is from,
+and [ADR 0009](0009-mail-filters-opt-in-per-mailbox.md), which adds a third flag.
 
 ## Context
 
@@ -34,7 +35,7 @@ A mailbox can opt in to sending. One that hasn't gets no tool that sends.
   only the flags given on it.
 - **The server follows the grant.** At start-up it reads the scopes Google reports and
   registers the sending tools only when `gmail.send` is among them and the whole set is one
-  of the four a sign-in can produce. Any other set, or a failed refresh, registers the read
+  of the four a sign-in can produce (eight since ADR 0009 added `--filters`). Any other set, or a failed refresh, registers the read
   and draft tools only.
 - **The sending tools** match the built-in connector's: `send_message` (a new message, or a
   draft that already exists), `reply` (optionally to everyone) and `forward` (with the
