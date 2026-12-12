@@ -321,13 +321,26 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         return {name: found.items} | more
 
     @tool(annotations=READ)
-    def search_threads(query: str, max_results: int = 10, page_token: str | None = None) -> dict:
+    def search_threads(
+        query: str,
+        max_results: int = 10,
+        page_token: str | None = None,
+        messages_per_thread: int = 1,
+    ) -> dict:
         """Search this mailbox with Gmail search syntax (e.g. 'from:x newer_than:7d').
         Returns threads, newest first, each with its latest message's headers, snippet and
-        the names of its attachments.
+        the names of its attachments. messages_per_thread, up to 5, adds the messages before
+        the latest as earlier, newest first, in the same form; 1, the default, gives the
+        latest alone.
         max_results is at most 50. When there are more, the result has next_page_token: call
         again with the same query and max_results, and that as page_token."""
-        found = call(gmail.search_threads, query, max_results, page_token or None)
+        found = call(
+            gmail.search_threads,
+            query,
+            max_results,
+            page_token or None,
+            messages_per_thread=messages_per_thread,
+        )
         return labelled({"query": query} | page(found, "threads"))
 
     @tool(annotations=READ)

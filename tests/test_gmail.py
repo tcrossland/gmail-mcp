@@ -231,6 +231,58 @@ def test_a_thread_within_the_budget_is_returned_whole(make_session):
     assert not any(b["truncated"] for b in bodies)
 
 
+def thread_of(count: int) -> dict:
+    """A search that finds one thread of `count` messages, m1 the oldest."""
+    messages = [
+        {"id": f"m{n}", "threadId": "t1", "payload": {"headers": headers(Subject=f"S{n}")}}
+        for n in range(1, count + 1)
+    ]
+    return {
+        ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
+        ("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": messages},
+    }
+
+
+def test_a_search_gives_the_latest_message_alone_unless_asked(make_session):
+    session, _ = make_session(thread_of(5))
+
+    (result,) = gmail.search_threads(session, "x", 10).items
+
+    assert result["latest"]["message_id"] == "m5"
+    assert result["message_count"] == 5
+    assert "earlier" not in result
+
+
+def test_a_search_can_give_the_messages_before_the_latest_newest_first(make_session):
+    session, fake = make_session(thread_of(5))
+
+    (result,) = gmail.search_threads(session, "x", 10, messages_per_thread=3).items
+
+    assert result["latest"]["message_id"] == "m5"
+    assert [m["message_id"] for m in result["earlier"]] == ["m4", "m3"]
+    assert result["earlier"][0]["subject"] == "S4"
+    assert fake.paths().count(f"GET {API_PATH}/threads/t1") == 1, "one fetch, as before"
+
+
+@pytest.mark.parametrize(("count", "earlier"), [(0, []), (1, []), (2, ["m1"])])
+def test_a_short_thread_gives_what_it_has(make_session, count, earlier):
+    session, _ = make_session(thread_of(count))
+
+    (result,) = gmail.search_threads(session, "x", 10, messages_per_thread=5).items
+
+    assert [m["message_id"] for m in result["earlier"]] == earlier
+
+
+@pytest.mark.parametrize("count", [0, 6, -1])
+def test_messages_per_thread_outside_one_to_five_is_refused_before_any_request(make_session, count):
+    session, fake = make_session(thread_of(5))
+
+    with pytest.raises(gmail.GmailError, match="from 1 to 5"):
+        gmail.search_threads(session, "x", 10, messages_per_thread=count)
+
+    assert fake.requests == []
+
+
 def test_search_results_keep_the_listing_order_when_fetched_together(make_session):
     ids = [f"t{n}" for n in range(20)]
     routes = {("GET", f"{API_PATH}/threads"): {"threads": [{"id": i} for i in ids]}}

@@ -12,7 +12,7 @@ eighteen more that change mail, and one signed in with `--send` gets three that 
 | Tool | What it does |
 |---|---|
 | `list_accounts` | Names the mailbox, its address, the addresses its mail can be from and the server's version. |
-| `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. Each result names the attachments of the thread's latest message. |
+| `search_threads` | Searches with Gmail search syntax, such as `from:x newer_than:7d`, up to 50 threads a page. Each result gives the thread's latest message, with the names of its attachments; `messages_per_thread`, up to 5, adds the messages before it as `earlier`. |
 | `get_thread` | Reads every message in a thread as plain text, and lists each one's attachments. With `format` set to `headers` it returns each message's headers, snippet and attachment names, with no body, to scan a long thread. |
 | `get_message` | Reads one message as plain text. `format` set to `headers` returns its headers, snippet and attachment names, with no body, and `html` its HTML as it came, cut at 100,000 characters. |
 | `list_labels` | Lists the mailbox's labels. |

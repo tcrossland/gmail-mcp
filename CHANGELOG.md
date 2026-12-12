@@ -14,6 +14,8 @@ yourself.
   Code. See `docs/remote.md`.
 - A picture attached to new mail with `inline` set shows inside the HTML text, as
   `<img src="cid:att0">`. See "Attachments" in `docs/tools.md`.
+- `search_threads` takes `messages_per_thread`, up to 5, to give each thread's earlier
+  messages beside its latest.
 
 ### Tools
 

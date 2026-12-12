@@ -438,6 +438,22 @@ def test_a_search_result_says_how_to_get_the_next_page(make_session):
     assert dict(fake.requests[-1].url.params)["pageToken"] == "tok-1"
 
 
+def test_the_tool_passes_messages_per_thread_on(make_session):
+    messages = [{"id": f"m{n}", "threadId": "t1"} for n in (1, 2, 3)]
+    session, _ = make_session(
+        {
+            ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
+            ("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": messages},
+        }
+    )
+    mcp_server = server.build_server(session)
+
+    result = call(mcp_server, "search_threads", {"query": "x", "messages_per_thread": 2})
+
+    (thread,) = result["threads"]
+    assert [m["message_id"] for m in thread["earlier"]] == ["m2"]
+
+
 def test_the_last_page_of_a_listing_names_no_next_page(make_session):
     session, _ = make_session(
         {
