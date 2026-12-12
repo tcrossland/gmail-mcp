@@ -279,7 +279,7 @@ See [Sending from another address](tools.md#sending-from-another-address).
 | `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
 | `gmail-mcp remote rotate` | Replaces the service's bearer token. |
 | `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
-| `gmail-mcp remote pull` | Copies a mailbox linked with `remote link` from Secret Manager to the Keychain, for Claude Code. `--replace` overwrites a different token there without revoking it. |
+| `gmail-mcp remote pull` | Copies a mailbox linked with `remote link` from Secret Manager to the Keychain, for Claude Code. `--replace` overwrites different entries there without revoking the old token. |
 | `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
 | `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
 | `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |

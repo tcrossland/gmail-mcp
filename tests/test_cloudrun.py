@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 
+import keyring.errors
 import pytest
 from conftest import MemoryBackend
 
@@ -923,31 +924,91 @@ def test_pull_refuses_an_address_for_another_mailbox_and_writes_nothing():
 def test_pull_refuses_to_overwrite_another_token_without_replace():
     fake = linked_fake()
     backend = MemoryBackend({("gmail-mcp", "work/refresh-token"): "1//older"})
-    with pytest.raises(cloudrun.DeployError, match="--replace"):
+    with pytest.raises(cloudrun.DeployError, match="refresh-token.*--replace"):
         cloudrun.pull(make_cloud(fake)[0], backend)
     assert keychain_of(backend) == {"work/refresh-token": "1//older"}
 
 
-def test_pull_with_replace_overwrites_the_token_and_revokes_nothing():
+def test_pull_refuses_to_overwrite_another_client_without_replace():
+    other = '{"client_id": "other", "client_secret": "only-copy"}'
+    backend = MemoryBackend({("gmail-mcp", "work/client"): other})
+    with pytest.raises(cloudrun.DeployError, match="client.*--replace"):
+        cloudrun.pull(make_cloud(linked_fake())[0], backend)
+    assert keychain_of(backend) == {"work/client": other}
+
+
+def test_pull_with_replace_overwrites_every_entry_and_revokes_nothing():
     fake = linked_fake()
-    backend = MemoryBackend({("gmail-mcp", "work/refresh-token"): "1//older"})
+    backend = MemoryBackend(
+        {
+            ("gmail-mcp", "work/client"): '{"client_id": "other", "client_secret": "x"}',
+            ("gmail-mcp", "work/address"): "old@example.com",
+            ("gmail-mcp", "work/refresh-token"): "1//older",
+        }
+    )
 
     assert cloudrun.pull(make_cloud(fake)[0], backend, replace=True) is True
 
-    assert keychain_of(backend)["work/refresh-token"] == "1//linked"
+    assert keychain_of(backend) == {
+        "work/client": CLIENT_JSON,
+        "work/refresh-token": "1//linked",
+        "work/address": EMAIL,
+    }
     assert all("revoke" not in " ".join(argv) for argv, _ in fake.calls)
 
 
-def test_pull_of_the_token_the_keychain_already_holds_writes_nothing():
-    fake = linked_fake()
-    held = {("gmail-mcp", "work/refresh-token"): "1//linked"}
+def test_pull_of_entries_the_keychain_already_holds_writes_nothing():
+    held = {
+        ("gmail-mcp", "work/client"): CLIENT_JSON,
+        ("gmail-mcp", "work/address"): EMAIL,
+        ("gmail-mcp", "work/refresh-token"): "1//linked",
+    }
     backend = MemoryBackend(held)
-    cloud, said, _ = make_cloud(fake)
+    cloud, said, _ = make_cloud(linked_fake())
 
     assert cloudrun.pull(cloud, backend) is False
 
     assert backend.items == held
     assert any("nothing changed" in line for line in said)
+
+
+def test_pull_with_the_same_token_fills_in_a_missing_address():
+    backend = MemoryBackend({("gmail-mcp", "work/refresh-token"): "1//linked"})
+    assert cloudrun.pull(make_cloud(linked_fake())[0], backend) is True
+    assert keychain_of(backend)["work/address"] == EMAIL
+    assert keychain_of(backend)["work/client"] == CLIENT_JSON
+
+
+class FailingBackend(MemoryBackend):
+    def __init__(self, failing):
+        super().__init__()
+        self.failing = failing
+
+    def set_password(self, service_name, username, password):
+        if username == self.failing:
+            raise keyring.errors.PasswordSetError("denied")
+        super().set_password(service_name, username, password)
+
+
+def test_a_failed_keychain_write_is_a_deploy_error_and_the_token_is_written_last():
+    backend = FailingBackend("work/address")
+    with pytest.raises(cloudrun.DeployError, match="work/address.*--replace") as raised:
+        cloudrun.pull(make_cloud(linked_fake())[0], backend)
+    assert keychain_of(backend) == {"work/client": CLIENT_JSON}
+    assert "1//linked" not in str(raised.value)
+
+
+def test_a_client_in_secret_manager_that_isnt_valid_names_remote_link():
+    fake = linked_fake()
+    fake.secrets[f"{SERVICE}-client"] = {1: ["{}", "ENABLED"]}
+    with pytest.raises(cloudrun.DeployError, match="remote link --relink --client-file"):
+        cloudrun.pull(make_cloud(fake)[0], MemoryBackend())
+
+
+def test_pull_reaches_nothing_regional():
+    fake = linked_fake()
+    cloudrun.pull(make_cloud(fake)[0], MemoryBackend())
+    assert not [argv for argv, _ in fake.calls if any(a.startswith("--region") for a in argv)]
 
 
 def test_remote_pull_takes_replace_and_no_region():

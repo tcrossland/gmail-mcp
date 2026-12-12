@@ -27,8 +27,9 @@ Keychain through `keyring`. The mailbox is then in the same state as one linked 
 and deployed.
 
 - No sign-in, consent screen or revoke. The Keychain gets the token the service runs on.
-- A different token already in the Keychain is refused unless `--replace` is passed, and is
-  never revoked, since revoking it could end the shared grant.
+- A Keychain entry with a different value (client, token or address) is overwritten only
+  with `--replace`, since an imported client's secret may exist nowhere else. An old token
+  is never revoked, since revoking it could end the shared grant.
 - Secret values reach the process on `gcloud`'s standard output and the Keychain through
   `keyring`, never as a command's arguments, and are never printed.
 

@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import Protocol
 
 import httpx2
+import keyring.errors
 
 from . import store
 from .oauth import AuthError, Client, client_from_json
@@ -745,11 +746,13 @@ def pull(c: Cloud, backend: store.Backend | ModuleType, replace: bool = False) -
 
     The local server and the deployed one then share one token, as for a mailbox linked with
     `login` and deployed. Nothing is revoked: a second token under the same client, or a
-    revoke of the old Keychain token, could end the grant the service runs on. Returns True
-    when it wrote, False when the Keychain already held this token.
+    revoke of the old Keychain token, could end the grant the service runs on. An entry the
+    Keychain holds with another value is overwritten only with `replace`, since a client's
+    secret may exist nowhere else. Returns True when it wrote, False when the Keychain
+    already matched.
     """
     t = c.target
-    values = {}
+    wanted = {}
     for name in KEYCHAIN_SECRETS:
         value = (secret_value(c, name) or "").strip()
         if not value:
@@ -757,23 +760,49 @@ def pull(c: Cloud, backend: store.Backend | ModuleType, replace: bool = False) -
                 f"{t.secret(name)} isn't in Secret Manager: link the mailbox with "
                 "`gmail-mcp remote link` first"
             )
-        check_value(t, name, value)
-        values[name] = value
-    held = store.load_refresh_token(t.alias, backend)
-    if held is not None and held.strip() == values["refresh-token"] and not replace:
-        c.say(f"The Keychain already holds {t.alias}'s token from Secret Manager; nothing changed.")
-        return False
-    if held is not None and not replace:
+        try:
+            check_value(t, name, value)
+        except DeployError as error:
+            if name != "client":
+                raise
+            raise DeployError(
+                f"the OAuth client in {t.secret(name)} isn't valid; store it again with "
+                "`gmail-mcp remote link --relink --client-file <file>`"
+            ) from error
+        wanted[name] = value
+    held = {
+        "client": store.load_client(t.alias, backend),
+        "address": store.load_address(t.alias, backend),
+        "refresh-token": store.load_refresh_token(t.alias, backend),
+    }
+    differing = [name for name, value in held.items() if value and value != wanted[name]]
+    if differing and not replace:
         raise DeployError(
-            f"the Keychain already holds another token for {t.alias}. To overwrite it with the "
-            "one in Secret Manager, pass --replace; it isn't revoked, so nothing else stops"
+            f"the Keychain holds another {' and '.join(differing)} for {t.alias}. To overwrite "
+            "it with what Secret Manager holds, pass --replace; nothing is revoked"
         )
-    store.save_client(t.alias, values["client"], backend)
-    store.save_address(t.alias, values["address"], backend)
-    store.save_refresh_token(t.alias, values["refresh-token"], backend)
+    writes = [name for name in ("client", "address", "refresh-token") if held[name] != wanted[name]]
+    if not writes:
+        c.say(
+            f"The Keychain already holds {t.alias}'s entries from Secret Manager; nothing changed."
+        )
+        return False
+    save = {
+        "client": store.save_client,
+        "address": store.save_address,
+        "refresh-token": store.save_refresh_token,
+    }
+    try:
+        for name in writes:  # the token last, so a mailbox is never left with only a token
+            save[name](t.alias, wanted[name], backend)
+    except keyring.errors.KeyringError as error:
+        raise DeployError(
+            f"couldn't write {t.alias}/{name} to the Keychain ({type(error).__name__}); it may "
+            "hold part of the copy. Run the same command with --replace to complete it"
+        ) from None
     c.say(
-        f"Copied {t.alias}'s client, token and address to the Keychain; the deployed server "
-        "shares the token. Next: `gmail-mcp status`, then docs/setup.md from step 4."
+        f"Copied {t.alias}'s {', '.join(writes)} to the Keychain; the deployed server shares "
+        "the token. Next: `gmail-mcp status`, then docs/setup.md from step 4."
     )
     return True
 

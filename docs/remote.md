@@ -272,8 +272,9 @@ from Secret Manager to the Keychain:
 cd /path/to/gmail-mcp && uv run gmail-mcp remote pull --alias <alias> --email <address> --project <project-id>
 ```
 
-No browser opens and nothing is revoked. If the Keychain already holds a different token for
-the alias, it stops; `--replace` overwrites that token without revoking it. Then check the
+No browser opens and nothing is revoked. If the Keychain already holds a different client,
+token or address for the alias, it stops: a client imported for this Mac may exist nowhere
+else. `--replace` overwrites them, without revoking the old token. Then check the
 token with `gmail-mcp status` and carry on from step 4 of [setup.md](setup.md). The reasoning
 is in [ADR 0008](design/0008-copy-a-remote-linked-mailbox-to-the-keychain.md).
 
