@@ -40,7 +40,7 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 ## Stage 4 — docs, review and the owner's check   [current]
 - [x] `docs/tools.md`, `docs/setup.md`, `docs/remote.md`, README, SECURITY.md, CHANGELOG,
       backlog
-- [ ] `minnel:code-reviewer` at high, on the branch diff
+- [x] `minnel:code-reviewer` at high, on the branch diff
 - [ ] Owner: sign a mailbox in again with `--filters`; create, list and delete a harmless
       filter
 - Acceptance: the Definition of Done holds; the owner's check passes.
@@ -60,9 +60,10 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
   stolen `gmail.settings.basic` token can do with filters; `never_spam` and deleting an
   owner's filter are named as risks; `create_filter` answers from Gmail's reply when the
   label read fails; `delete_filter` gives the whole filter. `never_spam` stays: the
-  approved plan allowed it. Checks on the fixed tree (the commit after 83861e1):
+  approved plan allowed it. Checks on the fixed tree (5e75cae):
   `uv sync --locked` clean; `uv run pytest` 925 passed; ruff check and format clean;
-  `uv run ty check src` clean.
+  `uv run ty check src` clean. The re-run on 5e75cae found no Critical or Warning; its two
+  wording suggestions are applied, with the same checks clean (925 passed).
 
 ## Decisions
 - 2026-12-12 — `create_filter` takes one named argument per allowed action, not label ids, so a

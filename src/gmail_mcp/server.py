@@ -282,8 +282,8 @@ def build_server(
                 else "It cannot delete, trash or label mail itself. "
             )
             + (
-                "It can make and delete filters, which act on mail as it arrives; none "
-                "forwards, trashes or marks spam. "
+                "It can make and delete filters, which act on mail as it arrives; none it "
+                "makes forwards, trashes or marks spam. "
                 if filters
                 else ""
             )
@@ -490,7 +490,8 @@ def build_server(
 
 
 def _add_filter_tools(tool, labelled, call) -> None:
-    """The tools that make and delete filters. None forwards, trashes or marks spam."""
+    """The tools that make and delete filters. None makes a filter that forwards, trashes or
+    marks spam."""
 
     @tool(annotations=STANDING)
     def create_filter(

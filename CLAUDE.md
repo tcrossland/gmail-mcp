@@ -10,8 +10,9 @@ tokens. It sends mail only from a mailbox that opts in.
 - A tool that sends mail is exposed only in a mailbox signed in with `--send`. Tools that
   label, trash or delete mail, labels or drafts are exposed only in a mailbox signed in with
   `--manage`. Tools that create or delete a filter are exposed only in a mailbox signed in
-  with `--filters`, and no filter a tool makes forwards, trashes or marks spam. The only things one deletes permanently are a
-  draft, a label and a filter, never a received or sent message.
+  with `--filters`, and no filter a tool makes forwards, trashes or marks spam. The only
+  things one deletes permanently are a draft, a label and a filter, never a received or sent
+  message.
 - OAuth scopes are `gmail.readonly` and `gmail.compose`, plus `gmail.modify` only for a
   mailbox signed in with `--manage`, `gmail.send` only for one signed in with `--send` and
   `gmail.settings.basic` only for one signed in with `--filters`.
