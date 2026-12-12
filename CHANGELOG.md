@@ -8,6 +8,15 @@ yourself.
 
 ## [Unreleased]
 
+### Added
+
+- `gmail-mcp remote pull` adds a mailbox linked with `remote link` to the Keychain for Claude
+  Code. See `docs/remote.md`.
+
+### Tools
+
+- none
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

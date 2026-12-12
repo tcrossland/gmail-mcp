@@ -6,6 +6,7 @@ import sys
 import time
 
 import pytest
+from conftest import MemoryBackend
 
 from gmail_mcp import cli, cloudrun, oauth, remote
 
@@ -861,3 +862,101 @@ def test_a_deploy_limits_how_many_requests_an_instance_takes_at_once():
 
     assert "--concurrency=4" in deploy
     assert "--max-instances=2" in deploy
+
+
+def linked_fake(address=EMAIL):
+    """Secret Manager after `remote link`, with nothing in the Keychain."""
+    fake = FakeCloud(keychain={})
+    sign_in, revoke, _ = linker(address=address)
+    cloudrun.link(make_cloud(fake)[0], sign_in, revoke, client_json=CLIENT_JSON)
+    fake.calls.clear()
+    return fake
+
+
+def keychain_of(backend):
+    return {user: value for (_, user), value in backend.items.items()}
+
+
+def test_pull_copies_the_three_secrets_to_the_keychain_and_changes_nothing_in_the_cloud():
+    fake = linked_fake()
+    before = {name: dict(versions) for name, versions in fake.secrets.items()}
+    backend = MemoryBackend()
+    cloud, said, _ = make_cloud(fake)
+
+    assert cloudrun.pull(cloud, backend) is True
+
+    assert keychain_of(backend) == {
+        "work/client": CLIENT_JSON,
+        "work/refresh-token": "1//linked",
+        "work/address": EMAIL,
+    }
+    assert {name: dict(versions) for name, versions in fake.secrets.items()} == before
+    assert not [argv for argv, _ in fake.calls if argv[0] == "security"]
+    assert "1//linked" not in secret_arguments(fake) and '"cs"' not in secret_arguments(fake)
+    assert not [argv for argv, _ in fake.calls if argv[1] in ("run", "billing")]
+    assert not [line for line in said if "1//linked" in line or '"cs"' in line]
+    assert any("gmail-mcp status" in line for line in said)
+
+
+def test_pull_after_a_deploy_from_the_keychain_works_on_another_machine():
+    backend = MemoryBackend()
+    cloudrun.pull(make_cloud(deployed_fake())[0], backend)
+    assert keychain_of(backend)["work/refresh-token"] == "1//refresh"
+
+
+def test_pull_without_a_linked_mailbox_names_remote_link_and_writes_nothing():
+    backend = MemoryBackend()
+    with pytest.raises(cloudrun.DeployError, match="gmail-mcp remote link"):
+        cloudrun.pull(make_cloud(FakeCloud(keychain={}))[0], backend)
+    assert backend.items == {}
+
+
+def test_pull_refuses_an_address_for_another_mailbox_and_writes_nothing():
+    fake = linked_fake()
+    fake.secrets[f"{SERVICE}-address"] = {1: ["other@example.com", "ENABLED"]}
+    backend = MemoryBackend()
+    with pytest.raises(cloudrun.DeployError, match="other@example.com"):
+        cloudrun.pull(make_cloud(fake)[0], backend)
+    assert backend.items == {}
+
+
+def test_pull_refuses_to_overwrite_another_token_without_replace():
+    fake = linked_fake()
+    backend = MemoryBackend({("gmail-mcp", "work/refresh-token"): "1//older"})
+    with pytest.raises(cloudrun.DeployError, match="--replace"):
+        cloudrun.pull(make_cloud(fake)[0], backend)
+    assert keychain_of(backend) == {"work/refresh-token": "1//older"}
+
+
+def test_pull_with_replace_overwrites_the_token_and_revokes_nothing():
+    fake = linked_fake()
+    backend = MemoryBackend({("gmail-mcp", "work/refresh-token"): "1//older"})
+
+    assert cloudrun.pull(make_cloud(fake)[0], backend, replace=True) is True
+
+    assert keychain_of(backend)["work/refresh-token"] == "1//linked"
+    assert all("revoke" not in " ".join(argv) for argv, _ in fake.calls)
+
+
+def test_pull_of_the_token_the_keychain_already_holds_writes_nothing():
+    fake = linked_fake()
+    held = {("gmail-mcp", "work/refresh-token"): "1//linked"}
+    backend = MemoryBackend(held)
+    cloud, said, _ = make_cloud(fake)
+
+    assert cloudrun.pull(cloud, backend) is False
+
+    assert backend.items == held
+    assert any("nothing changed" in line for line in said)
+
+
+def test_remote_pull_takes_replace_and_no_region():
+    args = cli.parser().parse_args(
+        ["remote", "pull", "--alias", "work", "--email", EMAIL, "--project", "p1", "--replace"]
+    )
+    assert (args.action, args.replace, args.region) == ("pull", True, "")
+    with pytest.raises(SystemExit):
+        cli.parser().parse_args(
+            ["remote", "pull", "--alias", "work", "--email", EMAIL, "--project", "p1"]
+            + ["--region", "r"]
+        )

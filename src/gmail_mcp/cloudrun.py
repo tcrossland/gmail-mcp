@@ -17,10 +17,12 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from types import ModuleType
 from typing import Protocol
 
 import httpx2
 
+from . import store
 from .oauth import AuthError, Client, client_from_json
 from .remote import HEALTH_PATH, MCP_PATH, SHA256_HEX, new_bearer_token
 
@@ -736,6 +738,44 @@ def link(
         for name in changed:
             keep_newest(c, name)
         c.say(f"Linked {t.alias} ({t.email}). Next: `gmail-mcp remote deploy`.")
+
+
+def pull(c: Cloud, backend: store.Backend | ModuleType, replace: bool = False) -> bool:
+    """Copy the mailbox's client, token and address from Secret Manager to the Keychain.
+
+    The local server and the deployed one then share one token, as for a mailbox linked with
+    `login` and deployed. Nothing is revoked: a second token under the same client, or a
+    revoke of the old Keychain token, could end the grant the service runs on. Returns True
+    when it wrote, False when the Keychain already held this token.
+    """
+    t = c.target
+    values = {}
+    for name in KEYCHAIN_SECRETS:
+        value = (secret_value(c, name) or "").strip()
+        if not value:
+            raise DeployError(
+                f"{t.secret(name)} isn't in Secret Manager: link the mailbox with "
+                "`gmail-mcp remote link` first"
+            )
+        check_value(t, name, value)
+        values[name] = value
+    held = store.load_refresh_token(t.alias, backend)
+    if held is not None and held.strip() == values["refresh-token"] and not replace:
+        c.say(f"The Keychain already holds {t.alias}'s token from Secret Manager; nothing changed.")
+        return False
+    if held is not None and not replace:
+        raise DeployError(
+            f"the Keychain already holds another token for {t.alias}. To overwrite it with the "
+            "one in Secret Manager, pass --replace; it isn't revoked, so nothing else stops"
+        )
+    store.save_client(t.alias, values["client"], backend)
+    store.save_address(t.alias, values["address"], backend)
+    store.save_refresh_token(t.alias, values["refresh-token"], backend)
+    c.say(
+        f"Copied {t.alias}'s client, token and address to the Keychain; the deployed server "
+        "shares the token. Next: `gmail-mcp status`, then docs/setup.md from step 4."
+    )
+    return True
 
 
 def refresh_token(c: Cloud) -> None:

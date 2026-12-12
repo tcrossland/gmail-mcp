@@ -265,6 +265,18 @@ with no further sign-in. See
 
 ## A mailbox also linked for Claude Code
 
+To add Claude Code to a mailbox linked with `remote link`, copy its client, token and address
+from Secret Manager to the Keychain:
+
+```bash
+cd /path/to/gmail-mcp && uv run gmail-mcp remote pull --alias <alias> --email <address> --project <project-id>
+```
+
+No browser opens and nothing is revoked. If the Keychain already holds a different token for
+the alias, it stops; `--replace` overwrites that token without revoking it. Then check the
+token with `gmail-mcp status` and carry on from step 4 of [setup.md](setup.md). The reasoning
+is in [ADR 0008](design/0008-copy-a-remote-linked-mailbox-to-the-keychain.md).
+
 The local server and the remote one then use the same refresh token. `gmail-mcp login
 --relink` or `logout` revokes it at Google, which stops both. After a relink, copy the new
 token to the service:
@@ -281,6 +293,10 @@ cd /path/to/gmail-mcp && uv run gmail-mcp logout --alias <alias> --keep-grant --
 ```
 
 From then on, sign in again with `remote link --relink`.
+
+After `remote link --relink` on a mailbox that is still linked for Claude Code, the Keychain
+holds the revoked token. Copy the new one with `remote pull --replace`, then start a new
+Claude Code session.
 
 ## Removing remote access
 
