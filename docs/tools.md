@@ -103,12 +103,34 @@ in [ADR 0006](design/0006-sending-mail-opt-in-per-mailbox.md).
 `create_draft`, `send_message` and `reply` take `attachments`: up to 20 files and 10 MB
 together. A file is given in the call as base64, or named by the `message_id` and `part_id`
 of an attachment already in the mailbox, which the server fetches itself. `update_draft`
-refuses a draft that has files. In a reply that quotes the original, the files share the
-10 MB with the quoted text and the pictures it shows; `quote_original` false leaves the
-whole 10 MB to the files. A file's name can't be over 255 characters, or hold an encoded
-word such as `=?utf-8?b?...?=`, which a mail program may show as some other name. A reply
-that quotes lists the pictures it carried as `inline_pictures` in its result, as a forward
-does.
+refuses a draft that has files or pictures inside its text. In a reply that quotes the
+original, the files share the 10 MB with the quoted text and the pictures it shows;
+`quote_original` false leaves the whole 10 MB to the files. A file's name can't be over 255
+characters, or hold an encoded word such as `=?utf-8?b?...?=`, which a mail program may
+show as some other name. A reply that quotes lists the pictures it carried as
+`inline_pictures` in its result, as a forward does.
+
+A picture can show inside the text instead of as a file. Set `inline` to true on its
+attachment, give it an image type in `mime_type` (a file from the mailbox has one already),
+and point at it from `html_body` as `cid:attN`, N being its place in `attachments` counting
+from 0. Claude's built-in Gmail connector uses the same form. For a chart attached after a
+PDF:
+
+```json
+{
+  "html_body": "<p>This week's figures:</p><img src=\"cid:att1\">",
+  "attachments": [
+    {"message_id": "m5", "part_id": "1"},
+    {"message_id": "m6", "part_id": "2", "inline": true}
+  ]
+}
+```
+
+A picture the reader wouldn't see is refused before anything is written: one with no
+`html_body`, one without an image type, and one `html_body` doesn't point at. It counts
+towards the 20 files and 10 MB, and the result lists it under `inline_pictures` rather than
+`attachments`. In a quoting reply, a picture whose `attN` is already the name of one in the
+original is refused; reply with `quote_original` false instead.
 
 In claude.ai, naming a file in the mailbox is the form that works. A file uploaded to the
 chat can't be handed to the server: the model would have to write its base64 out in the

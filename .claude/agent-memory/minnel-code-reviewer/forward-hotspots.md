@@ -1,6 +1,6 @@
 ---
 name: forward-hotspots
-description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists), from the 2026-12-10 reviews at c774d05, 96d5c5d and 3e52071
+description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists) and inline pictures in new mail (check_pictures), from reviews 2026-12-10 to 2026-12-12
 metadata:
   type: project
 ---
@@ -43,3 +43,19 @@ Re-reviewed 2026-12-10 at 3e52071 (`_QUOTE`, `&` in `_shown_by`'s boundary looka
   point at `a` anyway, so nothing is hidden. Narrower: `&quot;|&\#39;` in the lookahead (it
   sits outside the `(?i:)` group, so mind case).
 - `src=&quot;cid:x&quot;` in text or an unquoted attribute counts too; reported.
+
+## Inline pictures in new mail (reviewed 2026-12-12 at 06fbb99, re-run at fa6b860)
+
+`inline: true` on a new attachment: Content-ID `attN`. Since fa6b860 the html_body checks
+(needs html_body, shows `cid:attN` via `mime.shows_picture`) are in `gmail._check_shown`,
+called by `_attached(session, specs, html_body)` before any file is fetched;
+`check_pictures` keeps only the image-type and quoted-clash checks. Re-check before citing:
+- Held: all three `_attached` callers (create_draft, send_message new, `_send_reply`) pass
+  the caller's html_body before `_signed` and `_quoting`, so neither a signature nor the
+  quoted markup satisfies the check; clash test is casefold; `_within_limit(
+  attached.everything, ...)` counts new pictures; update_draft's `is_text_only` refuses any
+  image part.
+- Closed at fa6b860: the two surviving mutants from 06fbb99 (pictures left out of the shared
+  limit; create_draft's quoting path dropping pictures) now fail tests, per the author.
+- A new `_attached` caller must pass the pre-signature html_body: nothing enforces it.
+- Unverified live: Gmail keeping `att0` as the Content-ID, and the built-in connector's form.

@@ -143,10 +143,18 @@ class NewAttachment(BaseModel):
         str | None,
         Field(description="The file's part_id in that message, as get_message lists it."),
     ] = None
+    inline: Annotated[
+        bool,
+        Field(
+            description="Show this picture inside html_body, which must point at it as "
+            '<img src="cid:attN">, N its place in attachments counting from 0. Needs an image '
+            "mime_type."
+        ),
+    ] = False
 
 
 def _specs(attachments: list[NewAttachment] | None) -> list[dict]:
-    return [file.model_dump(exclude_none=True) for file in attachments or []]
+    return [file.model_dump(exclude_none=True, exclude_defaults=True) for file in attachments or []]
 
 
 # What a log line may hold from a call: ids only. A value that isn't shaped like one is not
@@ -374,7 +382,9 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
         include_signature adds the Gmail signature of the address it is from, after the body.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
-        update_draft can't change a draft that has files: make a new one."""
+        inline true shows a picture inside html_body as <img src="cid:attN">, N its place in
+        attachments counting from 0.
+        update_draft can't change a draft that has files or pictures: make a new one."""
         return labelled(
             call(
                 gmail.create_draft,
@@ -626,6 +636,8 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         to. An address alone: Gmail's settings hold the name.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
+        inline true shows a picture inside html_body as <img src="cid:attN">, N its place in
+        attachments counting from 0.
         A file from this mailbox goes to every recipient, so attach only what the owner named."""
         if draft_id is not None:
             given = to or body or subject or cc or bcc or reply_to_message_id or html_body
@@ -683,6 +695,8 @@ def _add_send_tools(server: MCPServer, tool, labelled, call) -> None:
         none of its addresses or several. An address alone: Gmail's settings hold the name.
         attachments adds files: each is a filename with its base64 content, or the message_id
         and part_id of a file already in this mailbox. At most 20 files, 10 MB together.
+        inline true shows a picture inside html_body as <img src="cid:attN">, N its place in
+        attachments counting from 0.
         The result lists who it went to."""
         return labelled(
             call(

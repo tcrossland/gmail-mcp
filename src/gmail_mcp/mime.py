@@ -249,9 +249,13 @@ def _shown_by(part: MIMEPart, markup: str) -> str:
     content_id = str(part.get("Content-ID", "")).strip().removeprefix("<").removesuffix(">")
     if not CONTENT_ID.fullmatch(content_id):
         return ""
-    # The whole id, not the start of a longer one: a file must not be hidden as a picture.
-    shown = re.search(_POINTS_AT + re.escape(content_id) + _ENDS, markup)
-    return content_id if shown else ""
+    return content_id if shows_picture(markup, content_id) else ""
+
+
+def shows_picture(markup: str, content_id: str) -> bool:
+    """Whether this HTML points at the picture with this Content-ID: the whole id, not the
+    start of a longer one, so a file isn't hidden as a picture."""
+    return re.search(_POINTS_AT + re.escape(content_id) + _ENDS, markup) is not None
 
 
 def _pictures(part: MIMEPart, markup: str):
