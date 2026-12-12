@@ -17,6 +17,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # Run times vary with the VM a job lands on, so name its CPU, cores and memory.
+      - name: Describe the runner
+        continue-on-error: true
+        run: |
+          lscpu | grep -E '^(Model name|CPU\(s\)|Hypervisor vendor):'
+          echo "nproc: $(nproc)"
+          free -h | grep '^Mem:'
       # Actions are pinned to the commit of a reviewed release; the comment names the tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +50,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # Run times vary with the VM a job lands on, so name its CPU, cores and memory.
+      - name: Describe the runner
+        continue-on-error: true
+        run: |
+          lscpu | grep -E '^(Model name|CPU\(s\)|Hypervisor vendor):'
+          echo "nproc: $(nproc)"
+          free -h | grep '^Mem:'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
