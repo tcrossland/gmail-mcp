@@ -1,6 +1,6 @@
 # Plan: mail filters   (approved 2026-12-12)
 
-**Status:** in progress — Stage 3 of 4
+**Status:** in progress — Stage 4 of 4
 
 ## Goal
 
@@ -27,17 +27,17 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
       named — files: `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`
 - Acceptance: the tool is in every mailbox's set; labels are named; tests pass.
 
-## Stage 3 — the opt-in and the writing tools   [current]
-- [ ] `oauth`: the filters scope, and every combination of the three flags — files:
+## Stage 3 — the opt-in and the writing tools   [done]
+- [x] `oauth`: the filters scope, and every combination of the three flags — files:
       `src/gmail_mcp/oauth.py`
-- [ ] `--filters` on `login` and `remote link`, plumbed as `--manage` and `--send` are —
-      files: `src/gmail_mcp/cli.py`, `src/gmail_mcp/cloudrun.py`, `src/gmail_mcp/remote.py`
-- [ ] `create_filter` and `delete_filter`, offered only with the grant; `list_accounts`
+- [x] `--filters` on `login` and `remote link`, plumbed as `--manage` and `--send` are —
+      files: `src/gmail_mcp/cli.py`, `src/gmail_mcp/remote.py`
+- [x] `create_filter` and `delete_filter`, offered only with the grant; `list_accounts`
       reports it — files: `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`
 - Acceptance: each of the eight flag combinations asks for and accepts exactly its scopes;
   refused actions make no request; tests pass.
 
-## Stage 4 — docs, review and the owner's check   [not started]
+## Stage 4 — docs, review and the owner's check   [current]
 - [ ] `docs/tools.md`, `docs/setup.md`, `docs/remote.md`, README, SECURITY.md, CHANGELOG,
       backlog
 - [ ] `minnel:code-reviewer` at high, on the branch diff
@@ -51,7 +51,14 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 - 2026-12-12, Stage 2 — checks on the Stage 2 tree: `uv sync --locked` clean; `uv run pytest`
   881 passed; ruff check and format clean; `uv run ty check src` clean.
 
+- 2026-12-12, Stage 3 — `cloudrun.py` needed no change: `remote link` passes its sign-in in.
+  Checks on the Stage 3 tree: `uv sync --locked` clean; `uv run pytest` 918 passed; ruff check
+  and format clean; `uv run ty check src` clean.
+
 ## Decisions
+- 2026-12-12 — `create_filter` takes one named argument per allowed action, not label ids, so a
+  call has no way to ask for `TRASH`, `SPAM` or forwarding; `add_label_id` must be a user
+  label, checked with Gmail before the filter is made.
 - 2026-12-12 — `create_filter` refuses `forward`, adding `TRASH` and adding `SPAM` — because a
   steered chat could otherwise set up silent forwarding or deletion of future mail (owner).
 

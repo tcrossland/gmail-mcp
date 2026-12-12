@@ -612,6 +612,122 @@ def list_filters(session: Session) -> list[dict]:
     return listed
 
 
+# Making and deleting filters. Offered only for a mailbox signed in with --filters (ADR 0009).
+# A filter can't forward, trash or mark spam: those aren't arguments here, so no call can ask.
+
+MAX_FILTER_TEXT = 1_000  # characters in one criterion; Gmail's own limit isn't documented
+
+
+@dataclass(frozen=True)
+class FilterCriteria:
+    """Which arriving mail a filter acts on, in Gmail's own terms."""
+
+    sender: str = ""
+    to: str = ""
+    subject: str = ""
+    query: str = ""
+    negated_query: str = ""
+    has_attachment: bool = False
+    exclude_chats: bool = False
+    larger_than: int | None = None  # bytes
+    smaller_than: int | None = None
+
+
+@dataclass(frozen=True)
+class FilterActions:
+    """What a filter does to that mail: only what can be undone from the mail itself."""
+
+    add_label_id: str = ""  # one of the owner's own labels
+    star: bool = False
+    mark_important: bool = False
+    never_important: bool = False
+    skip_inbox: bool = False
+    mark_read: bool = False
+    never_spam: bool = False
+
+
+def filter_body(criteria: FilterCriteria, actions: FilterActions) -> dict:
+    """The body of Gmail's filters.create for these criteria and actions, or a GmailError
+    saying what is wrong. Checks only what is given; the label is checked against Gmail."""
+    found: dict = {}
+    for key, value in (
+        ("from", criteria.sender),
+        ("to", criteria.to),
+        ("subject", criteria.subject),
+        ("query", criteria.query),
+        ("negatedQuery", criteria.negated_query),
+    ):
+        text = value.strip()
+        if len(text) > MAX_FILTER_TEXT:
+            raise GmailError(f"a filter's {key} can't be over {MAX_FILTER_TEXT} characters")
+        if not text.isprintable():
+            raise GmailError(f"a filter's {key} can't hold line breaks or control characters")
+        if text:
+            found[key] = text
+    if criteria.has_attachment:
+        found["hasAttachment"] = True
+    if criteria.exclude_chats:
+        found["excludeChats"] = True
+    if criteria.larger_than is not None and criteria.smaller_than is not None:
+        raise GmailError("give larger_than or smaller_than, not both: Gmail takes one size")
+    for comparison, size in (("larger", criteria.larger_than), ("smaller", criteria.smaller_than)):
+        if size is not None:
+            if size < 1:
+                raise GmailError(f"{comparison}_than is a number of bytes above 0")
+            found |= {"size": size, "sizeComparison": comparison}
+    if not set(found) - {"excludeChats"}:
+        raise GmailError("a filter needs at least one criterion, such as sender or query")
+    if actions.mark_important and actions.never_important:
+        raise GmailError("give mark_important or never_important, not both")
+    add = [
+        *([_id(actions.add_label_id)] if actions.add_label_id else []),
+        *(["STARRED"] if actions.star else []),
+        *(["IMPORTANT"] if actions.mark_important else []),
+    ]
+    remove = [
+        *(["INBOX"] if actions.skip_inbox else []),
+        *(["UNREAD"] if actions.mark_read else []),
+        *(["IMPORTANT"] if actions.never_important else []),
+        *(["SPAM"] if actions.never_spam else []),
+    ]
+    if not add and not remove:
+        raise GmailError("a filter needs at least one action, such as add_label_id or skip_inbox")
+    action = {
+        **({"addLabelIds": add} if add else {}),
+        **({"removeLabelIds": remove} if remove else {}),
+    }
+    return {"criteria": found, "action": action}
+
+
+def create_filter(session: Session, criteria: FilterCriteria, actions: FilterActions) -> dict:
+    """Make a filter, which acts on every message that arrives from now on. Its label must be
+    one the owner made: a system label such as TRASH or SPAM is refused before Gmail is
+    asked."""
+    body = filter_body(criteria, actions)  # before any request
+    if actions.add_label_id:
+        _user_label(session, actions.add_label_id, "added by a filter")
+    made = session.request("POST", "/settings/filters", json=body)
+    if not made.get("id"):
+        raise GmailError("Gmail didn't say which filter it made: check list_filters")
+    listed = next((f for f in list_filters(session) if f["filter_id"] == made["id"]), None)
+    return {"created_filter": listed or {"filter_id": made["id"], **body}}
+
+
+def delete_filter(session: Session, filter_id: str) -> dict:
+    """Permanent. The filter stops acting on new mail; mail it already acted on stays as it
+    is."""
+    path = f"/settings/filters/{_id(filter_id)}"
+    old = session.request("GET", path)
+    session.request("DELETE", path)
+    return {
+        "deleted_filter": {
+            "filter_id": old.get("id") or filter_id,
+            "criteria": old.get("criteria") or {},
+        },
+        "permanent": True,
+    }
+
+
 def list_labels(session: Session) -> list[dict]:
     labels = session.request("GET", "/labels").get("labels", [])
     return [{"id": lab["id"], "name": lab["name"], "type": lab.get("type")} for lab in labels]
@@ -1092,11 +1208,11 @@ def _label(label: dict) -> dict:
     return {"id": label.get("id"), "name": label.get("name"), "type": label.get("type")}
 
 
-def _user_label(session: Session, label_id: str) -> dict:
+def _user_label(session: Session, label_id: str, use: str = "renamed or deleted") -> dict:
     """The label, once Gmail confirms the owner made it. System labels are never changed."""
     label = session.request("GET", f"/labels/{_id(label_id)}")
     if label.get("type") != "user":
-        raise GmailError(f"{label_id} is a system label: it can't be renamed or deleted")
+        raise GmailError(f"{label_id} is a system label: it can't be {use}")
     return label
 
 

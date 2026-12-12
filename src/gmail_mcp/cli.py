@@ -113,6 +113,7 @@ def complete_sign_in(
     now: float,
     manage: bool = False,
     send: bool = False,
+    filters: bool = False,
 ) -> tuple[str, str]:
     """Check the redirect, exchange the code, and confirm which account signed in.
 
@@ -132,7 +133,7 @@ def complete_sign_in(
         return oauth.AuthError(f"{reason}: {outcome}")
 
     try:
-        oauth.check_granted_scopes(grant.scope, manage, send)
+        oauth.check_granted_scopes(grant.scope, manage, send, filters)
     except oauth.AuthError as error:
         raise refuse(str(error)) from None
     try:
@@ -179,26 +180,41 @@ def cmd_login(args) -> None:
         print(message, file=sys.stderr)
     request, query = _wait_for_redirect(
         lambda redirect: oauth.new_auth_request(
-            client, redirect, args.email, manage=args.manage, send=args.send
+            client,
+            redirect,
+            args.email,
+            manage=args.manage,
+            send=args.send,
+            filters=args.filters,
         )
     )
     with httpx2.Client(timeout=30) as http:
         try:
             refresh, signed_in = complete_sign_in(
-                http, client, request, query, args.email, oauth.wall_clock(), args.manage, args.send
+                http,
+                client,
+                request,
+                query,
+                args.email,
+                oauth.wall_clock(),
+                args.manage,
+                args.send,
+                args.filters,
             )
         except oauth.AuthError as error:
             raise SystemExit(str(error)) from None
     store.save_refresh_token(args.alias, refresh)
     store.save_address(args.alias, signed_in)
-    print(f"Linked '{args.alias}' ({signed_in}){chosen_tools(args.manage, args.send)}.")
+    chosen = chosen_tools(args.manage, args.send, args.filters)
+    print(f"Linked '{args.alias}' ({signed_in}){chosen}.")
 
 
-def chosen_tools(manage: bool, send: bool) -> str:
+def chosen_tools(manage: bool, send: bool, filters: bool = False) -> str:
     """What a sign-in's flags add, for the line that reports it."""
     chosen = [
         *(["tools that change mail"] if manage else []),
         *(["tools that send mail"] if send else []),
+        *(["tools that make and delete filters"] if filters else []),
     ]
     return ", with " + " and ".join(chosen) if chosen else ""
 
@@ -261,7 +277,7 @@ def cmd_serve(args) -> None:
     http = httpx2.Client(timeout=30)
     session = _session(args, http)
     can = grant_capabilities(session)
-    build_server(session, can.manage, can.send).run("stdio")
+    build_server(session, can.manage, can.send, filters=can.filters).run("stdio")
 
 
 def bearer_sha256(secrets_dir: str | None, environ) -> str:
@@ -302,6 +318,7 @@ def cmd_serve_http(args) -> None:
             expected_sha256=expected,
             manage=can.manage,
             send=can.send,
+            filters=can.filters,
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
@@ -320,6 +337,9 @@ def cmd_new_bearer(args) -> None:
 
 MANAGE_HELP = "also ask for gmail.modify, so the mailbox gets the tools that change mail"
 SEND_HELP = "also ask for gmail.send, so the mailbox gets the tools that send mail"
+FILTERS_HELP = (
+    "also ask for gmail.settings.basic, so the mailbox gets the tools that make and delete filters"
+)
 SOURCE = pathlib.Path(__file__).resolve().parents[2]
 
 
@@ -365,7 +385,12 @@ def cmd_remote(args) -> None:
                 try:
                     request, query = _wait_for_redirect(
                         lambda redirect: oauth.new_auth_request(
-                            client, redirect, args.email, manage=args.manage, send=args.send
+                            client,
+                            redirect,
+                            args.email,
+                            manage=args.manage,
+                            send=args.send,
+                            filters=args.filters,
                         )
                     )
                 except SystemExit as timed_out:  # so `link` can say what a failure leaves
@@ -380,6 +405,7 @@ def cmd_remote(args) -> None:
                         oauth.wall_clock(),
                         args.manage,
                         args.send,
+                        args.filters,
                     )
 
             def revoke(token: str) -> bool:
@@ -430,6 +456,7 @@ def parser() -> argparse.ArgumentParser:
     )
     login.add_argument("--manage", action="store_true", help=MANAGE_HELP)
     login.add_argument("--send", action="store_true", help=SEND_HELP)
+    login.add_argument("--filters", action="store_true", help=FILTERS_HELP)
     command("status", cmd_status, "check the stored token works for the expected address")
     command("logout", cmd_logout, "revoke the token and remove it from the Keychain", email=False)
     logout = commands.choices["logout"]
@@ -499,6 +526,7 @@ def parser() -> argparse.ArgumentParser:
             )
             sub.add_argument("--manage", action="store_true", help=MANAGE_HELP)
             sub.add_argument("--send", action="store_true", help=SEND_HELP)
+            sub.add_argument("--filters", action="store_true", help=FILTERS_HELP)
         if name == "pull":
             sub.add_argument(
                 "--replace",

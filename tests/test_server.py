@@ -259,6 +259,7 @@ def test_an_unexpected_error_is_logged_with_where_it_failed_but_not_its_message(
 
 MODIFY = "https://www.googleapis.com/auth/gmail.modify"
 SEND = "https://www.googleapis.com/auth/gmail.send"
+FILTERS = "https://www.googleapis.com/auth/gmail.settings.basic"
 NOTHING = oauth.Capabilities()
 
 
@@ -368,8 +369,8 @@ def serving(monkeypatch, scope, routes=None):
     built = []
     real_build = server.build_server
 
-    def spy(session, manage=False, send=False):
-        made = real_build(session, manage, send)
+    def spy(session, manage=False, send=False, *, filters=False):
+        made = real_build(session, manage, send, filters=filters)
         monkeypatch.setattr(made, "run", lambda *_a, **_k: None)
         built.append(made)
         return made
@@ -390,6 +391,14 @@ def serving(monkeypatch, scope, routes=None):
             server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
         ),
         (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, FILTERS)), server.TOOL_NAMES + server.FILTER_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND, FILTERS)),
+            server.TOOL_NAMES
+            + server.MANAGE_TOOL_NAMES
+            + server.SEND_TOOL_NAMES
+            + server.FILTER_TOOL_NAMES,
+        ),
     ],
 )
 def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
@@ -412,6 +421,14 @@ def test_serve_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):
             server.TOOL_NAMES + server.MANAGE_TOOL_NAMES + server.SEND_TOOL_NAMES,
         ),
         (" ".join((THREE, SEND, "https://mail.google.com/")), server.TOOL_NAMES),
+        (" ".join((*oauth.SCOPES, FILTERS)), server.TOOL_NAMES + server.FILTER_TOOL_NAMES),
+        (
+            " ".join((THREE, SEND, FILTERS)),
+            server.TOOL_NAMES
+            + server.MANAGE_TOOL_NAMES
+            + server.SEND_TOOL_NAMES
+            + server.FILTER_TOOL_NAMES,
+        ),
     ],
 )
 def test_serve_http_offers_the_tools_the_grant_allows(monkeypatch, scope, expected):

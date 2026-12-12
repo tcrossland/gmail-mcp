@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import itertools
 import json
 import urllib.parse
 
@@ -362,6 +363,7 @@ def test_a_manage_sign_in_keeps_a_three_scope_grant_and_a_plain_one_revokes_it()
 
 SEND_GRANT = " ".join((*oauth.SCOPES, oauth.SEND_SCOPE))
 BOTH_GRANT = " ".join((*oauth.SCOPES, oauth.MANAGE_SCOPE, oauth.SEND_SCOPE))
+FILTERS_GRANT = " ".join((*oauth.SCOPES, oauth.FILTERS_SCOPE))
 NOTHING = oauth.Capabilities()
 
 
@@ -374,6 +376,11 @@ NOTHING = oauth.Capabilities()
         (SEND_GRANT, oauth.Capabilities(send=True)),
         (BOTH_GRANT, oauth.Capabilities(manage=True, send=True)),
         (" ".join(reversed(BOTH_GRANT.split())), oauth.Capabilities(manage=True, send=True)),
+        (FILTERS_GRANT, oauth.Capabilities(filters=True)),
+        (
+            BOTH_GRANT + " " + oauth.FILTERS_SCOPE,
+            oauth.Capabilities(manage=True, send=True, filters=True),
+        ),
     ],
 )
 def test_a_grant_a_sign_in_can_produce_says_what_the_mailbox_may_do(scope, expected):
@@ -389,23 +396,29 @@ def test_a_grant_a_sign_in_can_produce_says_what_the_mailbox_may_do(scope, expec
         "https://www.googleapis.com/auth/gmail.readonly " + oauth.SEND_SCOPE,
         MANAGE_GRANT + " https://mail.google.com/",
         SEND_GRANT + " https://mail.google.com/",
-        BOTH_GRANT + " https://www.googleapis.com/auth/gmail.settings.basic",
+        BOTH_GRANT + " https://www.googleapis.com/auth/gmail.settings.sharing",
+        oauth.FILTERS_SCOPE,
+        FILTERS_GRANT + " https://mail.google.com/",
     ],
 )
 def test_any_other_set_of_scopes_is_no_grant_this_server_knows(scope):
     assert oauth.capabilities(scope) is None
 
 
+FLAG_SCOPES = {
+    "manage": oauth.MANAGE_SCOPE,
+    "send": oauth.SEND_SCOPE,
+    "filters": oauth.FILTERS_SCOPE,
+}
+
+
 @pytest.mark.parametrize(
-    ("flags", "extra"),
-    [
-        ({}, set()),
-        ({"manage": True}, {oauth.MANAGE_SCOPE}),
-        ({"send": True}, {oauth.SEND_SCOPE}),
-        ({"manage": True, "send": True}, {oauth.MANAGE_SCOPE, oauth.SEND_SCOPE}),
-    ],
+    "chosen",
+    [set(c) for n in range(4) for c in itertools.combinations(FLAG_SCOPES, n)],
 )
-def test_a_sign_in_asks_for_and_accepts_exactly_the_scopes_of_its_flags(flags, extra):
+def test_a_sign_in_asks_for_and_accepts_exactly_the_scopes_of_its_flags(chosen):
+    flags = dict.fromkeys(chosen, True)
+    extra = {FLAG_SCOPES[flag] for flag in chosen}
     wanted = set(oauth.SCOPES) | extra
     request = oauth.new_auth_request(
         CLIENT, "http://127.0.0.1:5555/", "me@example.com", token=fixed_tokens(), **flags
@@ -414,7 +427,7 @@ def test_a_sign_in_asks_for_and_accepts_exactly_the_scopes_of_its_flags(flags, e
     assert set(params["scope"].split()) == wanted
 
     oauth.check_granted_scopes(" ".join(sorted(wanted)), **flags)
-    for other in {oauth.MANAGE_SCOPE, oauth.SEND_SCOPE} - extra:
+    for other in set(FLAG_SCOPES.values()) - extra:
         with pytest.raises(oauth.AuthError, match="must not hold"):
             oauth.check_granted_scopes(" ".join(sorted(wanted | {other})), **flags)
     for scope in extra:
@@ -474,3 +487,28 @@ def test_manage_and_send_are_off_unless_the_sign_in_command_asks_for_them(argv):
     assert cli.parser().parse_args([*argv, "--manage"]).manage is True
     only_send = cli.parser().parse_args([*argv, "--send"])
     assert (only_send.manage, only_send.send) == (False, True)
+    assert plain.filters is False
+    only_filters = cli.parser().parse_args([*argv, "--filters"])
+    assert (only_filters.manage, only_filters.send, only_filters.filters) == (False, False, True)
+
+
+def test_a_filters_sign_in_keeps_its_grant_and_a_plain_one_revokes_it():
+    fake = sign_in_fake("me@example.com", scope=FILTERS_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    refresh, _ = cli.complete_sign_in(
+        http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0, filters=True
+    )
+    assert refresh == "rt"
+    assert "POST /revoke" not in fake.paths()
+
+    fake = sign_in_fake("me@example.com", scope=FILTERS_GRANT)
+    http = httpx2.Client(transport=httpx2.MockTransport(fake))
+    with pytest.raises(oauth.AuthError, match="must not hold"):
+        cli.complete_sign_in(
+            http, CLIENT, make_request(), "state=state-xyz&code=c", "me@example.com", 0.0
+        )
+    assert fake.paths() == ["POST /token", "POST /revoke"]
+
+
+def test_the_sign_in_line_names_the_filter_tools():
+    assert cli.chosen_tools(False, False, True) == ", with tools that make and delete filters"
