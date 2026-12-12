@@ -70,8 +70,10 @@ def test_a_label_gmail_does_not_list_keeps_its_id(make_session):
     assert listed["criteria"] == {}
 
 
-def test_no_filters_reads_no_labels(make_session):
-    session, fake = make_session({("GET", f"{API_PATH}/settings/filters"): {}})
+@pytest.mark.parametrize("answer", [{}, httpx2.Response(200, content=b"")])
+def test_no_filters_reads_no_labels(make_session, answer):
+    # Gmail answers with an empty body when the mailbox has no filters (seen 2026-12-12).
+    session, fake = make_session({("GET", f"{API_PATH}/settings/filters"): answer})
 
     assert gmail.list_filters(session) == []
     assert not [p for p in fake.paths() if p.endswith("/labels")]

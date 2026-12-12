@@ -64,6 +64,12 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
   `uv sync --locked` clean; `uv run pytest` 925 passed; ruff check and format clean;
   `uv run ty check src` clean. The re-run on 5e75cae found no Critical or Warning; its two
   wording suggestions are applied, with the same checks clean (925 passed).
+- 2026-12-12, Stage 4 — owner's live check on the deployed branch (revision 00025, token
+  with all five scopes): `create_filter` made a mark-read filter for nobody@example.invalid,
+  `list_filters` showed it, `delete_filter` removed it and gave it back whole, and
+  `add_label_id` TRASH was refused before Gmail was asked. It found a bug: with no filters,
+  Gmail answers `filters.list` with an empty body, which `list_filters` took for an error.
+  Fixed, with a test that fails without the fix; 926 passed, other checks clean.
 
 ## Decisions
 - 2026-12-12 — `create_filter` takes one named argument per allowed action, not label ids, so a

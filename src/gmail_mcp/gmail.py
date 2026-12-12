@@ -107,6 +107,9 @@ MAX_RETRY_AFTER = 8.0  # the longest wait Google's Retry-After header can ask fo
 TOO_MANY = 429
 SERVER_ERRORS = frozenset({500, 502, 503, 504})
 SEND_PATHS = frozenset({"/messages/send", "/drafts/send"})  # never tried again
+# Gmail answers these with no body at all when there is nothing to list (seen 2026-12-12
+# for a mailbox with no filters).
+EMPTY_WHEN_NONE = frozenset({"/settings/filters"})
 
 
 class GmailError(Exception):
@@ -172,8 +175,8 @@ class Session:
             except ValueError, KeyError, TypeError:
                 reason = f"HTTP {response.status_code}"
             raise GmailError(reason)
-        if method == "DELETE" and not response.content:  # a delete answers with no body
-            return {}
+        if not response.content and (method == "DELETE" or path in EMPTY_WHEN_NONE):
+            return {}  # a delete answers with no body, and so does an empty filter list
         try:
             return response.json()
         except ValueError:
