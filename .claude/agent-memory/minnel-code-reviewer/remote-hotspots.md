@@ -44,3 +44,13 @@ citing it.
   newline until the stage ends, so a line relay shows the stage only once it is over; the
   metrics reporter is spawned with all three streams as PIPE (`AsyncPopenArgs`), so it does
   not hold the relay's pipe. Recheck each.
+
+- **`remote pull` (reviewed 2026-12-12, 7debb28)**: `cloudrun.pull` checks only the Keychain
+  *token*: a different Keychain client with no token is overwritten silently (setup.md says
+  Google shows a client secret once), and an identical token returns "nothing changed" even
+  when client/address differ or are missing. keyring 25.7.0's macOS `set_generic_password`
+  deletes then adds, so a failed write loses the old entry; keyring errors aren't DeployError,
+  so `cmd_remote` shows a traceback. Verified sound: gcloud's `secrets versions access` uses
+  display format `value[terminator="",private]`, which keeps the payload out of
+  `~/.config/gcloud/logs` (log checked, values not printed); keyring writes through ctypes,
+  not `security` argv. Recheck each.

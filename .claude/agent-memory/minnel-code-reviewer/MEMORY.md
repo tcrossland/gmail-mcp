@@ -2,7 +2,7 @@
 - [MCP SDK and stdlib behaviour](mcp-sdk-behaviour.md) — verified mcp 2.3.0 / httpx2 / Python 3.15 facts behind the invariants
 - [Claude Code sandbox settings](claude-code-sandbox-settings.md) — 2.1.334 schema facts for checking ADR 0002's mail folder
 - [CI hotspots](ci-hotspots.md) — ci.yml pins: verifying action SHAs, uv's checksum in setup-uv, Linux wheels, no local rehearsal
-- [Remote hotspots](remote-hotspots.md) — weak spots in the HTTP server and cloudrun.py / `gmail-mcp remote`
+- [Remote hotspots](remote-hotspots.md) — weak spots in the HTTP server, cloudrun.py / `gmail-mcp remote`, and `remote pull`'s Keychain checks
 - [Send hotspots](send-hotspots.md) — opt-in sending tools and download_attachment: gate mutations, what 880f4e6 fixed, nameless parts forward drops, drafts.get's parameters
 - [Sender name hotspots](sender-name-hotspots.md) — Gmail writes From since 84e829b; `_from_written` read-back: retry latency after a send, FakeGoogle's hidden read, surviving mutant, default send-as unverified
 - [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate and its wiring tests, what update_draft refuses, what the second review's fixes changed
