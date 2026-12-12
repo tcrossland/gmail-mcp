@@ -44,16 +44,18 @@ Re-reviewed 2026-12-10 at 3e52071 (`_QUOTE`, `&` in `_shown_by`'s boundary looka
   sits outside the `(?i:)` group, so mind case).
 - `src=&quot;cid:x&quot;` in text or an unquoted attribute counts too; reported.
 
-## Inline pictures in new mail (reviewed 2026-12-12 at 06fbb99, feat/inline-pictures)
+## Inline pictures in new mail (reviewed 2026-12-12 at 06fbb99, re-run at fa6b860)
 
-`inline: true` on a new attachment: Content-ID `attN`, checked by `gmail.check_pictures`
-through `mime.shows_picture` (the same `_POINTS_AT`/`_ENDS`). Re-check before citing:
-- Held: the shown check runs on the caller's html_body before `_signed` and `_quoting`, so
-  neither a signature nor the quoted original's markup satisfies it; clash test is casefold;
-  `_within_limit(attached.everything, ...)` counts new pictures in a quoting reply (probed:
-  7 MB quoted HTML + 3.5 MB picture is refused); update_draft's `is_text_only` refuses any
-  image part, so a picture-only draft isn't stripped.
-- Surviving mutants at 06fbb99: `_within_limit(attached.files, ...)` (pictures dropped from
-  the shared limit) and create_draft's quoting path dropping either the original's or its own
-  pictures (no draft test quotes and adds a picture). Check whether tests were added.
+`inline: true` on a new attachment: Content-ID `attN`. Since fa6b860 the html_body checks
+(needs html_body, shows `cid:attN` via `mime.shows_picture`) are in `gmail._check_shown`,
+called by `_attached(session, specs, html_body)` before any file is fetched;
+`check_pictures` keeps only the image-type and quoted-clash checks. Re-check before citing:
+- Held: all three `_attached` callers (create_draft, send_message new, `_send_reply`) pass
+  the caller's html_body before `_signed` and `_quoting`, so neither a signature nor the
+  quoted markup satisfies the check; clash test is casefold; `_within_limit(
+  attached.everything, ...)` counts new pictures; update_draft's `is_text_only` refuses any
+  image part.
+- Closed at fa6b860: the two surviving mutants from 06fbb99 (pictures left out of the shared
+  limit; create_draft's quoting path dropping pictures) now fail tests, per the author.
+- A new `_attached` caller must pass the pre-signature html_body: nothing enforces it.
 - Unverified live: Gmail keeping `att0` as the Content-ID, and the built-in connector's form.

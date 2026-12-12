@@ -7,7 +7,7 @@
 - [Sender name hotspots](sender-name-hotspots.md) — Gmail writes From since 84e829b; `_from_written` read-back: retry latency after a send, FakeGoogle's hidden read, surviving mutant, default send-as unverified
 - [Manage hotspots](manage-hotspots.md) — opt-in mail-changing tools: the grant gate and its wiring tests, what update_draft refuses, what the second review's fixes changed
 - [Reply quote hotspots](reply-quote-hotspots.md) — quoted reply: what the attribution probes showed, From that makes read_original raise, markup that leaves the blockquote
-- [Forward hotspots](forward-hotspots.md) — formatted forward and inline pictures in new mail (attN, check_pictures): `_POINTS_AT` probes, surviving mutants
+- [Forward hotspots](forward-hotspots.md) — formatted forward and inline pictures in new mail (attN, _check_shown, check_pictures): `_POINTS_AT` probes
 - [Read forms hotspots](read-forms-hotspots.md) — `format` on get_message/get_thread: what is decided, what 870711c closed; summaries by `fields` mask and UTF-8-first bodies (088883e), both unverified live
 - [Later items hotspots](later-items-hotspots.md) — view_url, include_signature, new attachments: what bf89284 closed, the 16 MiB body limit probes, memory per call, names that still pass
 - [Logging and retry hotspots](logging-retry-hotspots.md) — tool-call log lines, MCPServer's root logging, httpx2 logging search queries, doubled lines, retry on 429 for sends
