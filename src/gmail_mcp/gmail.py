@@ -301,21 +301,43 @@ def get_profile(session: Session) -> dict:
     return session.request("GET", "/profile")
 
 
+MAX_MESSAGES_PER_THREAD = 5
+
+
+def _thread_listed(thread_id: str, messages: Sequence[dict], count: int) -> dict:
+    """One search result: the thread's latest message, and with `count` above 1 up to
+    `count` - 1 messages before it, newest first."""
+    listed = {
+        "thread_id": thread_id,
+        "message_count": len(messages),
+        "latest": message_listed(messages[-1]) if messages else {},
+    }
+    if count > 1:
+        listed["earlier"] = [message_listed(m) for m in reversed(messages[-count:-1])]
+    return listed
+
+
 def search_threads(
-    session: Session, query: str, max_results: int, page_token: str | None = None
+    session: Session,
+    query: str,
+    max_results: int,
+    page_token: str | None = None,
+    *,
+    messages_per_thread: int = 1,
 ) -> Page:
+    if not 1 <= messages_per_thread <= MAX_MESSAGES_PER_THREAD:
+        raise GmailError(f"messages_per_thread is from 1 to {MAX_MESSAGES_PER_THREAD}")
     listing = session.request(
         "GET",
         "/threads",
         params={"q": query, "maxResults": _cap(max_results)} | _page(page_token),
     )
     ids = [_id(item["id"]) for item in listing.get("threads", [])]
-    results = []
     threads = _fetch_each(session, [f"/threads/{i}" for i in ids], THREAD_SUMMARIES)
-    for thread_id, thread in zip(ids, threads, strict=True):
-        messages = thread.get("messages", [])
-        latest = message_listed(messages[-1]) if messages else {}
-        results.append({"thread_id": thread_id, "message_count": len(messages), "latest": latest})
+    results = [
+        _thread_listed(thread_id, thread.get("messages", []), messages_per_thread)
+        for thread_id, thread in zip(ids, threads, strict=True)
+    ]
     return Page(results, _next(listing))
 
 
