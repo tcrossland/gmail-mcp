@@ -17,10 +17,13 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from types import ModuleType
 from typing import Protocol
 
 import httpx2
+import keyring.errors
 
+from . import store
 from .oauth import AuthError, Client, client_from_json
 from .remote import HEALTH_PATH, MCP_PATH, SHA256_HEX, new_bearer_token
 
@@ -736,6 +739,77 @@ def link(
         for name in changed:
             keep_newest(c, name)
         c.say(f"Linked {t.alias} ({t.email}). Next: `gmail-mcp remote deploy`.")
+
+
+def pull(c: Cloud, backend: store.Backend | ModuleType, replace: bool = False) -> bool:
+    """Copy the mailbox's client, token and address from Secret Manager to the Keychain.
+
+    The local server and the deployed one then share one token, as for a mailbox linked with
+    `login` and deployed. Nothing is revoked: a second token under the same client, or a
+    revoke of the old Keychain token, could end the grant the service runs on. An entry the
+    Keychain holds with another value is overwritten only with `replace`, since a client's
+    secret may exist nowhere else. Returns True when it wrote, False when the Keychain
+    already matched.
+    """
+    t = c.target
+    wanted = {}
+    for name in KEYCHAIN_SECRETS:
+        value = (secret_value(c, name) or "").strip()
+        if not value:
+            raise DeployError(
+                f"{t.secret(name)} isn't in Secret Manager: link the mailbox with "
+                "`gmail-mcp remote link` first"
+            )
+        try:
+            check_value(t, name, value)
+        except DeployError as error:
+            if name != "client":
+                raise
+            raise DeployError(
+                f"the OAuth client in {t.secret(name)} isn't valid; store it again with "
+                "`gmail-mcp remote link --relink --client-file <file>`"
+            ) from error
+        wanted[name] = value
+    try:
+        held = {
+            "client": store.load_client(t.alias, backend),
+            "address": store.load_address(t.alias, backend),
+            "refresh-token": store.load_refresh_token(t.alias, backend),
+        }
+    except keyring.errors.KeyringError as error:
+        raise DeployError(
+            f"couldn't read {t.alias}'s entries from the Keychain ({type(error).__name__})"
+        ) from None
+    differing = [name for name, value in held.items() if value and value != wanted[name]]
+    if differing and not replace:
+        raise DeployError(
+            f"the Keychain holds another {' and '.join(differing)} for {t.alias}. To overwrite "
+            "them with what Secret Manager holds, pass --replace; nothing is revoked"
+        )
+    writes = [name for name in ("client", "address", "refresh-token") if held[name] != wanted[name]]
+    if not writes:
+        c.say(
+            f"The Keychain already holds {t.alias}'s entries from Secret Manager; nothing changed."
+        )
+        return False
+    save = {
+        "client": store.save_client,
+        "address": store.save_address,
+        "refresh-token": store.save_refresh_token,
+    }
+    try:
+        for name in writes:  # the token last, so a mailbox is never left with only a token
+            save[name](t.alias, wanted[name], backend)
+    except keyring.errors.KeyringError as error:
+        raise DeployError(
+            f"couldn't write {t.alias}/{name} to the Keychain ({type(error).__name__}); it may "
+            "hold part of the copy. Run the same command with --replace to complete it"
+        ) from None
+    c.say(
+        f"Copied {t.alias}'s {', '.join(writes)} to the Keychain; the deployed server shares "
+        "the token. Next: `gmail-mcp status`, then docs/setup.md from step 4."
+    )
+    return True
 
 
 def refresh_token(c: Cloud) -> None:

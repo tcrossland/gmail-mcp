@@ -1,6 +1,8 @@
 # ADR 0004 — A remote-only mailbox's secrets go straight to Secret Manager
 
 **Status:** accepted   **Date:** 2026-12-10
+**Amended by:** [ADR 0008](0008-copy-a-remote-linked-mailbox-to-the-keychain.md), which
+lets such a mailbox be copied to the Keychain for Claude Code.
 
 ## Context
 

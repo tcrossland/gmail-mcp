@@ -393,6 +393,8 @@ def cmd_remote(args) -> None:
             cloudrun.rotate(cloud)
         elif args.action == "refresh-token":
             cloudrun.refresh_token(cloud)
+        elif args.action == "pull":
+            cloudrun.pull(cloud, store.keyring, args.replace)
         else:
             prompt = (
                 f"Delete {target.service}, its secrets, service account and budget in "
@@ -474,13 +476,17 @@ def parser() -> argparse.ArgumentParser:
         ("deploy", "set up or update the service; safe to run again"),
         ("rotate", "make a new bearer token and switch the service to it"),
         ("refresh-token", "copy the Keychain's refresh token to the service, after a relink"),
+        ("pull", "copy the mailbox's client and token from Secret Manager to the Keychain"),
         ("remove", "delete the service, its secrets, service account, build role and budget"),
     ):
         sub = actions.add_parser(name, help=help_text)
         sub.add_argument("--alias", required=True, type=_alias)
         sub.add_argument("--email", required=True, help="the mailbox's address; gcloud acts as it")
         sub.add_argument("--project", required=True, help="the mailbox's Google Cloud project ID")
-        sub.add_argument("--region", required=True, help="the Cloud Run region")
+        if name == "pull":  # touches no regional resource
+            sub.set_defaults(region="")
+        else:
+            sub.add_argument("--region", required=True, help="the Cloud Run region")
         sub.set_defaults(fn=cmd_remote, action=name)
         if name in ("deploy", "link"):
             sub.add_argument(
@@ -493,6 +499,12 @@ def parser() -> argparse.ArgumentParser:
             )
             sub.add_argument("--manage", action="store_true", help=MANAGE_HELP)
             sub.add_argument("--send", action="store_true", help=SEND_HELP)
+        if name == "pull":
+            sub.add_argument(
+                "--replace",
+                action="store_true",
+                help="overwrite different Keychain entries, without revoking the old token",
+            )
         if name == "remove":
             sub.add_argument("--yes", action="store_true", help="don't ask before deleting")
     return root

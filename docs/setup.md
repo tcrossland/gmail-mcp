@@ -8,6 +8,10 @@ address. To deploy the mailbox for claude.ai, keep the alias to 20 characters.
 Step 1 is needed however you use the mailbox. For claude.ai only, go from step 1 to
 [remote.md](remote.md), which signs in without the Keychain. Steps 2 to 5 set the mailbox up
 for Claude Code on this Mac; a mailbox set up that way can be deployed for claude.ai too.
+For a mailbox already linked with `remote link`, skip steps 2 and 3: `gmail-mcp remote pull`
+copies it to the Keychain, as
+[A mailbox also linked for Claude Code](remote.md#a-mailbox-also-linked-for-claude-code)
+describes.
 
 You need [uv](https://docs.astral.sh/uv/) installed and this repository cloned at a release
 tag ([README](../README.md#setting-up)), and for steps 2 to 5 a Mac.
@@ -275,6 +279,7 @@ See [Sending from another address](tools.md#sending-from-another-address).
 | `gmail-mcp remote deploy` | Sets up or updates the mailbox's Cloud Run service. |
 | `gmail-mcp remote rotate` | Replaces the service's bearer token. |
 | `gmail-mcp remote refresh-token` | Copies a token signed in again with `login` from the Keychain to the service. |
+| `gmail-mcp remote pull` | Copies a mailbox linked with `remote link` from Secret Manager to the Keychain, for Claude Code. `--replace` overwrites different entries there without revoking the old token. |
 | `gmail-mcp remote remove` | Deletes the service, its secrets, service account and budget. |
 | `gmail-mcp serve-http` | Runs the MCP server for one mailbox over HTTP behind a bearer token. Cloud Run starts it. |
 | `gmail-mcp import-client` | Stores an OAuth client's JSON file in the Keychain. |
@@ -285,7 +290,8 @@ See [Sending from another address](tools.md#sending-from-another-address).
 | `gmail-mcp new-bearer` | Makes a bearer token for `serve-http` and prints its SHA-256. |
 
 Each command takes `--alias`, and all but `import-client`, `logout` and `new-bearer` take
-`--email`; the `remote` commands also take `--project` and `--region`. Run
+`--email`; the `remote` commands also take `--project`, and all of them but `pull` take
+`--region`. Run
 `uv run gmail-mcp <command> --help` for the rest, and `uv run gmail-mcp --version` for the
 version.
 
@@ -297,7 +303,8 @@ project: `gmail-mcp-<alias>-client` holds the OAuth client, `-refresh-token` the
 
 A mailbox linked with `login` keeps them in your login keychain, under the service
 `gmail-mcp`: `<alias>/client`, `<alias>/refresh-token` and `<alias>/address`. Keychain Access
-shows them. If it is also deployed, Secret Manager holds a copy of each.
+shows them. If it is also deployed, Secret Manager holds a copy of each. A mailbox linked
+with `remote link` and then copied with `remote pull` is in the same state.
 
 The tokens are stored nowhere else.
 

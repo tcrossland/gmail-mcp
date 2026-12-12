@@ -44,3 +44,15 @@ citing it.
   newline until the stage ends, so a line relay shows the stage only once it is over; the
   metrics reporter is spawned with all three streams as PIPE (`AsyncPopenArgs`), so it does
   not hold the relay's pipe. Recheck each.
+
+- **`remote pull` (reviewed 2026-12-12, 7debb28; re-reviewed 63d86a9)**: 7debb28 checked only
+  the Keychain token (a different client with no token was overwritten silently). 63d86a9
+  fixed it: every entry is compared raw (empty counts as absent), different ones need
+  `--replace`, only missing/different ones are written, token last, and keyring errors on
+  *writes* become DeployError. Left open at 63d86a9: the three `store.load_*` reads sit outside
+  that `try` (KeyringLocked, or NoKeyringError off macOS, gives a traceback), and `--replace`'s
+  help text in `cli.parser` still says "token". keyring 25.7.0's macOS `set_generic_password`
+  deletes then adds, so a failed write loses the old entry. Verified sound: gcloud's `secrets versions access` uses
+  display format `value[terminator="",private]`, which keeps the payload out of
+  `~/.config/gcloud/logs` (log checked, values not printed); keyring writes through ctypes,
+  not `security` argv. Recheck each.
