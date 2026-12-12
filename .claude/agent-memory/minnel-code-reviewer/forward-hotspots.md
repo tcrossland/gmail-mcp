@@ -1,6 +1,6 @@
 ---
 name: forward-hotspots
-description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists), from the 2026-12-10 reviews at c774d05, 96d5c5d and 3e52071
+description: Weak spots in the formatted forward (mime._shown_by, _POINTS_AT, inline pictures, forward result lists) and inline pictures in new mail (check_pictures), from reviews 2026-12-10 to 2026-12-12
 metadata:
   type: project
 ---
@@ -43,3 +43,17 @@ Re-reviewed 2026-12-10 at 3e52071 (`_QUOTE`, `&` in `_shown_by`'s boundary looka
   point at `a` anyway, so nothing is hidden. Narrower: `&quot;|&\#39;` in the lookahead (it
   sits outside the `(?i:)` group, so mind case).
 - `src=&quot;cid:x&quot;` in text or an unquoted attribute counts too; reported.
+
+## Inline pictures in new mail (reviewed 2026-12-12 at 06fbb99, feat/inline-pictures)
+
+`inline: true` on a new attachment: Content-ID `attN`, checked by `gmail.check_pictures`
+through `mime.shows_picture` (the same `_POINTS_AT`/`_ENDS`). Re-check before citing:
+- Held: the shown check runs on the caller's html_body before `_signed` and `_quoting`, so
+  neither a signature nor the quoted original's markup satisfies it; clash test is casefold;
+  `_within_limit(attached.everything, ...)` counts new pictures in a quoting reply (probed:
+  7 MB quoted HTML + 3.5 MB picture is refused); update_draft's `is_text_only` refuses any
+  image part, so a picture-only draft isn't stripped.
+- Surviving mutants at 06fbb99: `_within_limit(attached.files, ...)` (pictures dropped from
+  the shared limit) and create_draft's quoting path dropping either the original's or its own
+  pictures (no draft test quotes and adds a picture). Check whether tests were added.
+- Unverified live: Gmail keeping `att0` as the Content-ID, and the built-in connector's form.
