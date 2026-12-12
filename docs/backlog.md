@@ -7,8 +7,8 @@ reference items. Next may group its items under a heading for the release they a
 meant for ("### <version>"), earliest first, with the rest under "### Unscheduled";
 the release ritual lists any item still under a version's heading when that version
 is cut. Later is never grouped by release. When an item ships, delete the line here
-and move its user-facing outcome to Unreleased in CHANGELOG.md. Now names the active plan's file, and reads
-"(none — no active plan)" when no plan is live.
+and move its user-facing outcome to Unreleased in CHANGELOG.md. Now names the active
+plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
 - (none — no active plan)

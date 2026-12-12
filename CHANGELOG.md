@@ -22,7 +22,7 @@ yourself.
 - `--send` at sign-in opts a mailbox in to `send_message`, `reply` and `forward`. See "Tools
   that send mail" in `docs/tools.md`.
 - `download_attachment` reads an attachment of up to 12 MB.
-- New mail and replies can carry files, your Gmail signature and, in a reply, the quoted
+- New mail and replies can carry files and add your Gmail signature, and a reply quotes the
   original. See "Attachments" and "Signatures" in `docs/tools.md`.
 - Drafts and sent mail show your name beside the mailbox's address.
 - `from_address` on the tools that draft and send picks which of a mailbox's verified
