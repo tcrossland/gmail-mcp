@@ -1,6 +1,7 @@
 # Plan: mail filters   (approved 2026-12-12)
 
-**Status:** in progress — Stage 4 of 4
+**Status:** done (2026-12-12) — list_filters for every mailbox, and create_filter and
+delete_filter behind --filters, merged in PR 20 and checked live; no stage cut
 
 ## Goal
 
@@ -37,11 +38,11 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 - Acceptance: each of the eight flag combinations asks for and accepts exactly its scopes;
   refused actions make no request; tests pass.
 
-## Stage 4 — docs, review and the owner's check   [current]
+## Stage 4 — docs, review and the owner's check   [done]
 - [x] `docs/tools.md`, `docs/setup.md`, `docs/remote.md`, README, SECURITY.md, CHANGELOG,
       backlog
 - [x] `minnel:code-reviewer` at high, on the branch diff
-- [ ] Owner: sign a mailbox in again with `--filters`; create, list and delete a harmless
+- [x] Owner: sign a mailbox in again with `--filters`; create, list and delete a harmless
       filter
 - Acceptance: the Definition of Done holds; the owner's check passes.
 
@@ -70,6 +71,8 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
   `add_label_id` TRASH was refused before Gmail was asked. It found a bug: with no filters,
   Gmail answers `filters.list` with an empty body, which `list_filters` took for an error.
   Fixed, with a test that fails without the fix; 926 passed, other checks clean.
+- 2026-12-12, Stage 4 — main redeployed as revision 00027: `list_filters` gave an empty list
+  for the mailbox with no filters, confirming the fix.
 
 ## Decisions
 - 2026-12-12 — `create_filter` takes one named argument per allowed action, not label ids, so a
@@ -77,5 +80,8 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
   label, checked with Gmail before the filter is made.
 - 2026-12-12 — `create_filter` refuses `forward`, adding `TRASH` and adding `SPAM` — because a
   steered chat could otherwise set up silent forwarding or deletion of future mail (owner).
+- 2026-12-12 — `never_spam` stays, as the approved plan allowed; the docs name it as a risk.
+- 2026-12-12 — an empty body from `filters.list` reads as no filters, on that path alone
+  (`EMPTY_WHEN_NONE`), so an empty reply elsewhere is still an error.
 
 ## Corrections

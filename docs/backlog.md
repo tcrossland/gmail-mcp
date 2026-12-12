@@ -11,7 +11,7 @@ and move its user-facing outcome to Unreleased in CHANGELOG.md. Now names the ac
 plan's file, and reads "(none — no active plan)" when no plan is live.
 
 ## Now (this plan)
-- Mail filters: `docs/plans/mail-filters.md` (ADR 0009)
+- (none — no active plan)
 
 ## Next
 
