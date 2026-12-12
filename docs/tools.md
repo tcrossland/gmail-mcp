@@ -115,6 +115,12 @@ chat can't be handed to the server: the model would have to write its base64 out
 call, and a 34 KB picture already overran what it can write (tested 2026-12-10). Base64
 suits only content of a few kilobytes that the model writes itself.
 
+In the Code tab of the Claude desktop app, the app tells Claude that its built-in Gmail
+connector takes a local file by reference, `sha256:<hash>:<path>`, and that the app fills in
+the file's bytes. It didn't offer this for this server: given such a reference, it refused
+the call before sending it (tested 2026-12-12). There too, a large file has to be one
+already in the mailbox.
+
 ## Signatures
 
 Every tool that writes mail takes `include_signature`, which adds a Gmail signature after

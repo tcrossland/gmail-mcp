@@ -16,7 +16,6 @@ plan's file, and reads "(none — no active plan)" when no plan is live.
 ## Next
 
 ### Unscheduled
-- Test whether the Claude app fills a `sha256:` file reference for a custom connector — chore — value: M, effort: L — a tool field declared `format: byte` may let the app hand an uploaded file to the server itself. If it does, a chat can attach a local file without the model writing out its base64, and the advice under Attachments in `docs/tools.md` changes
 
 ## Later / maybe
 - Drop the caveat about addresses at other providers — chore — value: L, effort: L — Gmail's help says it removes **Send mail as** for addresses at other providers in January 2027, existing entries included. Once Gmail no longer lists one, delete the "An address at another mail provider may bounce" bullet in `docs/tools.md`. Dropped on 2026-12-12: reading `smtpMsa` to warn about or refuse such an address isn't needed, since the server follows Gmail's list (ADR 0007), so it stops offering them with no change, and the bullet covers the weeks until then. If Gmail still lists one in February 2027, reopen that work
