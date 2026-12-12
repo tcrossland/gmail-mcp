@@ -1,6 +1,6 @@
 ---
 name: filters-hotspots
-description: gmail-mcp filters (ADR 0009, --filters, gmail.settings.basic): what the gate probes showed, what a settings.basic token reaches, open findings from the 2026-12-12 review
+description: gmail-mcp filters (ADR 0009, --filters, gmail.settings.basic): gate probes, what a settings.basic token reaches, what 5e75cae closed and what stayed open
 metadata:
   type: project
 ---
@@ -32,16 +32,20 @@ Google's reference, fetched 2026-12-12: `filters.create` lists only `gmail.setti
 already verified in Gmail, so a stolen settings.basic token can make forwarding or TRASH
 filters; the tools can't.
 
-Open after this review (check whether fixed):
-- `create_filter` re-reads `list_filters` after the POST without a guard, so a failed read
-  reports an error for a filter Gmail made (breaks the `_from_written` rule: a read after a
-  write never fails the call).
-- `delete_filter` answers with criteria only, dropping the action (forward, labels), so a
-  deleted owner filter can't be rebuilt from the answer.
-- `never_spam` lets a steered chat whitelist a sender past Gmail's spam filter; not in the
-  ADR's consequences or SECURITY.md.
-- CLAUDE.md's "Tools that label, trash or delete are exposed only ... `--manage`" is
-  contradicted by `delete_filter` under `--filters` alone.
+Closed by 5e75cae (re-run 2026-12-12, check they stay so): `create_filter` answers from
+Gmail's POST reply merged over the body, naming labels via `_label_names` (GET /labels,
+`once=True`, 5 s, failure gives ids). GET on 5xx retries, so the test's one-read count
+catches dropping `once`. `delete_filter` answers through `_filter_shown`, forward_to
+included. `never_spam` and deleting an owner's forwarding filter are named in ADR 0009,
+SECURITY.md and docs/tools.md; kept on purpose (approved plan). CLAUDE.md's `--manage`
+line now says "mail, labels or drafts". The no-forward test now sends a valid action and
+asserts the POSTed body, so it no longer passes only because the call lacked an action.
+`filter_body` refuses Cc/Cf/Zl/Zp, so bidi overrides and ZWSP are refused, NBSP kept;
+Cs/Co/Cn now pass to Gmail.
+
+Still open at 5e75cae: server instructions say filters "none forwards, trashes or marks
+spam" though `delete_filter` can remove an owner's forwarding filter (CLAUDE.md got "a tool
+makes"; the instructions didn't). CLAUDE.md invariant line left unwrapped (125 cols).
 
 **Why:** the filter invariant rests on which keys `filter_body` writes and on one GET of the
 label's type.

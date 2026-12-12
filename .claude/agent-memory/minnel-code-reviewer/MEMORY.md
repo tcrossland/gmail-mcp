@@ -14,4 +14,4 @@
 - [Write checks hotspots](write-checks-hotspots.md) — encoded-word names, check_envelope, the shared reply limit, update_message_labels: the stdlib decodes names itself, surviving mutants
 - [HTML version hotspots](html-version-hotspots.md) — HTML part on every message since 3441e67: spaces `text_as_html` collapses, the empty body with none, plain quotes as `<br>` text, unverified live
 - [Send-as hotspots](send-as-hotspots.md) — from_address / ADR 0007: what probes showed held, the nameless primary when it is not the default, Reply-To compare in update_draft
-- [Filters hotspots](filters-hotspots.md) — --filters gate probes, what a settings.basic token reaches, open findings from the 2026-12-12 review
+- [Filters hotspots](filters-hotspots.md) — --filters gate probes, what a settings.basic token reaches, what 5e75cae closed, what stayed open
