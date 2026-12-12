@@ -6,9 +6,9 @@ Each release's entry ends with a Tools section naming the tools it adds, or "non
 upgrade, claude.ai gives a new tool the **Needs approval** permission, so set each one
 yourself.
 
-No version has been released yet: everything so far is under Unreleased.
-
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-12
 
 ### Added
 
@@ -22,6 +22,8 @@ No version has been released yet: everything so far is under Unreleased.
 - `--send` at sign-in opts a mailbox in to `send_message`, `reply` and `forward`. See "Tools
   that send mail" in `docs/tools.md`.
 - `download_attachment` reads an attachment of up to 12 MB.
+- New mail and replies can carry files, your Gmail signature and, in a reply, the quoted
+  original. See "Attachments" and "Signatures" in `docs/tools.md`.
 - Drafts and sent mail show your name beside the mailbox's address.
 - `from_address` on the tools that draft and send picks which of a mailbox's verified
   **Send mail as** addresses the mail is from; `list_accounts` lists them as `send_from`.
