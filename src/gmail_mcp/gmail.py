@@ -585,6 +585,33 @@ def _named(files: Sequence[mime.Attachment]) -> dict:
     return {"attachments": [file.filename for file in files]} if files else {}
 
 
+def list_filters(session: Session) -> list[dict]:
+    """The mailbox's filters: each one's id, Gmail's criteria as they are, and its actions,
+    with label ids named. Needs only gmail.readonly."""
+    found = session.request("GET", "/settings/filters").get("filter") or []
+    filters = [entry for entry in found if isinstance(entry, dict) and entry.get("id")]
+    if not filters:
+        return []
+    names = {label["id"]: label.get("name") or label["id"] for label in list_labels(session)}
+
+    def named(ids: object) -> list[str]:
+        return [names.get(i, i) for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+
+    listed = []
+    for entry in filters:
+        action = entry.get("action") or {}
+        listed.append(
+            {
+                "filter_id": entry["id"],
+                "criteria": entry.get("criteria") or {},
+                "add_labels": named(action.get("addLabelIds")),
+                "remove_labels": named(action.get("removeLabelIds")),
+                **({"forward_to": action["forward"]} if action.get("forward") else {}),
+            }
+        )
+    return listed
+
+
 def list_labels(session: Session) -> list[dict]:
     labels = session.request("GET", "/labels").get("labels", [])
     return [{"id": lab["id"], "name": lab["name"], "type": lab.get("type")} for lab in labels]

@@ -53,6 +53,7 @@ TOOL_NAMES = (
     "get_thread",
     "get_message",
     "list_labels",
+    "list_filters",
     "create_draft",
     "list_drafts",
     "get_draft",
@@ -367,6 +368,14 @@ def build_server(session: gmail.Session, manage: bool = False, send: bool = Fals
     def list_labels() -> dict:
         """The mailbox's labels."""
         return labelled({"labels": call(gmail.list_labels)})
+
+    @tool(annotations=READ)
+    def list_filters() -> dict:
+        """The mailbox's Gmail filters, which act on mail as it arrives: each one's
+        filter_id, its criteria as Gmail holds them, and the labels it adds and removes by
+        name (INBOX removed means it skips the inbox, UNREAD removed marks read, SPAM
+        removed means never spam). forward_to, when present, is an address it forwards to."""
+        return labelled({"filters": call(gmail.list_filters)})
 
     @tool(annotations=DRAFT)
     def create_draft(

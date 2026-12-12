@@ -47,6 +47,7 @@ def test_registers_exactly_the_read_and_draft_tools(make_session):
     [
         ("list_accounts", {}, {}),
         ("list_labels", {}, {("GET", f"{API_PATH}/labels"): {"labels": []}}),
+        ("list_filters", {}, {("GET", f"{API_PATH}/settings/filters"): {}}),
         ("search_threads", {"query": "x"}, {("GET", f"{API_PATH}/threads"): {}}),
         (
             "get_message",
@@ -94,6 +95,7 @@ READ_ONLY = {
     "get_thread": True,
     "get_message": True,
     "list_labels": True,
+    "list_filters": True,
     "list_drafts": True,
     "get_draft": True,
     "create_draft": False,
@@ -120,6 +122,7 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
     session, fake = make_session(
         {
             ("GET", f"{API_PATH}/labels"): {"labels": []},
+            ("GET", f"{API_PATH}/settings/filters"): {"filter": [{"id": "f1"}]},
             ("GET", f"{API_PATH}/threads"): {"threads": [{"id": "t1"}]},
             ("GET", f"{API_PATH}/threads/t1"): {"id": "t1", "messages": []},
             ("GET", f"{API_PATH}/messages/m1"): {"id": "m1", "threadId": "t1", "payload": {}},
@@ -137,6 +140,7 @@ def test_every_tool_only_reads_or_creates_a_draft(make_session):
         "get_thread": {"thread_id": "t1"},
         "get_message": {"message_id": "m1"},
         "list_labels": {},
+        "list_filters": {},
         "list_drafts": {},
         "get_draft": {"draft_id": "d1"},
         "create_draft": {"to": ["a@example.org"], "body": "hi", "reply_to_message_id": "m1"},

@@ -1,6 +1,6 @@
 # Plan: mail filters   (approved 2026-12-12)
 
-**Status:** in progress — Stage 1 of 4
+**Status:** in progress — Stage 3 of 4
 
 ## Goal
 
@@ -16,18 +16,18 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 
 ---
 
-## Stage 1 — decision and plan   [current]
+## Stage 1 — decision and plan   [done]
 - [x] ADR 0009, and a note on ADR 0005 pointing to it.
 - [x] This file, and the backlog's "Now" pointing at it.
 - [x] The invariants in `CLAUDE.md` reworded.
 - Acceptance: the ADR states the decision, what it amends, the risks and the alternatives.
 
-## Stage 2 — `list_filters`   [not started]
-- [ ] A read-only tool for every mailbox: each filter's id, criteria and actions, label ids
+## Stage 2 — `list_filters`   [done]
+- [x] A read-only tool for every mailbox: each filter's id, criteria and actions, label ids
       named — files: `src/gmail_mcp/gmail.py`, `src/gmail_mcp/server.py`
 - Acceptance: the tool is in every mailbox's set; labels are named; tests pass.
 
-## Stage 3 — the opt-in and the writing tools   [not started]
+## Stage 3 — the opt-in and the writing tools   [current]
 - [ ] `oauth`: the filters scope, and every combination of the three flags — files:
       `src/gmail_mcp/oauth.py`
 - [ ] `--filters` on `login` and `remote link`, plumbed as `--manage` and `--send` are —
@@ -48,6 +48,8 @@ and delete them, within the actions ADR 0009 allows. Decision: ADR 0009
 ---
 
 ## Deviations
+- 2026-12-12, Stage 2 — checks on the Stage 2 tree: `uv sync --locked` clean; `uv run pytest`
+  881 passed; ruff check and format clean; `uv run ty check src` clean.
 
 ## Decisions
 - 2026-12-12 — `create_filter` refuses `forward`, adding `TRASH` and adding `SPAM` — because a
