@@ -425,7 +425,7 @@ def get_attachment(session: Session, message_id: str, part_id: str) -> Download:
     return Download(about, data=data)
 
 
-ATTACHMENT_KEYS = frozenset({"filename", "mime_type", "content", "message_id", "part_id"})
+ATTACHMENT_KEYS = frozenset({"filename", "mime_type", "content", "message_id", "part_id", "inline"})
 
 
 def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
@@ -478,17 +478,75 @@ def _new_attachment(session: Session, spec: dict) -> mime.Attachment:
     return mime.Attachment(name, kind, data, charset if kind.startswith("text/") else None)
 
 
-def _attached(session: Session, specs: Sequence[dict]) -> tuple[mime.Attachment, ...]:
+@dataclass(frozen=True)
+class Attached:
+    """What a call asks to attach: files to download, and pictures its HTML shows inside the
+    text. A picture's Content-ID is `attN`, N its place among all the attachments, as
+    Claude's built-in Gmail connector has it."""
+
+    files: tuple[mime.Attachment, ...] = ()
+    pictures: tuple[mime.Inline, ...] = ()
+
+    @property
+    def everything(self) -> tuple[mime.Attachment, ...]:
+        return (*self.files, *(picture.file for picture in self.pictures))
+
+
+def _attached(session: Session, specs: Sequence[dict]) -> Attached:
     """The files a call asks to attach, within the limits a forward has."""
     if len(specs) > MAX_NEW_ATTACHMENTS:
         raise GmailError(f"a message takes at most {MAX_NEW_ATTACHMENTS} attachments")
     files: list[mime.Attachment] = []
-    for spec in specs:
-        files.append(_new_attachment(session, spec))
-        if sum(len(file.data) for file in files) > MAX_FORWARD_BYTES:
+    pictures: list[mime.Inline] = []
+    total = 0
+    for index, spec in enumerate(specs):
+        inline = spec.get("inline", False) if isinstance(spec, dict) else False
+        if not isinstance(inline, bool):
+            raise GmailError("an attachment's inline is true or false")
+        file = _new_attachment(session, spec)
+        if inline:
+            pictures.append(mime.Inline(f"att{index}", file))
+        else:
+            files.append(file)
+        total += len(file.data)
+        if total > MAX_FORWARD_BYTES:
             limit = MAX_FORWARD_BYTES // 1_000_000
             raise GmailError(f"the attachments are over {limit} MB together: send them from Gmail")
-    return tuple(files)
+    return Attached(tuple(files), tuple(pictures))
+
+
+def check_pictures(
+    pictures: Sequence[mime.Inline],
+    html_body: str | None,
+    quoted: Sequence[mime.Inline] = (),
+) -> None:
+    """Refuse an inline picture that wouldn't be seen: with no HTML version, not a picture,
+    not shown by the HTML, or under the Content-ID of a picture in the quoted original."""
+    if not pictures:
+        return
+    if not html_body:
+        raise GmailError(
+            'an inline attachment needs html_body, which shows it as <img src="cid:attN">, '
+            "N its place in attachments"
+        )
+    taken = {picture.content_id.casefold() for picture in quoted}
+    for picture in pictures:
+        place = picture.content_id.removeprefix("att")
+        if not picture.file.mime_type.startswith("image/"):
+            raise GmailError(
+                f"attachment {place} is inline but isn't a picture: give its mime_type, such "
+                "as image/png, or leave inline out"
+            )
+        if not mime.shows_picture(html_body, picture.content_id):
+            raise GmailError(
+                f"html_body doesn't show attachment {place}: add <img src=\"cid:"
+                f'{picture.content_id}"> to it, or leave inline out'
+            )
+        if picture.content_id.casefold() in taken:
+            raise GmailError(
+                f"the quoted original already has a picture called {picture.content_id}: "
+                "reply with quote_original false, or attach it as a file"
+            )
 
 
 def _pictured(inline: Sequence[mime.Inline]) -> list[str]:
@@ -799,7 +857,9 @@ def create_draft(
     check_from_address(from_address)
     original = _replied_to(session, reply_to_message_id) if reply_to_message_id else RepliedTo()
     sender = reply_sender(senders(session), original.headers, from_address)
-    files = _attached(session, attachments)
+    attached = _attached(session, attachments)
+    check_pictures(attached.pictures, html_body)
+    shown_by = html_body
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
     replying_quoted = bool(reply_to_message_id) and quote_original
@@ -807,7 +867,9 @@ def create_draft(
         subject = subject or mime.reply_subject(original.subject)
         if quote_original:
             said = _quoting(session, reply_to_message_id, original.size, body, html_body)
-            _within_limit(files, said)
+            check_pictures(attached.pictures, shown_by, said.inline)
+            _within_limit(attached.everything, said)
+    pictures = (*said.inline, *attached.pictures)
     raw = mime.build_raw_message(
         to,
         subject,
@@ -817,8 +879,8 @@ def create_draft(
         original.in_reply_to,
         original.references,
         said.html,
-        files,
-        inline=said.inline,
+        attached.files,
+        inline=pictures,
         **_written_by(sender),
     )
     message = _in_thread(raw, original.thread_id)
@@ -831,9 +893,9 @@ def create_draft(
         "to": list(to),
         "subject": subject,
         **({"quoted_original": quote_original} if reply_to_message_id else {}),
-        **({"inline_pictures": _pictured(said.inline)} if replying_quoted else {}),
+        **({"inline_pictures": _pictured(pictures)} if replying_quoted or pictures else {}),
         **signed,
-        **_named(files),
+        **_named(attached.files),
     }
 
 
@@ -1163,12 +1225,24 @@ def send_message(
     if not reply_to_message_id:
         _sendable(to, body, html_body, attachments, cc, bcc, subject)
         sender = _sender(session, from_address)
-        files = _attached(session, attachments)
+        attached = _attached(session, attachments)
+        check_pictures(attached.pictures, html_body)
         body, html_body, signed = _signed(sender, body, html_body, include_signature)
         sent = _send(
-            session, to, subject, body, cc, bcc, RepliedTo(), html_body, files, sender=sender
+            session,
+            to,
+            subject,
+            body,
+            cc,
+            bcc,
+            RepliedTo(),
+            html_body,
+            attached.files,
+            attached.pictures,
+            sender=sender,
         )
-        return {**sent, **signed, **_named(files)}
+        pictures = {"inline_pictures": _pictured(attached.pictures)} if attached.pictures else {}
+        return {**sent, **pictures, **signed, **_named(attached.files)}
     check_from_address(from_address)
     original = _replied_to(session, reply_to_message_id)
     subject = subject or mime.reply_subject(original.subject)
@@ -1226,12 +1300,16 @@ def _send_reply(
     sender: Sender,
 ) -> dict:
     _sendable(to, body, html_body, attachments, cc, bcc, subject)
-    files = _attached(session, attachments)
+    attached = _attached(session, attachments)
+    check_pictures(attached.pictures, html_body)
+    shown_by = html_body
     body, html_body, signed = _signed(sender, body, html_body, include_signature)
     said = Body(body, html_body)
     if quote_original:
         said = _quoting(session, message_id, original.size, body, html_body)
-        _within_limit(files, said)
+        check_pictures(attached.pictures, shown_by, said.inline)
+        _within_limit(attached.everything, said)
+    inline = (*said.inline, *attached.pictures)
     sent = _send(
         session,
         to,
@@ -1241,12 +1319,19 @@ def _send_reply(
         bcc,
         original,
         said.html,
-        files,
-        said.inline,
+        attached.files,
+        inline,
         sender=sender,
     )
-    pictures = {"inline_pictures": _pictured(said.inline)} if quote_original else {}
-    return {**sent, "quoted_original": quote_original, **pictures, **signed, **_named(files)}
+    listed = quote_original or attached.pictures
+    pictures = {"inline_pictures": _pictured(inline)} if listed else {}
+    return {
+        **sent,
+        "quoted_original": quote_original,
+        **pictures,
+        **signed,
+        **_named(attached.files),
+    }
 
 
 def send_draft(session: Session, draft_id: str) -> dict:

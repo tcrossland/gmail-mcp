@@ -12,6 +12,8 @@ yourself.
 
 - `gmail-mcp remote pull` adds a mailbox linked with `remote link` to the Keychain for Claude
   Code. See `docs/remote.md`.
+- A picture attached to new mail with `inline` set shows inside the HTML text, as
+  `<img src="cid:att0">`. See "Attachments" in `docs/tools.md`.
 
 ### Tools
 

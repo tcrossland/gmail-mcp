@@ -110,6 +110,28 @@ word such as `=?utf-8?b?...?=`, which a mail program may show as some other name
 that quotes lists the pictures it carried as `inline_pictures` in its result, as a forward
 does.
 
+A picture can show inside the text instead of as a file. Set `inline` to true on its
+attachment, give it an image type in `mime_type` (a file from the mailbox has one already),
+and point at it from `html_body` as `cid:attN`, N being its place in `attachments` counting
+from 0. Claude's built-in Gmail connector uses the same form. For a chart attached after a
+PDF:
+
+```json
+{
+  "html_body": "<p>This week's figures:</p><img src=\"cid:att1\">",
+  "attachments": [
+    {"message_id": "m5", "part_id": "1"},
+    {"message_id": "m6", "part_id": "2", "inline": true}
+  ]
+}
+```
+
+A picture the reader wouldn't see is refused before anything is written: one with no
+`html_body`, one without an image type, and one `html_body` doesn't point at. It counts
+towards the 20 files and 10 MB, and the result lists it under `inline_pictures` rather than
+`attachments`. In a quoting reply, a picture whose `attN` is already the name of one in the
+original is refused; reply with `quote_original` false instead.
+
 In claude.ai, naming a file in the mailbox is the form that works. A file uploaded to the
 chat can't be handed to the server: the model would have to write its base64 out in the
 call, and a 34 KB picture already overran what it can write (tested 2026-12-10). Base64
