@@ -1,7 +1,8 @@
 # ADR 0005 — Tools that change mail, opt-in per mailbox
 
 **Status:** accepted   **Date:** 2026-12-10
-**Amended by:** [ADR 0006](0006-sending-mail-opt-in-per-mailbox.md), on sending mail.
+**Amended by:** [ADR 0006](0006-sending-mail-opt-in-per-mailbox.md), on sending mail, and
+[ADR 0009](0009-mail-filters-opt-in-per-mailbox.md), on filters.
 
 ## Context
 
