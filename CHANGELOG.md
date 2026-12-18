@@ -20,6 +20,10 @@ yourself.
   and delete filters, which can't forward, trash or mark spam. See "Filters" in
   `docs/tools.md`.
 
+### Changed
+
+- The HTTP server runs on Starlette 1.11.0 and uvicorn 0.58.0.
+
 ### Tools
 
 - `list_filters`, for every mailbox.
