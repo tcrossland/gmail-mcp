@@ -30,9 +30,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.13"
-          # SHA-256 of uv-x86_64-unknown-linux-gnu.tar.gz in the uv 0.13.13 release.
-          checksum: "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
+          version: "0.14.0"
+          # SHA-256 of uv-x86_64-unknown-linux-gnu.tar.gz in the uv 0.14.0 release.
+          checksum: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
           require-checksums: true
           enable-cache: false
       - name: Install from the lockfile
