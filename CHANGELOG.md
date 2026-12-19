@@ -22,7 +22,7 @@ yourself.
 
 ### Changed
 
-- The HTTP server runs on Starlette 1.11.0 and uvicorn 0.58.0.
+- The HTTP server runs on Starlette 1.11.1 and uvicorn 0.58.0.
 
 ### Tools
 
