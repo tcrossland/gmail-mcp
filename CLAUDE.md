@@ -67,13 +67,13 @@ other, so keep them consistent.
 - **One plan file, status folded in.** Each plan is a sequence of Stages worked through
   in order; status (current stage, ticked steps, deviations, decisions) lives in the
   same file. After a compaction or restart, resume from the active plan.
-- **Review before merge.** Run the `minnel:code-reviewer` subagent (`code-reviewer` if you
-  copied Appendix A instead of installing the plugin) once on the final branch diff before
-  any merge to the main branch, not after every change. Re-run it only where its
-  description says; check any other fix against its finding yourself, and new work after
-  the last re-run against the Definition of Done. The subagent runs before the human
-  review. Commit the reviewer's memory notes (`.claude/agent-memory/`) on the branch: in a
-  worktree, uncommitted notes are lost when the worktree is removed.
+- **Review before merge.** Run `/minnel:premerge`, which starts the `minnel:code-reviewer`
+  subagent, once on the final branch diff before any merge to the main branch, not after
+  every change. Re-run it only where that skill says; check any other fix against its
+  finding yourself, and new work after the last re-run against the Definition of Done. The
+  subagent runs before the human review. Commit the reviewer's memory notes
+  (`.claude/agent-memory/`) on the branch: in a worktree, uncommitted notes are lost when
+  the worktree is removed.
   Typo-only prose fixes count as trivial and skip review.
 - **Verify, don't assume.** Run the commands in `CLAUDE.md` to confirm a change works,
   and check it against the Definition of Done, before reporting it done.
@@ -85,10 +85,8 @@ other, so keep them consistent.
 - Backlog: `docs/backlog.md`
 - Changelog (user-facing, curated): `CHANGELOG.md` (repo root)
 - Conditional rules + Definition of Done: `.claude/rules/`
-- Subagents: `.claude/agents/` (`code-reviewer`, `test-writer`), or the plugin's
-  `minnel:code-reviewer` and `minnel:test-writer`
-- Skills (procedures and rituals): `.claude/skills/`, or the plugin's `/minnel:<name>`;
-  older-format commands in `.claude/commands/`
+- Subagents: the plugin's `minnel:code-reviewer` and `minnel:test-writer`
+- Skills (procedures and rituals): the plugin's `/minnel:<name>`
 
 <!--
   Maintenance: treat this file as a living spec. When a rule goes stale, delete it —

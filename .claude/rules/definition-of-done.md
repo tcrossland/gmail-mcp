@@ -5,7 +5,7 @@ until you have checked each one and can say which command or evidence confirms i
 
 - [ ] Builds cleanly (`uv sync --locked`).
 - [ ] Tests pass, including new tests for the changed behaviour (`uv run pytest`).
-- [ ] `minnel:code-reviewer` subagent (`code-reviewer` if you copied Appendix A) run on the
+- [ ] `/minnel:premerge` run on the
       final branch diff before merge, with no Critical findings outstanding; skipped for a
       trivial branch if the project's working agreement names what counts. Until the branch is
       ready to merge, report this item as *pending*, not FAIL. Before it runs, record each
