@@ -1,6 +1,6 @@
 [project]
 name = "gmail-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server giving Claude read and draft access to one Gmail mailbox per instance, on Cloud Run or locally. It changes or sends mail only for a mailbox that opts in."
 readme = "README.md"
 license = "MIT"
