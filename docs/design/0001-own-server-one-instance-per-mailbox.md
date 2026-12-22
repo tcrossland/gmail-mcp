@@ -84,3 +84,7 @@ The decision stands for its other reasons:
 - No hosted third party holds the Google tokens.
 - A mailbox has a tool that sends or changes mail only if it opted in at sign-in.
 - Every result names its mailbox, and sign-in refuses an account other than the expected one.
+
+**2026-12-22:** Google's terms require AI agents to use its own MCP servers from 2027-02-01,
+which puts this server's direct calls to the Gmail API in question. See
+[ADR 0010](0010-googles-mcp-requirement-covers-this-server.md).

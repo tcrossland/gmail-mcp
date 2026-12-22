@@ -22,6 +22,12 @@ mailbox you opt in.
 **Status:** experimental, maintained by one person. Issues are welcome, with no promised
 response time.
 
+**From 2027-02-01, Google's terms appear to rule out running this server as it is.** They
+require AI agents to use Google's own MCP servers or command-line tool, and this server calls
+the Gmail API directly. Personal use isn't exempt. Google may block or limit its calls from
+that date. [ADR 0010](docs/design/0010-googles-mcp-requirement-covers-this-server.md) gives the
+reasoning and what is planned.
+
 ## What it can do
 
 Each mailbox's server has ten tools, which read and draft:
