@@ -105,8 +105,9 @@ per mailbox. It would lose unattended archiving and trashing, attachment downloa
 deleting drafts, labels and filters.
 
 **2026-12-22, decision:** move to Claude's built-in Gmail connector before 2027-02-01, in place
-of moving this server onto Google's. The connector archives unattended, downloads attachments
-and deletes drafts and labels, and needs no server.
+of moving this server onto Google's. The connector archives unattended and needs no server.
+Its tool list adds three tools to the ones Google's server offered here: they download an
+attachment, delete a draft and delete a label (listed, not tried).
 
 - Anthropic then holds the Google tokens, which [ADR 0001](0001-own-server-one-instance-per-mailbox.md)
   set out to avoid.
