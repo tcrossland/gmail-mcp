@@ -8,8 +8,9 @@ yourself.
 
 ## [Unreleased]
 
-**From 2027-02-01, Google's terms appear to rule out running this server as it is**, for
-personal use too. See
+**Development has stopped, and the repository will be archived in 2027.** From 2027-02-01,
+Google's terms appear to rule out running this server as it is, for personal use too. Use
+Claude's built-in Gmail connector instead. See
 [ADR 0010](docs/design/0010-googles-mcp-requirement-covers-this-server.md).
 
 ### Added

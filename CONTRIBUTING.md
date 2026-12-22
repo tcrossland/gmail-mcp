@@ -1,7 +1,8 @@
 # Contributing
 
-gmail-mcp is a one-person project. Issues and pull requests are welcome, and there is no
-promised response time.
+gmail-mcp is a one-person project, and its development has stopped: see the
+[README](README.md). Reports of vulnerabilities are still welcome until the repository is
+archived, with no promised response time.
 
 ## Before you open anything
 
