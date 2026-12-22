@@ -91,11 +91,14 @@ server.
 - Claude's built-in Gmail connector archived the same message with no approval prompt from
   Google, from Claude Code and then in a one-off scheduled task on claude.ai with no one there.
   Nothing read explains the difference, so Google may start asking there too.
+- On a Workspace mailbox, two more one-off scheduled tasks archived a message through the
+  connector and read one from outside the organisation, with no approval prompt. The outside
+  message was from Google itself, so mail from others might be treated differently.
 
 [Google's guide to approvals](https://developers.google.com/workspace/guides/mcp-elicitation)
 says sending to anyone else asks first and can offer "always allow", and that in a Workspace
 mailbox reading mail from outside the organisation asks too, unless an administrator allows
-it. Neither was tried.
+it. Neither was tried through Google's server with this project's own sign-in.
 
 Moving this server onto Google's would keep the Google tokens with the owner and the opt-in
 per mailbox. It would lose unattended archiving and trashing, attachment downloads, and
@@ -111,7 +114,7 @@ and deletes drafts and labels, and needs no server.
   by the permissions set on each account's connector instead.
 - The connector has no filter tools, so filters are managed in Gmail.
 - The deployed servers stay as a fallback until the move is done, and stop before 2027-02-01.
-- Look at the decision again if the connector fails its check on a Workspace mailbox, or if
-  Google starts asking it to have archiving approved.
+- Look at the decision again if Google starts asking for approval when the connector archives
+  or reads mail.
 
 The steps are on the [backlog](../backlog.md).
