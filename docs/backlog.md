@@ -24,4 +24,4 @@ plan's file, and reads "(none — no active plan)" when no plan is live.
 - (none)
 
 ## Parked (with reason)
-- Allowed-recipient list for the sending tools — feat — value: H, effort: M — a server-side check on where mail goes, noted in ADR 0006. Parked by the owner on 2026-12-10, with every tool on both connectors set to Always ask
+- (none)
