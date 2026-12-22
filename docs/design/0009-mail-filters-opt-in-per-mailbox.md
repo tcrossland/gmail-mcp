@@ -82,3 +82,9 @@ This amends ADR 0005's scopes for a mailbox that opts in, and the invariants in 
   approves separately show what changes, and a failure between them would lose the filter.
 - No `list_filters` without the opt-in — rejected because it needs no new scope and shows the
   owner what rules already act on their mail.
+
+## Later changes
+
+**2026-12-22, correction:** the Context says Claude's built-in Gmail connector lists and creates
+filters. Google's Gmail MCP server, which the connector uses, has both tools, but the connector
+offered neither when checked on 2026-12-19 and 2026-12-22. The decision doesn't depend on it.

@@ -89,3 +89,11 @@ This amends ADR 0001's tool set and scopes for a mailbox that opts in.
   reason about than two.
 - `https://mail.google.com/`, the full-access scope — rejected because it allows permanent
   deletion.
+
+## Later changes
+
+**2026-12-22:** the Context says the built-in connector reaches one mailbox. That limit no
+longer holds: see the later changes to
+[ADR 0001](0001-own-server-one-instance-per-mailbox.md#later-changes). The decision stands,
+since a mailbox here has tools that change mail
+only if it opted in at sign-in.

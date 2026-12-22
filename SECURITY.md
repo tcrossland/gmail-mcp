@@ -11,7 +11,6 @@ so there is no promised response time.
 ## Supported versions
 
 Only the latest release is supported: a fix goes to `main` and ships in the next release.
-Until the first release is tagged, that means `main`.
 
 ## What the server treats as hostile
 

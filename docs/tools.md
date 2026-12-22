@@ -274,3 +274,9 @@ When Gmail refuses a request as one too many (HTTP 429), the server waits and tr
 up to twice. It does the same for a read that meets a server error at Google. A request that
 changes mail is not repeated after a server error, since it may have gone through, and a
 request that sends mail is never repeated.
+
+A call can still fail with Google's "Quota exceeded" message (seen 2026-12-22): wait a minute,
+then ask again. Gmail limits what a mailbox can read each minute, and by
+[Google's published costs](https://developers.google.com/workspace/gmail/api/reference/quota)
+one search returning 50 threads uses about all of it. That page gives HTTP 403 as the status
+for a user over the limit, which the server doesn't try again.

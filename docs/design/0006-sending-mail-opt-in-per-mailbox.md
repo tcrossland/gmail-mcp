@@ -99,3 +99,11 @@ a line break about every 70 characters.
   strangers, at the cost of a setting to maintain, and could be added later.
 - Sending drafts only, so each message exists in Gmail before it goes — rejected because a
   chat can create and send a draft in two calls, so it adds a step without adding a check.
+
+## Later changes
+
+**2026-12-22:** the Context says the built-in connector reaches one mailbox. That limit no
+longer holds: see the later changes to
+[ADR 0001](0001-own-server-one-instance-per-mailbox.md#later-changes). The decision stands,
+since a mailbox here has tools that send only
+if it opted in at sign-in.

@@ -13,6 +13,12 @@ mailboxes without handing their Google tokens to anyone but Google. The main use
 claude.ai, its mobile app and cloud scheduled tasks, through a server on Google Cloud Run.
 Claude Code on a Mac can use the same mailboxes through a local server.
 
+Claude's built-in Gmail connector can reach several accounts too, in beta on Free, Pro and Max
+plans [since 2026-12-16](https://claude.com/changelog/connect-multiple-google-accounts), and
+needs no server of your own. Choose this one to keep the Google tokens in your own Google
+Cloud project or on your Mac, and to have the tools that change or send mail exist only in a
+mailbox you opt in.
+
 **Status:** experimental, maintained by one person. Issues are welcome, with no promised
 response time.
 
