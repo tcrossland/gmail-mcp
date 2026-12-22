@@ -69,3 +69,33 @@ advice.
   ([ADR 0001](0001-own-server-one-instance-per-mailbox.md)) would need a new project.
 - Carry on unchanged — rejected because it breaks the terms on this reading, and the calls
   could stop working.
+
+## Later changes
+
+**2026-12-22, results of the trial:** run on one consumer mailbox, from a Mac, with a
+Personal-type Desktop client marked for an AI agent and the scopes of a sign-in with
+`--manage`. The calls went to `gmailmcp.googleapis.com/mcp/v1` from a script, not from this
+server.
+
+- Google's server accepted the sign-in and listed 30 tools. Searching, reading threads and
+  listing labels, filters and drafts all worked.
+- A search for 50 threads took 1.7 seconds, and 2.6 through this server's code: one run each.
+- Search gives no attachment names. Reading a thread gives them, but no tool downloads the
+  file.
+- Sending a message to the mailbox's own address, and adding and removing a star, ran with no
+  approval.
+- Archiving was refused without a person's approval, through each of the three tools tried, and
+  so was moving to Trash. For both, Google offers only "Allow once" and "Don't allow", so
+  neither can run in a scheduled task with no one there.
+- Claude's built-in Gmail connector archived the same message from Claude Code in under a
+  second, with no approval prompt from Google. Whether that lasts past 2027-02-01, and whether
+  it holds in a scheduled task on claude.ai, is unchecked.
+
+[Google's guide to approvals](https://developers.google.com/workspace/guides/mcp-elicitation)
+says sending to anyone else asks first and can offer "always allow", and that in a Workspace
+mailbox reading mail from outside the organisation asks too, unless an administrator allows
+it. Neither was tried.
+
+Moving would keep the Google tokens with the owner and the opt-in per mailbox. It would lose
+unattended archiving and trashing, attachment downloads, and deleting drafts, labels and
+filters. The choice between moving, the built-in connector and stopping is still open.
