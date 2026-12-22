@@ -187,6 +187,7 @@ before each draft:
   "mcp__gmail-<alias>__get_thread",
   "mcp__gmail-<alias>__get_message",
   "mcp__gmail-<alias>__list_labels",
+  "mcp__gmail-<alias>__list_filters",
   "mcp__gmail-<alias>__list_drafts",
   "mcp__gmail-<alias>__get_draft",
   "mcp__gmail-<alias>__download_attachment"

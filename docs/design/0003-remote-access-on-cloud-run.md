@@ -2,7 +2,9 @@
 
 **Status:** accepted   **Date:** 2026-12-09
 **Amended by:** [ADR 0005](0005-mail-changing-tools-opt-in-per-mailbox.md), for a mailbox
-that opts in to more tools and a third scope.
+that opts in to more tools and a third scope, and
+[ADR 0006](0006-sending-mail-opt-in-per-mailbox.md), for one that opts in to sending, where
+whoever holds the bearer token can send mail.
 
 ## Context
 

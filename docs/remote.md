@@ -122,11 +122,12 @@ names that project for both mailboxes.
    `deploy` printed.
 3. Under the advanced settings, send the bearer token `deploy` printed as **Authorization:
    Bearer**. Changing it later means removing the connector and adding it again.
-4. On the connector's page, under **Permissions**, set the eight read tools to **Always
+4. On the connector's page, under **Permissions**, set the nine read tools to **Always
    allow** and `create_draft` to **Always ask**.
 5. If the built-in Gmail connector is connected, block its tools that send: `send_message`,
-   `reply` and `forward`. A message this server returns could otherwise steer a chat into
-   sending mail through it.
+   `reply` and `forward`. Do so for every account connected to it, since each has its own
+   copy of the tools (seen 2026-12-22). A message this server returns could otherwise steer a
+   chat into sending mail through one.
 
 Then clear the terminal, so the token isn't left in its scrollback.
 

@@ -20,5 +20,5 @@ reporting: see SECURITY.md. -->
 
 - gmail-mcp version or commit:
 - Cloud Run for claude.ai, or the local server for Claude Code:
-- The mailbox's opt-ins (`--manage`, `--send`, neither):
+- The mailbox's opt-ins (`--manage`, `--send`, `--filters`, none):
 - The tool or command, and its error message:
