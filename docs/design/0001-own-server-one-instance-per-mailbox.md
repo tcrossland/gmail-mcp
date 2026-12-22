@@ -72,3 +72,15 @@ Build our own MCP server:
   out, and one OAuth client for both mailboxes forces an unverified External app.
 - An Internal OAuth client for the Workspace mailbox — workable, but a Personal-type app for
   each mailbox keeps both on the same setup.
+
+## Later changes
+
+**2026-12-22:** the one-account limit in the Context no longer holds. On 2026-12-16 Anthropic
+announced [several Google accounts per Claude account](https://claude.com/changelog/connect-multiple-google-accounts)
+for the built-in Gmail, Calendar and Drive connectors, in beta on Free, Pro and Max plans.
+
+The decision stands for its other reasons:
+
+- No hosted third party holds the Google tokens.
+- A mailbox has a tool that sends or changes mail only if it opted in at sign-in.
+- Every result names its mailbox, and sign-in refuses an account other than the expected one.
