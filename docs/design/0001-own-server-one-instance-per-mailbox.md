@@ -87,4 +87,5 @@ The decision stands for its other reasons:
 
 **2026-12-22:** Google's terms require AI agents to use its own MCP servers from 2027-02-01,
 which puts this server's direct calls to the Gmail API in question. See
-[ADR 0010](0010-googles-mcp-requirement-covers-this-server.md).
+[ADR 0010](0010-googles-mcp-requirement-covers-this-server.md). It decides to
+move to the built-in connector before that date, giving up the reasons listed above.
