@@ -5,7 +5,7 @@ Google's terms appear to rule out running this server as it is: they require AI 
 Google's own MCP servers or command-line tool, and this server calls the Gmail API directly.
 Personal use isn't exempt, and Google may block or limit its calls from that date.
 
-Use Claude's built-in Gmail connector instead, as the maintainer is moving to do. It can reach
+Use Claude's built-in Gmail connector instead, as the maintainer now does. It can reach
 several accounts, in beta on Free, Pro and Max plans
 [since 2026-12-16](https://claude.com/changelog/connect-multiple-google-accounts), and needs
 no server of your own. A possible exception is a Workspace organisation whose administrator

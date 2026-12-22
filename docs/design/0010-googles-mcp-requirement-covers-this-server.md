@@ -119,3 +119,7 @@ attachment, delete a draft and delete a label (listed, not tried).
   or reads mail.
 
 The steps are on the [backlog](../backlog.md).
+
+**2026-12-22, move done:** the owner finished the move the same day. The deployed servers were
+removed once the connector had passed its checks, rather than kept as a fallback. Going back would mean
+linking and deploying each mailbox again, and only until 2027-02-01.
