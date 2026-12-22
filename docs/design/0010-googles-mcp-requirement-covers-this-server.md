@@ -1,6 +1,7 @@
 # ADR 0010 — Google's MCP requirement covers this server
 
 **Status:** accepted   **Date:** 2026-12-22
+**Amended:** the trial is done and the choice made, under [Later changes](#later-changes).
 
 ## Context
 
@@ -87,15 +88,30 @@ server.
 - Archiving was refused without a person's approval, through each of the three tools tried, and
   so was moving to Trash. For both, Google offers only "Allow once" and "Don't allow", so
   neither can run in a scheduled task with no one there.
-- Claude's built-in Gmail connector archived the same message from Claude Code in under a
-  second, with no approval prompt from Google. Whether that lasts past 2027-02-01, and whether
-  it holds in a scheduled task on claude.ai, is unchecked.
+- Claude's built-in Gmail connector archived the same message with no approval prompt from
+  Google, from Claude Code and then in a one-off scheduled task on claude.ai with no one there.
+  Nothing read explains the difference, so Google may start asking there too.
 
 [Google's guide to approvals](https://developers.google.com/workspace/guides/mcp-elicitation)
 says sending to anyone else asks first and can offer "always allow", and that in a Workspace
 mailbox reading mail from outside the organisation asks too, unless an administrator allows
 it. Neither was tried.
 
-Moving would keep the Google tokens with the owner and the opt-in per mailbox. It would lose
-unattended archiving and trashing, attachment downloads, and deleting drafts, labels and
-filters. The choice between moving, the built-in connector and stopping is still open.
+Moving this server onto Google's would keep the Google tokens with the owner and the opt-in
+per mailbox. It would lose unattended archiving and trashing, attachment downloads, and
+deleting drafts, labels and filters.
+
+**2026-12-22, decision:** move to Claude's built-in Gmail connector before 2027-02-01, in place
+of moving this server onto Google's. The connector archives unattended, downloads attachments
+and deletes drafts and labels, and needs no server.
+
+- Anthropic then holds the Google tokens, which [ADR 0001](0001-own-server-one-instance-per-mailbox.md)
+  set out to avoid.
+- No tool is absent because a mailbox didn't opt in. Tools that change or send mail are limited
+  by the permissions set on each account's connector instead.
+- The connector has no filter tools, so filters are managed in Gmail.
+- The deployed servers stay as a fallback until the move is done, and stop before 2027-02-01.
+- Look at the decision again if the connector fails its check on a Workspace mailbox, or if
+  Google starts asking it to have archiving approved.
+
+The steps are on the [backlog](../backlog.md).
